@@ -7,6 +7,7 @@
 #include "Db/ScenoDatabase.h"
 #include "Patch/ScenoPatchAllocator.h"
 #include "Repo/ScenoFixtureRepo.h"
+#include "Repo/ScenoTypeModes.h"
 #include "ScenoDataLog.h"
 
 namespace
@@ -250,13 +251,18 @@ EScenoCommandStatus FScenoFixtureCommands::AutoPatch(const FString& ProjectId, i
 	Slots.Reserve(All.Num());
 	for (const FScenoFixture& Fixture : All)
 	{
-		// Footprint = celui du type (mode par defaut) ; un type inconnu occupe une place.
+		// Footprint du mode que la fixture porte reellement (`ModesJson`), avec repli sur le
+		// footprint du type quand le mode est inconnu ; un type inconnu occupe une place.
 		FScenoFixtureTypeRow Type;
 		int32 Footprint = 0;
+		FString ModesJson;
+		int32 TypeFootprint = 0;
 		if (Fixtures.GetType(Fixture.TypeId, Type))
 		{
-			Footprint = Type.Footprint;
+			ModesJson = Type.ModesJson;
+			TypeFootprint = Type.Footprint;
 		}
+		Footprint = ScenoTypeModes::ResolveFootprint(ModesJson, Fixture.DmxMode, TypeFootprint);
 
 		FScenoPatchSlot Slot;
 		Slot.FixtureId = Fixture.Id;

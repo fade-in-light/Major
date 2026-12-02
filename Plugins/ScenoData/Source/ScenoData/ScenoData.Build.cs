@@ -22,5 +22,8 @@ public class ScenoData : ModuleRules
 		RuntimeDependencies.Add(Path.Combine(MigrationsDir, "002_add_inventory_condition.sql"));
 		RuntimeDependencies.Add(Path.Combine(MigrationsDir, "003_add_revision.sql"));
 		RuntimeDependencies.Add(Path.Combine(MigrationsDir, "004_add_state.sql"));
+		RuntimeDependencies.Add(Path.Combine(MigrationsDir, "005_units_meters.sql"));
+		RuntimeDependencies.Add(Path.Combine(MigrationsDir, "006_add_layer_color_lock.sql"));
+		RuntimeDependencies.Add(Path.Combine(MigrationsDir, "007_add_groups.sql"));
 	}
 }

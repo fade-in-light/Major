@@ -13,6 +13,7 @@
 #include "Misc/Paths.h"
 #include "Repo/ScenoFixtureRepo.h"
 #include "Patch/ScenoPatchAllocator.h"
+#include "Repo/ScenoTypeModes.h"
 
 #include "Repo/ScenoProjectRepo.h"
 #include "Repo/ScenoLayerRepo.h"
@@ -258,6 +259,105 @@ bool FScenoPatchAutoPatchTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("adresse 1 restauree"), Restored[0], 1);
 		TestEqual(TEXT("adresse 100 restauree"), Restored[1], 100);
 		TestEqual(TEXT("adresse 200 restauree"), Restored[2], 200);
+	}
+
+	Database.Close();
+	CleanupPatchTestDirectory(Directory);
+	return true;
+}
+
+// ---------------------------------------------------------------------------
+// Sceno.Patch.ModeFootprint — le footprint vient du mode porte, pas du type.
+// ---------------------------------------------------------------------------
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FScenoPatchModeFootprintTest, "Sceno.Patch.ModeFootprint",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FScenoPatchModeFootprintTest::RunTest(const FString& Parameters)
+{
+	const FString ModesJson = TEXT("[{\"name\":\"Basic\",\"footprint\":16},{\"name\":\"Extended\",\"footprint\":24}]");
+
+	TestEqual(TEXT("footprint du mode Basic"), ScenoTypeModes::FootprintForMode(ModesJson, TEXT("Basic")), 16);
+	TestEqual(TEXT("footprint du mode Extended"), ScenoTypeModes::FootprintForMode(ModesJson, TEXT("Extended")), 24);
+	TestEqual(TEXT("recherche insensible a la casse"),
+		ScenoTypeModes::FootprintForMode(ModesJson, TEXT("extended")), 24);
+	TestEqual(TEXT("mode absent signale"),
+		ScenoTypeModes::FootprintForMode(ModesJson, TEXT("Ghost")), INDEX_NONE);
+	TestEqual(TEXT("premier footprint"), ScenoTypeModes::FirstFootprint(ModesJson), 16);
+	TestEqual(TEXT("premier nom"), ScenoTypeModes::FirstModeName(ModesJson), FString(TEXT("Basic")));
+	TestEqual(TEXT("nombre de modes"), ScenoTypeModes::CountModes(ModesJson), 2);
+	TestEqual(TEXT("JSON vide"), ScenoTypeModes::FootprintForMode(FString(), TEXT("Basic")), INDEX_NONE);
+
+	// Repli : mode inconnu -> footprint du type ; type inconnu -> 0 (1 canal a l'allocation).
+	TestEqual(TEXT("repli sur le type"), ScenoTypeModes::ResolveFootprint(ModesJson, TEXT("Ghost"), 16), 16);
+	TestEqual(TEXT("mode connu ignore le repli"), ScenoTypeModes::ResolveFootprint(ModesJson, TEXT("Extended"), 16), 24);
+	TestEqual(TEXT("aucun type : footprint nul"), ScenoTypeModes::ResolveFootprint(FString(), TEXT("Basic"), 0), 0);
+
+	// Bout en bout : trois fixtures, trois modes, un mode inconnu.
+	const FString Directory = MakePatchTestDirectory(TEXT("ModeFootprint"));
+	FScenoDatabase Database;
+	FString Error;
+	if (!TestTrue(TEXT("base ouverte"), Database.Open(Directory / TEXT("patch.db"), Error)))
+	{
+		CleanupPatchTestDirectory(Directory);
+		return false;
+	}
+
+	FScenoProjectRepo Projects(Database);
+	FScenoProject Project;
+	Project.Name = TEXT("Projet modes");
+	TestTrue(TEXT("projet cree"), Projects.Create(Project));
+
+	FScenoLayerRepo Layers(Database);
+	FScenoLayer Layer;
+	Layer.ProjectId = Project.Id;
+	Layer.Name = TEXT("Scene");
+	TestTrue(TEXT("calque cree"), Layers.Create(Layer));
+
+	FScenoFixtureRepo Fixtures(Database);
+	FScenoFixtureTypeRow Type;
+	Type.Id = TEXT("type.modes.test");
+	Type.Name = TEXT("Fixture multi-mode");
+	Type.Manufacturer = TEXT("Sceno Test");
+	Type.Footprint = 16;
+	Type.ModesJson = ModesJson;
+	TestTrue(TEXT("type ecrit"), Fixtures.UpsertType(Type));
+
+	const TCHAR* FixtureModes[] = { TEXT("Basic"), TEXT("Extended"), TEXT("Ghost") };
+	const int32 StartAddresses[] = { 1, 100, 200 };
+	for (int32 Index = 0; Index < 3; ++Index)
+	{
+		FScenoFixture Fixture;
+		Fixture.ProjectId = Project.Id;
+		Fixture.LayerId = Layer.Id;
+		Fixture.TypeId = Type.Id;
+		Fixture.DmxMode = FixtureModes[Index];
+		Fixture.Universe = 1;
+		Fixture.Address = StartAddresses[Index];
+		TestTrue(TEXT("fixture ecrite"), Fixtures.Insert(Fixture));
+	}
+
+	FScenoChangeBus Bus;
+	FScenoUndoStack Undo(Database, Bus);
+	FScenoFixtureCommands Commands(Database, Bus);
+	Commands.SetUndoStack(&Undo);
+	TestEqual(TEXT("patch auto applique"),
+		static_cast<int32>(Commands.AutoPatch(Project.Id, 1, 8, EScenoChangeOrigin::Patch, Error)),
+		static_cast<int32>(EScenoCommandStatus::Applied));
+
+	TArray<FScenoFixture> After;
+	Fixtures.ListByProject(Project.Id, After);
+	TArray<int32> Addresses;
+	for (const FScenoFixture& Fixture : After)
+	{
+		Addresses.Add(Fixture.Address);
+	}
+	Addresses.Sort();
+	TestEqual(TEXT("trois fixtures renumerotees"), Addresses.Num(), 3);
+	if (Addresses.Num() == 3)
+	{
+		TestEqual(TEXT("Basic occupe 16 canaux"), Addresses[0], 1);
+		TestEqual(TEXT("Extended occupe 24 canaux"), Addresses[1], 17);
+		TestEqual(TEXT("mode inconnu retombe sur 16 canaux"), Addresses[2], 41);
 	}
 
 	Database.Close();

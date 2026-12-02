@@ -301,6 +301,8 @@ Convention de lecture de chaque étape :
 - **Preuve** : test + capture de l'arbre.
 - **Risques** : deux hiérarchies (calque = logique, entité = spatiale) → ne pas les confondre ; documenter la différence.
 
+→ **Réalisée le 2 décembre 2026** : calques enrichis (couleur `#RRGGBB`, verrou, ordre, visibilite etendue : migrations 006/007), `FScenoSceneModel` (renommage, couleur validee, masquage sans desaffectation, verrou qui refuse affectation/renommage/suppression, suppression refusee sur calque non vide, `VisibleFixtures`) et `FScenoGroupRepo` (groupes nommes, adhesion idempotente, appartenance multiple, suppression qui efface les appartenances). Distinction documentee entre calque (unique), groupe (multiple) et hierarchie spatiale (`UScenoSceneSubsystem`). Correction : `AutoPatch` utilise le footprint du mode porte via `ScenoTypeModes::ResolveFootprint` (repli sur le type), ce qui evitait des chevauchements silencieux. `Sceno.Scene.Layers`, `Sceno.Scene.Groups` et `Sceno.Patch.ModeFootprint` verifient le tout. Voir [`Docs/Scene.md`](Docs/Scene.md). Reste : arbre Slate, verrou applique aux commandes, truss et enfants.
+
 #### E13 — Import MVR (scène existante)
 - **Objectif** : ouvrir une scène préparée dans grandMA3 / Vectorworks / Blender plutôt que de tout ressaisir.
 - **Dépend de** : E10, E12 ; `FMvrParser` existant.

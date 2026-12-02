@@ -39,7 +39,27 @@ struct SCENODATA_API FScenoLayer
 	FString Name;
 	bool bVisible = true;
 	int32 SortOrder = 0;
+	/** Couleur d'affichage `#RRGGBB` (migration 006). */
+	FString Color = TEXT("#808080");
+	/** Un calque verrouille n'est pas editable, sans etre cache (migration 006). */
+	bool bLocked = false;
 	/** Incrementee a chaque ecriture (migration 003). */
+	int32 Revision = 0;
+};
+
+/**
+ * Groupe nomme de fixtures (migration 007) : une selection reutilisable.
+ *
+ * Un groupe est **orthogonal au calque** : le calque est l'appartenance unique d'une fixture
+ * (ou elle est rangee), le groupe est une appartenance multiple (ce qu'on veut selectionner
+ * ensemble). Confondre les deux rend impossible « les latéraux du pont 2 ».
+ */
+struct SCENODATA_API FScenoGroup
+{
+	FString Id;
+	FString ProjectId;
+	FString Name;
+	int32 SortOrder = 0;
 	int32 Revision = 0;
 };
 

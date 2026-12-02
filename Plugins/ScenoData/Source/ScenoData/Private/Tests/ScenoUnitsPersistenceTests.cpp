@@ -36,12 +36,31 @@ namespace ScenoUnitsPersistenceTest
 			return false;
 		}
 
-		FScenoLayerRepo Layers(Database);
 		OutLayer.ProjectId = OutProject.Id;
 		OutLayer.Name = TEXT("Calque unites");
-		if (!Layers.Create(OutLayer))
+
+		if (Database.GetSchemaVersion() < 6)
 		{
-			return false;
+			// Base anterieure a la migration 006 : `layer` n'a ni couleur ni verrou, donc on
+			// seme la ligne comme l'ancien code, en SQL brut.
+			OutLayer.Id = FString::Printf(TEXT("layer.legacy.%s"),
+				*FGuid::NewGuid().ToString(EGuidFormats::Digits));
+			const FString Sql = FString::Printf(
+				TEXT("INSERT INTO layer (id, project_id, name, visible, sort_order) ")
+				TEXT("VALUES ('%s', '%s', '%s', 1, 0);"),
+				*OutLayer.Id, *OutLayer.ProjectId, *OutLayer.Name);
+			if (!Database.GetHandle().Execute(*Sql))
+			{
+				return false;
+			}
+		}
+		else
+		{
+			FScenoLayerRepo Layers(Database);
+			if (!Layers.Create(OutLayer))
+			{
+				return false;
+			}
 		}
 
 		FScenoFixtureTypeRow Type;
