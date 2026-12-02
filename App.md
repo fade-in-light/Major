@@ -337,6 +337,7 @@ Convention de lecture de chaque étape :
 - **Critères d'acceptation** : 3 accessoires minimum rendus correctement ; perte photométrique chiffrée et vérifiée ; sauvegarde/rechargement conservent les accessoires.
 - **Preuve** : captures avant/après + valeurs de lux comparées.
 - **Risques** : besoin d'assets (textures de gobos) → utiliser des gobos procéduraux libres au départ.
+→ **Réalisée le 2 décembre 2026** : migration 008 (`accessory`, `fixture_accessory`), `FScenoAccessory` (nature gobo/gélatine/diffuseur/iris, référence, transmission 0..1, virage en mired, angle) et `FScenoAccessoryRepo` (bibliothèque du projet, quatre emplacements par fixture). Photométrie chiffrée dans `ScenoAccessories::Evaluate` : transmissions multipliées, températures additionnées **en mired**, diffuseur qui remplace l'angle. Gélatine 1/2 CTB : 6500 K → 11648,7 K et 1000 lx → 500 lx ; trois accessoires empilés : 0,315 → 315 lx. `FScenoAccessoryCommands` écrit par change set (`Accessory`, `FixtureAccessory`) avec undo, refuse une transmission hors 0..1, un emplacement déjà occupé et la suppression d'une fiche encore portée. `Sceno.Accessory.Model` et `Sceno.Accessory.Commands` couvrent le tout, persistance comprise. Voir [`Docs/Accessories.md`](Docs/Accessories.md). Reste : rendu (gobo dans le faisceau, verre coloré), panneau Bibliothèque, iris avec perte de flux, catalogue Lee/Rosco, accessoires dans le MVR.
 
 #### E16 — Câblage et énergie
 - **Objectif** : produire un plan de câblage et vérifier la charge électrique (ce que fait un vrai plan de tournée).

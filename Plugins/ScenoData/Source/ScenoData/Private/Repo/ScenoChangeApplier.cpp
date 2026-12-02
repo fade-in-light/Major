@@ -77,6 +77,75 @@ namespace
 		return true;
 	}
 
+	/**
+	 * Emplacement d'accessoire : cle (fixture_id, slot). L'identifiant d'entite s'ecrit
+	 * `fixture|slot`, comme une appartenance de groupe.
+	 */
+	bool ApplyFixtureAccessory(FScenoDatabase& Database, const FScenoChangeSet& ChangeSet,
+		bool bUseOldValues, FString& OutError)
+	{
+		FScenoTransaction Transaction(Database);
+		if (!Transaction.IsActive())
+		{
+			OutError = Transaction.GetError();
+			return false;
+		}
+
+		for (const FScenoEntityEdit& Edit : ChangeSet.Entities)
+		{
+			FString FixtureId;
+			FString SlotText;
+			if (!Edit.EntityId.Split(TEXT("|"), &FixtureId, &SlotText) || SlotText.IsEmpty())
+			{
+				OutError = FString::Printf(
+					TEXT("emplacement invalide (fixture|slot attendu) : %s"), *Edit.EntityId);
+				Transaction.Rollback();
+				return false;
+			}
+
+			const bool bCreate = bUseOldValues
+				? Edit.Operation == EScenoEditOperation::Delete
+				: Edit.Operation == EScenoEditOperation::Create;
+
+			// La valeur de l'accessoire vient des valeurs de creation : c'est ce qui permet de
+			// reposer le bon accessoire au redo, sans relire l'etat courant.
+			const FString* AccessoryValue = Edit.CreatedValues.Find(FName(TEXT("accessory_id")));
+			const FString AccessoryId = AccessoryValue != nullptr ? *AccessoryValue : FString();
+
+			const FString Sql = bCreate
+				? FString(TEXT("INSERT OR REPLACE INTO fixture_accessory (fixture_id, slot, accessory_id) ")
+					TEXT("VALUES (:fixture, :slot, :accessory);"))
+				: FString(TEXT("DELETE FROM fixture_accessory WHERE fixture_id = :fixture AND slot = :slot;"));
+
+			FSQLitePreparedStatement Statement = Database.GetHandle().PrepareStatement(*Sql);
+			if (!Statement.IsValid())
+			{
+				OutError = Database.GetLastError();
+				Transaction.Rollback();
+				return false;
+			}
+			Statement.SetBindingValueByName(TEXT(":fixture"), FixtureId);
+			Statement.SetBindingValueByName(TEXT(":slot"), FCString::Atoi(*SlotText));
+			if (bCreate)
+			{
+				Statement.SetBindingValueByName(TEXT(":accessory"), AccessoryId);
+			}
+			if (!Statement.Execute())
+			{
+				OutError = FString::Printf(TEXT("emplacement non applique : %s"), *Edit.EntityId);
+				Transaction.Rollback();
+				return false;
+			}
+		}
+
+		if (!Transaction.Commit())
+		{
+			OutError = Transaction.GetError();
+			return false;
+		}
+		return true;
+	}
+
 	bool GetTableInfo(EScenoEntityKind Kind, FTableInfo& OutInfo)
 	{
 		switch (Kind)
@@ -104,6 +173,12 @@ namespace
 			return true;
 		case EScenoEntityKind::GroupMember:
 			// Pas de table a identifiant unique : traite a part dans Apply.
+			return false;
+		case EScenoEntityKind::Accessory:
+			OutInfo = { TEXT("accessory"), true };
+			return true;
+		case EScenoEntityKind::FixtureAccessory:
+			// Cle (fixture_id, slot) : traite a part dans Apply.
 			return false;
 		}
 		return false;
@@ -164,6 +239,21 @@ namespace
 				{ TEXT("project_id"), { TEXT("project_id"), false } },
 				{ TEXT("name"), { TEXT("name"), false } },
 				{ TEXT("sort_order"), { TEXT("sort_order"), true } },
+			};
+			Found = Columns.Find(Field);
+			break;
+		}
+		case EScenoEntityKind::Accessory:
+		{
+			static const TMap<FName, FColumn> Columns = {
+				{ TEXT("project_id"), { TEXT("project_id"), false } },
+				{ TEXT("kind"), { TEXT("kind"), false } },
+				{ TEXT("name"), { TEXT("name"), false } },
+				{ TEXT("reference"), { TEXT("reference"), false } },
+				{ TEXT("transmission"), { TEXT("transmission"), true } },
+				{ TEXT("mired_shift"), { TEXT("mired_shift"), true } },
+				{ TEXT("angle_degrees"), { TEXT("angle_degrees"), true } },
+				{ TEXT("image"), { TEXT("image"), false } },
 			};
 			Found = Columns.Find(Field);
 			break;
@@ -246,6 +336,11 @@ bool ScenoChangeApplier::Apply(FScenoDatabase& Database, const FScenoChangeSet& 
 	if (ChangeSet.Kind == EScenoEntityKind::GroupMember)
 	{
 		return ApplyMembership(Database, ChangeSet, bUseOldValues, OutError);
+	}
+
+	if (ChangeSet.Kind == EScenoEntityKind::FixtureAccessory)
+	{
+		return ApplyFixtureAccessory(Database, ChangeSet, bUseOldValues, OutError);
 	}
 
 	FTableInfo Table;

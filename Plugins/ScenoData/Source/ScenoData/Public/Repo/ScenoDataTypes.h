@@ -63,6 +63,54 @@ struct SCENODATA_API FScenoGroup
 	int32 Revision = 0;
 };
 
+/** Nature d'un accessoire (migration 008). */
+enum class EScenoAccessoryKind : uint8
+{
+	/** Decoupe la forme du faisceau. */
+	Gobo,
+	/** Filtre coloré qui refroidit ou réchauffe (CTB / CTO...). */
+	Gel,
+	/** Élargit le faisceau (frost, silk...). */
+	Diffuser,
+	/** Diaphragme : réduit le diamètre sans changer la couleur. */
+	Iris,
+};
+
+/** Conversions texte <-> nature, pour la base et les rapports. */
+namespace ScenoAccessoryKinds
+{
+	SCENODATA_API const TCHAR* ToString(EScenoAccessoryKind Kind);
+
+	/** @return false si le texte n'est pas une nature connue. */
+	SCENODATA_API bool FromString(const FString& Text, EScenoAccessoryKind& OutKind);
+}
+
+/**
+ * Accessoire de bibliothèque (migration 008) : gobo, gélatine, diffuseur ou iris.
+ *
+ * Les valeurs que le rendu et la photométrie utilisent sont portées par la ligne, pas
+ * déduites du nom : `Transmission` (0..1) est le facteur de perte, `MiredShift` le virage de
+ * température (négatif = refroidit), `AngleDegrees` l'angle élargi d'un diffuseur.
+ */
+struct SCENODATA_API FScenoAccessory
+{
+	FString Id;
+	FString ProjectId;
+	EScenoAccessoryKind Kind = EScenoAccessoryKind::Gobo;
+	FString Name;
+	/** Référence commerciale (`R103`, `L201`, `breakup`). */
+	FString Reference;
+	/** Facteur de transmission 0..1 : 1 = transparent, 0.3 = 70 % de perte. */
+	double Transmission = 1.0;
+	/** Virage de température en mired (négatif = plus froid). */
+	double MiredShift = 0.0;
+	/** Angle de faisceau après l'accessoire (diffuseur) ; 0 = inchangé. */
+	double AngleDegrees = 0.0;
+	/** Nom de la texture procédurale ou du fichier de gobo. */
+	FString Image;
+	int32 Revision = 0;
+};
+
 struct SCENODATA_API FScenoFixtureTypeRow
 {
 	FString Id;

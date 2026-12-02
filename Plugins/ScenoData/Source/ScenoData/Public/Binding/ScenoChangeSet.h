@@ -23,6 +23,13 @@ enum class EScenoEntityKind : uint8
 	 * L'identifiant d'entite du change set s'ecrit `groupe|fixture`.
 	 */
 	GroupMember,
+	/** Fiche de bibliotheque d'accessoires (E15). */
+	Accessory,
+	/**
+	 * Emplacement d'accessoire d'une fixture (E15) : cle (fixture_id, slot), pas de colonne
+	 * `id`. L'identifiant d'entite s'ecrit `fixture|slot`.
+	 */
+	FixtureAccessory,
 };
 
 /** Vue a l'origine de la modification : sert au diagnostic et aux regles anti-boucle. */
