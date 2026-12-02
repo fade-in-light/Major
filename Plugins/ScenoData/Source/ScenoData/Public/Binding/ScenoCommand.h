@@ -53,6 +53,17 @@ public:
 	EScenoCommandStatus Import(TArray<FScenoFixture>& Fixtures, EScenoChangeOrigin Origin,
 		FString& OutError);
 
+	/**
+	 * Renumerote tout le patch d'un projet (« patch auto » E11) : premier trou libre, univers
+	 * croissants dans l'etendue demandee, footprint = celui du type (mode par defaut).
+	 *
+	 * Tout le projet est renumerote en **une seule transaction annulable** : un Ctrl+Z rend
+	 * les adresses precedentes. Un patch existant deja en chevauchement est refuse (il faut
+	 * d'abord le resoudre) ; sans place disponible, les fixtures concernees ne bougent pas.
+	 */
+	EScenoCommandStatus AutoPatch(const FString& ProjectId, int32 FirstUniverse, int32 LastUniverse,
+		EScenoChangeOrigin Origin, FString& OutError);
+
 private:
 	EScenoCommandStatus Write(FScenoFixture& Fixture, TArray<FScenoFieldChange>&& Changes,
 		EScenoChangeOrigin Origin, FString& OutError);

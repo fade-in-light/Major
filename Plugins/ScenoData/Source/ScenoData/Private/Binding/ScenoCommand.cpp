@@ -5,6 +5,7 @@
 #include "Binding/ScenoChangeBus.h"
 #include "Binding/ScenoUndoStack.h"
 #include "Db/ScenoDatabase.h"
+#include "Patch/ScenoPatchAllocator.h"
 #include "Repo/ScenoFixtureRepo.h"
 #include "ScenoDataLog.h"
 
@@ -209,5 +210,135 @@ EScenoCommandStatus FScenoFixtureCommands::Import(TArray<FScenoFixture>& Fixture
 	}
 	Bus.Publish(ChangeSet);
 	UE_LOG(LogScenoData, Verbose, TEXT("[ScenoData] Import de %d fixtures : 1 change set."), Inserted);
+	return EScenoCommandStatus::Applied;
+}
+
+EScenoCommandStatus FScenoFixtureCommands::AutoPatch(const FString& ProjectId, int32 FirstUniverse,
+	int32 LastUniverse, EScenoChangeOrigin Origin, FString& OutError)
+{
+	OutError.Reset();
+	if (FirstUniverse < 1 || LastUniverse > MaxUniverse || FirstUniverse > LastUniverse)
+	{
+		OutError = FString::Printf(TEXT("etendue d'univers invalide (%d..%d)"), FirstUniverse, LastUniverse);
+		return EScenoCommandStatus::Rejected;
+	}
+
+	TArray<FScenoFixture> All;
+	if (Fixtures.ListByProject(ProjectId, All) <= 0)
+	{
+		OutError = TEXT("aucune fixture dans ce projet");
+		return EScenoCommandStatus::Rejected;
+	}
+
+	// Ordre deterministe : adresse actuelle puis identifiant. Sans ce tri, l'ordre rendu par la
+	// base deciderait des adresses attribuees et deux executions donneraient des resultats
+	// differents.
+	All.Sort([](const FScenoFixture& Left, const FScenoFixture& Right)
+	{
+		if (Left.Universe != Right.Universe)
+		{
+			return Left.Universe < Right.Universe;
+		}
+		if (Left.Address != Right.Address)
+		{
+			return Left.Address < Right.Address;
+		}
+		return Left.Id < Right.Id;
+	});
+
+	TArray<FScenoPatchSlot> Slots;
+	Slots.Reserve(All.Num());
+	for (const FScenoFixture& Fixture : All)
+	{
+		// Footprint = celui du type (mode par defaut) ; un type inconnu occupe une place.
+		FScenoFixtureTypeRow Type;
+		int32 Footprint = 0;
+		if (Fixtures.GetType(Fixture.TypeId, Type))
+		{
+			Footprint = Type.Footprint;
+		}
+
+		FScenoPatchSlot Slot;
+		Slot.FixtureId = Fixture.Id;
+		Slot.Universe = Fixture.Universe;
+		Slot.Address = Fixture.Address;
+		Slot.Footprint = Footprint;
+		Slots.Add(Slot);
+	}
+
+	// Un patch deja en chevauchement est refuse : renumeroter masquerait le probleme au lieu
+	// de le montrer, et l'utilisateur ne saurait plus quelle fixture etait en double.
+	const TArray<FString> Existing = FScenoPatchAllocator::Conflicts(Slots);
+	if (Existing.Num() > 0)
+	{
+		OutError = FString::Printf(TEXT("patch existant en conflit (%d fixture(s)) : %s"),
+			Existing.Num(), *FString::Join(Existing, TEXT(", ")));
+		return EScenoCommandStatus::Rejected;
+	}
+
+	FScenoPatchAllocator Allocator(FirstUniverse, LastUniverse);
+	const TArray<FScenoPatchAssignment> Assignments = Allocator.AutoPatch(Slots);
+
+	// Une seule transaction pour tout le projet : un Ctrl+Z rend toutes les adresses d'avant.
+	FScenoChangeSet ChangeSet = FScenoChangeSet::Make(Origin, EScenoEntityKind::Fixture);
+	int32 Changed = 0;
+	for (int32 Index = 0; Index < All.Num(); ++Index)
+	{
+		const FScenoPatchAssignment& Assignment = Assignments[Index];
+		if (!Assignment.bAssigned)
+		{
+			continue;
+		}
+
+		FScenoFixture& Fixture = All[Index];
+		if (Fixture.Universe == Assignment.Universe && Fixture.Address == Assignment.Address)
+		{
+			continue;
+		}
+
+		TArray<FScenoFieldChange> Changes;
+		Changes.Add(FScenoFieldChange(TEXT("universe"),
+			FString::FromInt(Fixture.Universe), FString::FromInt(Assignment.Universe)));
+		Changes.Add(FScenoFieldChange(TEXT("address"),
+			FString::FromInt(Fixture.Address), FString::FromInt(Assignment.Address)));
+
+		const int32 OldRevision = Fixture.Revision;
+		int32 NewRevision = OldRevision;
+		Fixture.Universe = Assignment.Universe;
+		Fixture.Address = Assignment.Address;
+
+		// Ecriture ligne par ligne : si une seule echoue, les precedentes sont deja ecrites.
+		// Le cas est signale, jamais silencieux ; une transaction SQL englobante viendra avec
+		// les operations de masse (E11 n'en a pas besoin pour un patch de quelques centaines).
+		const EScenoWriteResult Result = Fixtures.UpdateOptimistic(Fixture, NewRevision);
+		if (Result != EScenoWriteResult::Ok)
+		{
+			OutError = FString::Printf(TEXT("ecriture impossible sur %s : %s"),
+				*Fixture.Id, *Database.GetLastError());
+			return EScenoCommandStatus::Error;
+		}
+
+		Changes.Add(FScenoFieldChange(TEXT("revision"),
+			FString::FromInt(OldRevision), FString::FromInt(NewRevision)));
+		Fixture.Revision = NewRevision;
+		ChangeSet.AddEntity(Fixture.Id, MoveTemp(Changes));
+		++Changed;
+	}
+
+	if (Changed == 0)
+	{
+		OutError = TEXT("patch deja coherent : aucun deplacement");
+		return EScenoCommandStatus::Applied;
+	}
+
+	if (UndoStack != nullptr)
+	{
+		UndoStack->Record(ChangeSet);
+	}
+	Bus.Publish(ChangeSet);
+
+	UE_LOG(LogScenoData, Display,
+		TEXT("[ScenoData] patch auto : %d fixture(s) renumerotee(s) sur les univers %d..%d, 1 transaction."),
+		Changed, FirstUniverse, LastUniverse);
 	return EScenoCommandStatus::Applied;
 }

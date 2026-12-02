@@ -255,4 +255,55 @@ bool FScenoCatalogListingTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// ---------------------------------------------------------------------------
+// Sceno.Catalog.Recursion — « a plat » ne lit que le dossier, recursif descend.
+// ---------------------------------------------------------------------------
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FScenoCatalogRecursionTest, "Sceno.Catalog.Recursion",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FScenoCatalogRecursionTest::RunTest(const FString& Parameters)
+{
+	const FString Directory = MakeCatalogTestDirectory(TEXT("Recursion"));
+	const FString SubDirectory = Directory / TEXT("subset") / TEXT("nested");
+	IFileManager::Get().MakeDirectory(*SubDirectory, true);
+
+	const FString Source = CatalogGdtfDirectory() / TEXT("ScenoTest_Wash1.gdtf");
+	TestTrue(TEXT("copie a la racine"), IFileManager::Get().Copy(*(Directory / TEXT("Top.gdtf")), *Source) == 0);
+	TestTrue(TEXT("copie dans le sous-dossier"),
+		IFileManager::Get().Copy(*(SubDirectory / TEXT("Deep.gdtf")), *Source) == 0);
+	// Un fichier non GDTF ne doit jamais etre importe.
+	FFileHelper::SaveStringToFile(TEXT("rien"), *(Directory / TEXT("notes.txt")));
+
+	FScenoDatabase FlatDatabase;
+	FString Error;
+	if (!TestTrue(TEXT("base a plat ouverte"), FlatDatabase.Open(Directory / TEXT("flat.db"), Error)))
+	{
+		CleanupCatalogTestDirectory(Directory);
+		return false;
+	}
+	FScenoTypeLibrary FlatLibrary(FlatDatabase);
+	const FScenoTypeImportSummary Flat = FlatLibrary.ImportDirectory(Directory, false);
+	TestEqual(TEXT("a plat : un seul fichier vu"), Flat.Items.Num(), 1);
+	TestEqual(TEXT("a plat : un type"), FlatLibrary.Count(), 1);
+	FlatDatabase.Close();
+
+	FScenoDatabase DeepDatabase;
+	if (!TestTrue(TEXT("base recursive ouverte"), DeepDatabase.Open(Directory / TEXT("deep.db"), Error)))
+	{
+		CleanupCatalogTestDirectory(Directory);
+		return false;
+	}
+	FScenoTypeLibrary DeepLibrary(DeepDatabase);
+	const FScenoTypeImportSummary Deep = DeepLibrary.ImportDirectory(Directory, true);
+	TestEqual(TEXT("recursif : deux fichiers vus"), Deep.Items.Num(), 2);
+	// Meme fabricant+modele : la premiere copie cree, la seconde met a jour la meme ligne.
+	TestEqual(TEXT("recursif : une creation"), Deep.Created, 1);
+	TestEqual(TEXT("recursif : une mise a jour"), Deep.Updated, 1);
+	TestEqual(TEXT("recursif : une seule ligne en base"), DeepLibrary.Count(), 1);
+	DeepDatabase.Close();
+
+	CleanupCatalogTestDirectory(Directory);
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

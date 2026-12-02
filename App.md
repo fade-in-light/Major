@@ -289,6 +289,8 @@ Convention de lecture de chaque étape :
 - **Preuve** : test de l'allocateur (cas limites : univers plein, footprint 0, conflit partiel) + capture de la table + fichier CSV.
 - **Risques** : `CountAtAddressInProject` exclut par `Id` — vérifier la signature pour l'édition en place.
 
+→ **Réalisée le 2 décembre 2026** : `FScenoPatchAllocator` (premier trou libre, univers 1..8 par défaut, footprint 0 = 1 canal, plage contrainte à un univers) et `FScenoFixtureCommands::AutoPatch` qui renumerote tout le projet en **une seule transaction annulable**, refuse un patch deja en conflit et trie les fixtures (univers, adresse, id) pour rester deterministe. `Sceno.Patch.Allocator` et `Sceno.Patch.AutoPatch` verifient les cas limites (univers plein, footprint 0, debordement en fin d univers, chevauchement partiel) et l undo en bloc. Correction au passage : `ImportDirectory` passait `bRecursive` a la place de `bClearFileNames` — le recursif ne faisait rien et l a-plat rendait des noms sans dossier ; `Sceno.Catalog.Recursion` distingue desormais les deux. Voir [`Docs/Patch.md`](Docs/Patch.md). Reste : `SScenoPatchTable` Slate (edition inline, coloration), bouton patch auto, transaction SQL englobante.
+
 #### E12 — Calques, groupes et hiérarchie de scène
 - **Objectif** : organiser une scène réelle (sol, ponts, latéraux, public) et masquer/verrouiller.
 - **Dépend de** : E09 ; `FScenoLayerRepo` existant ; `UScenoSceneSubsystem` (parent/enfant).

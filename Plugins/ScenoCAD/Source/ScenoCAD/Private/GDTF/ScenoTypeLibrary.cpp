@@ -188,7 +188,22 @@ FScenoTypeImportSummary FScenoTypeLibrary::ImportDirectory(const FString& Direct
 	FScenoTypeImportSummary Summary;
 
 	TArray<FString> Files;
-	IFileManager::Get().FindFilesRecursive(Files, *Directory, TEXT("*.gdtf"), true, false, bRecursive);
+	if (bRecursive)
+	{
+		// `FindFilesRecursive` parcourt toujours les sous-dossiers ; ses deux derniers
+		// parametres sont `Directories` (ici faux) et `bClearFileNames`, pas une profondeur.
+		IFileManager::Get().FindFilesRecursive(Files, *Directory, TEXT("*.gdtf"), true, false, true);
+	}
+	else
+	{
+		// `FindFiles` ne lit que le dossier demande : c'est le sens de « a plat ». Attention,
+		// il rend des noms de fichiers, pas des chemins : il faut recomposer le chemin.
+		IFileManager::Get().FindFiles(Files, *Directory, TEXT("*.gdtf"));
+		for (FString& File : Files)
+		{
+			File = Directory / File;
+		}
+	}
 	Files.Sort();
 
 	for (const FString& File : Files)
