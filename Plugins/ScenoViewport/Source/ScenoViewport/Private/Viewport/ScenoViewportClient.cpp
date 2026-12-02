@@ -224,6 +224,7 @@ void FScenoViewportClient::SetDatabase(FScenoDatabase* InDatabase, const FString
 	}
 
 	LoadScene();
+	LoadFixtureTypes();
 }
 
 void FScenoViewportClient::LoadScene()
@@ -250,7 +251,10 @@ void FScenoViewportClient::LoadScene()
 	for (int32 i = 0; i < DbFixtures.Num(); ++i)
 	{
 		FScenoViewportFixture VF;
+		VF.Id = DbFixtures[i].Id;
 		VF.Position = DbFixtures[i].Location;
+		VF.Rotation = DbFixtures[i].Rotation;
+		VF.TypeId = DbFixtures[i].TypeId;
 
 		// Couleur et taille depuis MetaJson, avec repli sur le TypeId pour la couleur.
 		FLinearColor ParsedColor = FLinearColor::White;
@@ -297,6 +301,184 @@ void FScenoViewportClient::ClearScene()
 {
 	Fixtures.Empty();
 	Cables.Empty();
+	FixtureTypes.Empty();
+	bPlacementMenuOpen = false;
+	PlacementTypeId.Empty();
+	SelectedFixtureIndex = -1;
+}
+
+// ---------------------------------------------------------------------------
+// E21 : menu de placement, selection, duplication, rotation.
+// ---------------------------------------------------------------------------
+
+void FScenoViewportClient::LoadFixtureTypes()
+{
+	FixtureTypes.Empty();
+	if (Database == nullptr || !Database->IsOpen())
+	{
+		return;
+	}
+	FScenoFixtureRepo Repo(*Database);
+	Repo.ListTypes(FixtureTypes);
+}
+
+void FScenoViewportClient::TogglePlacementMenu()
+{
+	bPlacementMenuOpen = !bPlacementMenuOpen;
+	if (bPlacementMenuOpen)
+	{
+		LoadFixtureTypes();
+		if (FixtureTypes.Num() > 0 && PlacementTypeId.IsEmpty())
+		{
+			PlacementTypeId = FixtureTypes[0].Id;
+		}
+	}
+}
+
+bool FScenoViewportClient::PlaceFixture(const FVector& Position)
+{
+	if (Database == nullptr || ProjectId.IsEmpty() || !Database->IsOpen() || PlacementTypeId.IsEmpty())
+	{
+		return false;
+	}
+
+	FScenoFixture Fixture;
+	Fixture.Id = FGuid::NewGuid().ToString();
+	Fixture.ProjectId = ProjectId;
+	Fixture.TypeId = PlacementTypeId;
+	Fixture.Location = Position;
+	Fixture.Rotation = FRotator::ZeroRotator;
+	Fixture.Universe = 1;
+	Fixture.Address = 1;
+
+	FScenoFixtureRepo Repo(*Database);
+	if (!Repo.Insert(Fixture))
+	{
+		return false;
+	}
+
+	LoadScene();
+	return true;
+}
+
+void FScenoViewportClient::SelectFixture(int32 Index)
+{
+	if (Index >= 0 && Index < Fixtures.Num())
+	{
+		SelectedFixtureIndex = Index;
+	}
+	else
+	{
+		SelectedFixtureIndex = -1;
+	}
+}
+
+bool FScenoViewportClient::DuplicateSelected()
+{
+	if (SelectedFixtureIndex < 0 || SelectedFixtureIndex >= Fixtures.Num())
+	{
+		return false;
+	}
+	if (Database == nullptr || ProjectId.IsEmpty() || !Database->IsOpen())
+	{
+		return false;
+	}
+
+	const FScenoViewportFixture& Src = Fixtures[SelectedFixtureIndex];
+
+	FScenoFixture Fixture;
+	FScenoFixtureRepo Repo(*Database);
+	if (!Repo.GetById(Src.Id, Fixture))
+	{
+		return false;
+	}
+
+	Fixture.Id = FGuid::NewGuid().ToString();
+	Fixture.Location += FVector(50.0, 50.0, 0.0); // decalage pour visibilite
+
+	if (!Repo.Insert(Fixture))
+	{
+		return false;
+	}
+
+	LoadScene();
+	// Selectionner la nouvelle fixture (derniere ajoutee)
+	SelectedFixtureIndex = Fixtures.Num() - 1;
+	return true;
+}
+
+bool FScenoViewportClient::RotateSelected(float DeltaDegres)
+{
+	if (SelectedFixtureIndex < 0 || SelectedFixtureIndex >= Fixtures.Num())
+	{
+		return false;
+	}
+	if (Database == nullptr || ProjectId.IsEmpty() || !Database->IsOpen())
+	{
+		return false;
+	}
+
+	const FScenoViewportFixture& Src = Fixtures[SelectedFixtureIndex];
+
+	FScenoFixture Fixture;
+	FScenoFixtureRepo Repo(*Database);
+	if (!Repo.GetById(Src.Id, Fixture))
+	{
+		return false;
+	}
+
+	Fixture.Rotation.Yaw += DeltaDegres;
+
+	int32 NewRev = 0;
+	EScenoWriteResult Result = Repo.UpdateOptimistic(Fixture, NewRev);
+	if (Result != EScenoWriteResult::Ok)
+	{
+		// Fallback : Update simple
+		if (!Repo.Update(Fixture))
+		{
+			return false;
+		}
+	}
+
+	LoadScene();
+	return true;
+}
+
+bool FScenoViewportClient::ScreenToWorld(const FVector2D& ScreenPos, FVector& OutWorld) const
+{
+	// Rayon depuis la camera vers le point ecran, intersection avec le plan Z=0.
+	const FVector CamLoc = ScenoViewport::CameraLocation(Camera);
+	const FVector CamDir = ScenoViewport::CameraDirection(Camera);
+
+	// Calculer la direction du rayon vers le point ecran.
+	// Approximation : utiliser les angles de la camera + offset ecran.
+	const double FovRad = FMath::DegreesToRadians(ScenoViewport::DefaultFov);
+	const double Aspect = ViewportSize.X / FMath::Max(ViewportSize.Y, 1.0);
+	const double HalfFov = FMath::Tan(FovRad * 0.5);
+
+	// Normaliser les coordonnees ecran en [-1, 1].
+	const double Nx = (ScreenPos.X / ViewportSize.X) * 2.0 - 1.0;
+	const double Ny = 1.0 - (ScreenPos.Y / ViewportSize.Y) * 2.0; // Y inverse
+
+	// Direction dans l'espace camera.
+	const FVector Right = FVector::CrossProduct(CamDir, FVector::UpVector).GetSafeNormal();
+	const FVector Up = FVector::CrossProduct(Right, CamDir).GetSafeNormal();
+
+	FVector RayDir = CamDir + Right * (Nx * HalfFov * Aspect) + Up * (Ny * HalfFov);
+	RayDir.Normalize();
+
+	// Intersection rayon-plan Z=0.
+	if (FMath::Abs(RayDir.Z) < 1e-6)
+	{
+		return false;
+	}
+	const double T = -CamLoc.Z / RayDir.Z;
+	if (T < 0.0)
+	{
+		return false;
+	}
+	OutWorld = CamLoc + RayDir * T;
+	return true;
 }
 
 void FScenoViewportClient::OnChangeSetReceived(const FScenoChangeSet& ChangeSet)
@@ -339,6 +521,57 @@ bool FScenoViewportClient::LoadCamera()
 void FScenoViewportClient::OnMouseButtonDown(int32 Button, const FVector2D& Position)
 {
 	LastMousePosition = Position;
+
+	// Mode placement : clic sur un item du menu selectionne le type.
+	if (Button == 0 && bPlacementMenuOpen)
+	{
+		for (int32 i = 0; i < MenuItemScreenPos.Num(); ++i)
+		{
+			const FVector2D& ItemPos = MenuItemScreenPos[i];
+			if (Position.X >= ItemPos.X && Position.X <= ItemPos.X + 300.0
+				&& Position.Y >= ItemPos.Y && Position.Y <= ItemPos.Y + 20.0)
+			{
+				if (i < FixtureTypes.Num())
+				{
+					PlacementTypeId = FixtureTypes[i].Id;
+				}
+				return;
+			}
+		}
+
+		// Clic ailleurs : place une fixture.
+		FVector WorldPos;
+		if (ScreenToWorld(Position, WorldPos))
+		{
+			PlaceFixture(WorldPos);
+		}
+		return;
+	}
+
+	// Selection : clic gauche sur une fixture existante.
+	if (Button == 0 && !bPlacementMenuOpen)
+	{
+		// Trouver la fixture la plus proche du clic.
+		int32 BestIndex = -1;
+		double BestDist = 20.0; // pixels
+		for (int32 i = 0; i < Fixtures.Num(); ++i)
+		{
+			FVector2D Screen;
+			double Depth;
+			if (ScenoViewport::ProjectToScreen(Camera, Fixtures[i].Position, ViewportSize,
+				ScenoViewport::DefaultFov, Screen, Depth) && Depth > ScenoViewport::NearClipCm)
+			{
+				const double Dist = FVector2D::Distance(Screen, Position);
+				if (Dist < BestDist)
+				{
+					BestDist = Dist;
+					BestIndex = i;
+				}
+			}
+		}
+		SelectFixture(BestIndex);
+	}
+
 	const EScenoViewportDrag NewDrag = ScenoViewportInput::DragForButton(Button);
 	if (NewDrag != EScenoViewportDrag::None)
 	{
@@ -387,6 +620,12 @@ bool FScenoViewportClient::OnKeyDown(const FString& KeyName)
 	}
 
 	const FString Key = KeyName.ToLower();
+	if (KeyIs(Key, TEXT("m"))) { TogglePlacementMenu(); return true; }
+	if (KeyIs(Key, TEXT("escape"))) { bPlacementMenuOpen = false; SelectedFixtureIndex = -1; return true; }
+	if (KeyIs(Key, TEXT("g"))) { return DuplicateSelected(); }
+	if (KeyIs(Key, TEXT("r"))) { return RotateSelected(15.0f); }
+	if (KeyIs(Key, TEXT("left"))) { return RotateSelected(-5.0f); }
+	if (KeyIs(Key, TEXT("right"))) { return RotateSelected(5.0f); }
 	if (KeyIs(Key, TEXT("w")) || KeyIs(Key, TEXT("z"))) { Keys.bForward = true; return true; }
 	if (KeyIs(Key, TEXT("s"))) { Keys.bBack = true; return true; }
 	if (KeyIs(Key, TEXT("a")) || KeyIs(Key, TEXT("q"))) { Keys.bLeft = true; return true; }
@@ -511,6 +750,60 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 	}
 	LastFixtureCount = DrawnFixtures;
 	LastCableCount = DrawnCables;
+
+	// --- Menu de placement (E21) : liste des types de fixtures ---------------
+	MenuItemScreenPos.Empty();
+	if (bPlacementMenuOpen)
+	{
+		// Fond semi-transparent.
+		FCanvasTileItem Bg(FVector2D(10.0, 10.0), FVector2D(320.0, 30.0 + FixtureTypes.Num() * 22.0),
+			FLinearColor(0.05f, 0.05f, 0.1f, 0.85f));
+		Bg.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Bg);
+
+		FCanvasTextItem Title(FVector2D(15.0, 12.0), FText::FromString(TEXT("Modeles (M pour fermer)")),
+			GEngine->GetSmallFont(), FLinearColor::White);
+		Canvas->DrawItem(Title);
+
+		float Y = 34.0f;
+		for (int32 i = 0; i < FixtureTypes.Num(); ++i)
+		{
+			const bool bSelected = (FixtureTypes[i].Id == PlacementTypeId);
+			FLinearColor TextColor = bSelected ? FLinearColor::Yellow : FLinearColor::White;
+			FString Label = FString::Printf(TEXT("%s - %s"), *FixtureTypes[i].Manufacturer, *FixtureTypes[i].Name);
+			FCanvasTextItem Item(FVector2D(15.0, Y), FText::FromString(Label),
+				GEngine->GetSmallFont(), TextColor);
+			Canvas->DrawItem(Item);
+			MenuItemScreenPos.Add(FVector2D(10.0, Y));
+			Y += 22.0f;
+		}
+
+		// Indication du type selectionne.
+		if (!PlacementTypeId.IsEmpty())
+		{
+			FCanvasTextItem Hint(FVector2D(15.0, Y + 5.0),
+				FText::FromString(TEXT("Clic sur le sol pour placer, Echap pour annuler")),
+				GEngine->GetSmallFont(), FLinearColor(0.7f, 0.7f, 0.7f, 1.0f));
+			Canvas->DrawItem(Hint);
+		}
+	}
+
+	// --- Indication de selection (E21) -------------------------------------
+	if (SelectedFixtureIndex >= 0 && SelectedFixtureIndex < Fixtures.Num())
+	{
+		FVector2D Screen;
+		double Depth;
+		if (ScenoViewport::ProjectToScreen(Camera, Fixtures[SelectedFixtureIndex].Position, ViewportSize,
+			ScenoViewport::DefaultFov, Screen, Depth) && Depth > ScenoViewport::NearClipCm)
+		{
+			// Cercle de selection (carre jaune plus grand).
+			const float PxSize = 12.0f;
+			FCanvasTileItem Tile(FVector2D(Screen.X - PxSize, Screen.Y - PxSize),
+				FVector2D(PxSize * 2.0f, PxSize * 2.0f), FLinearColor(1.0f, 1.0f, 0.0f, 0.5f));
+			Tile.BlendMode = SE_BLEND_Translucent;
+			Canvas->DrawItem(Tile);
+		}
+	}
 
 	const double TCanvasEnd = FPlatformTime::Seconds();
 	const double TDrawEnd = FPlatformTime::Seconds();

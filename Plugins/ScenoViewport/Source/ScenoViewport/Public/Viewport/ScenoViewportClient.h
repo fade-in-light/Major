@@ -7,6 +7,7 @@
 #include "Scene/ScenoViewportInput.h"
 #include "Scene/ScenoFrameStats.h"
 #include "Scene/ScenoViewportModel.h"
+#include "Repo/ScenoDataTypes.h"
 #include "ViewportClient.h"
 
 class FCanvas;
@@ -19,9 +20,12 @@ class FViewport;
 /** Donnees de rendu d'une fixture (position monde, couleur, taille en cm). */
 struct SCENOVIEWPORT_API FScenoViewportFixture
 {
+	FString Id; // Id de la fixture en base (pour selection/edition)
 	FVector Position = FVector::ZeroVector;
+	FRotator Rotation = FRotator::ZeroRotator;
 	FLinearColor Color = FLinearColor::White;
 	float SizeCm = 20.0f;
+	FString TypeId;
 };
 
 /** Donnees de rendu d'un cable (extremites monde, couleur). */
@@ -105,6 +109,29 @@ public:
 	const TArray<FScenoViewportFixture>& GetFixtures() const { return Fixtures; }
 	int32 GetCableCount() const { return Cables.Num(); }
 
+	// --- Modeles 3D / placement (E21) -------------------------------------
+	/** Types de fixtures disponibles dans la base (bibliotheque). */
+	const TArray<FScenoFixtureTypeRow>& GetFixtureTypes() const { return FixtureTypes; }
+	/** Recharge les types de fixtures depuis la base. */
+	void LoadFixtureTypes();
+	/** Bascule le menu de placement (touche M). */
+	void TogglePlacementMenu();
+	bool IsPlacementMenuOpen() const { return bPlacementMenuOpen; }
+	/** Type selectionne pour placement (vide = aucun). */
+	const FString& GetPlacementTypeId() const { return PlacementTypeId; }
+	void SetPlacementTypeId(const FString& InTypeId) { PlacementTypeId = InTypeId; }
+	/** Place une fixture du type courant a la position monde. */
+	bool PlaceFixture(const FVector& Position);
+	/** Selectionne la fixture a l'index donne (ou -1 pour deselectionner). */
+	void SelectFixture(int32 Index);
+	int32 GetSelectedFixtureIndex() const { return SelectedFixtureIndex; }
+	/** Duplique la fixture selectionnee. */
+	bool DuplicateSelected();
+	/** Fait tourner la fixture selectionnee de DeltaDegres autour de Z. */
+	bool RotateSelected(float DeltaDegres);
+	/** Convertit une position ecran en position monde (intersection avec le sol Z=0). */
+	bool ScreenToWorld(const FVector2D& ScreenPos, FVector& OutWorld) const;
+
 	// --- entrees ----------------------------------------------------------
 	void OnMouseButtonDown(int32 Button, const FVector2D& Position);
 	void OnMouseButtonUp(int32 Button);
@@ -162,6 +189,17 @@ private:
 	/** Donnees de scene (E18). */
 	TArray<FScenoViewportFixture> Fixtures;
 	TArray<FScenoViewportCable> Cables;
+
+	/** Types de fixtures disponibles (bibliotheque). */
+	TArray<FScenoFixtureTypeRow> FixtureTypes;
+	/** Menu de placement ouvert (touche M). */
+	bool bPlacementMenuOpen = false;
+	/** Type selectionne pour placement. */
+	FString PlacementTypeId;
+	/** Index de la fixture selectionnee (-1 = aucune). */
+	int32 SelectedFixtureIndex = -1;
+	/** Positions ecran des items du menu de placement (pour clic). */
+	TArray<FVector2D> MenuItemScreenPos;
 
 	/** Depot facultatif : sans lui la camera ne vit qu'en memoire. */
 	FScenoViewportCameraRepo* CameraRepoRaw = nullptr;
