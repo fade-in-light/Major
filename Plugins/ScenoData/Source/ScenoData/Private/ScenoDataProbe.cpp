@@ -105,7 +105,7 @@ namespace
 			return false;
 		}
 
-		FScenoFixtureType Type;
+		FScenoFixtureTypeRow Type;
 		Type.Id = TEXT("type.basic-wash");
 		Type.Name = TEXT("Basic Wash");
 		Type.Manufacturer = TEXT("Sceno");

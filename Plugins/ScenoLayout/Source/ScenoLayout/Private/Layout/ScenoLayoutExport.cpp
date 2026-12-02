@@ -309,7 +309,7 @@ namespace
 
 		for (const FScenoFixture& Fixture : Rows)
 		{
-			FScenoFixtureType Type;
+			FScenoFixtureTypeRow Type;
 			Fixtures.GetType(Fixture.TypeId, Type);
 
 			const FString LayerName = LayerNameById.Contains(Fixture.LayerId)

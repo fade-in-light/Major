@@ -44,7 +44,7 @@ namespace ScenoUnitsPersistenceTest
 			return false;
 		}
 
-		FScenoFixtureType Type;
+		FScenoFixtureTypeRow Type;
 		Type.Id = TEXT("type.test");
 		Type.Name = TEXT("Test Fixture");
 		Type.Manufacturer = TEXT("Sceno");

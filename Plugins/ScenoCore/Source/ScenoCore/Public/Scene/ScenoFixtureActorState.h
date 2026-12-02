@@ -40,6 +40,14 @@ struct SCENOCORE_API FScenoFixtureActorState
 	 */
 	static FString FormatLabel(const FString& ShortName, int32 Index);
 
+	/**
+	 * Prefixe tire d'un identifiant de type : `type.moving_head` -> `MH`, `type.movinghead` -> `MO`,
+	 * `fixture.wash` -> `WA`. Les segments generiques (`type`, `fixture`, `gdtf`...) et les
+	 * segments purement numeriques sont ignores : sans cela, tous les types `type.*`
+	 * donneraient la meme etiquette `TYPE-01`.
+	 */
+	static FString PrefixFromTypeId(const FString& TypeId);
+
 	/** Etiquette de cet etat pour un index donne. */
 	FString BuildLabel(int32 Index) const;
 };

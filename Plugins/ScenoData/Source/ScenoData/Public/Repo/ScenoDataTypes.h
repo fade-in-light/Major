@@ -43,7 +43,7 @@ struct SCENODATA_API FScenoLayer
 	int32 Revision = 0;
 };
 
-struct SCENODATA_API FScenoFixtureType
+struct SCENODATA_API FScenoFixtureTypeRow
 {
 	FString Id;
 	FString Name;

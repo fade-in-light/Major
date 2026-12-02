@@ -857,7 +857,7 @@ En-tetes indexes : **59**.
 - `type` `enum class EScenoWriteResult : uint8`
 - `type` `struct SCENODATA_API FScenoProject`
 - `type` `struct SCENODATA_API FScenoLayer`
-- `type` `struct SCENODATA_API FScenoFixtureType`
+- `type` `struct SCENODATA_API FScenoFixtureTypeRow`
 - `type` `struct SCENODATA_API FScenoFixture`
 - `type` `struct SCENODATA_API FScenoCable`
 - `type` `struct SCENODATA_API FScenoInventoryItem`
@@ -878,8 +878,8 @@ En-tetes indexes : **59**.
 - methode `ListByLayer` : `int32 ListByLayer(const FString& LayerId, TArray<FScenoFixture>& OutFixtures);`
 - methode `CountByProject` : `int32 CountByProject(const FString& ProjectId);`
 - methode `CountAtAddress` : `int32 CountAtAddress(int32 Universe, int32 Address);`
-- methode `UpsertType` : `bool UpsertType(const FScenoFixtureType& Type);`
-- methode `GetType` : `bool GetType(const FString& Id, FScenoFixtureType& OutType);`
+- methode `UpsertType` : `bool UpsertType(const FScenoFixtureTypeRow& Type);`
+- methode `GetType` : `bool GetType(const FString& Id, FScenoFixtureTypeRow& OutType);`
 - methode `CountTypes` : `int32 CountTypes();`
 - methode `BindFixture` : `static void BindFixture(FSQLitePreparedStatement& Statement, const FScenoFixture& Fixture);`
 - methode `ReadFixture` : `static FScenoFixture ReadFixture(const FSQLitePreparedStatement& Statement);`

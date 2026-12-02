@@ -328,7 +328,7 @@ int32 FScenoFixtureRepo::CountAtAddress(int32 Universe, int32 Address)
 	return Count;
 }
 
-bool FScenoFixtureRepo::UpsertType(const FScenoFixtureType& Type)
+bool FScenoFixtureRepo::UpsertType(const FScenoFixtureTypeRow& Type)
 {
 	FSQLitePreparedStatement Statement = Database.GetHandle().PrepareStatement(
 		TEXT("INSERT INTO fixture_type (id, name, manufacturer, gdtf_blob, footprint, modes_json) ")
@@ -357,7 +357,7 @@ bool FScenoFixtureRepo::UpsertType(const FScenoFixtureType& Type)
 	return Statement.Execute();
 }
 
-bool FScenoFixtureRepo::GetType(const FString& Id, FScenoFixtureType& OutType)
+bool FScenoFixtureRepo::GetType(const FString& Id, FScenoFixtureTypeRow& OutType)
 {
 	FSQLitePreparedStatement Statement = Database.GetHandle().PrepareStatement(
 		TEXT("SELECT id, name, manufacturer, gdtf_blob, footprint, modes_json FROM fixture_type WHERE id = :id;"));
@@ -380,6 +380,72 @@ bool FScenoFixtureRepo::GetType(const FString& Id, FScenoFixtureType& OutType)
 	});
 
 	return Rows == 1;
+}
+
+int32 FScenoFixtureRepo::ListTypes(TArray<FScenoFixtureTypeRow>& OutTypes)
+{
+	OutTypes.Reset();
+	FSQLitePreparedStatement Statement = Database.GetHandle().PrepareStatement(
+		TEXT("SELECT id, name, manufacturer, gdtf_blob, footprint, modes_json FROM fixture_type ")
+		TEXT("ORDER BY manufacturer COLLATE NOCASE, name COLLATE NOCASE;"));
+	if (!Statement.IsValid())
+	{
+		return 0;
+	}
+
+	const int64 Rows = Statement.Execute([&OutTypes](const FSQLitePreparedStatement& InStatement)
+	{
+		FScenoFixtureTypeRow Type;
+		Type.Id = ScenoRepo::ReadString(InStatement, TEXT("id"));
+		Type.Name = ScenoRepo::ReadString(InStatement, TEXT("name"));
+		Type.Manufacturer = ScenoRepo::ReadString(InStatement, TEXT("manufacturer"));
+		InStatement.GetColumnValueByName(TEXT("gdtf_blob"), Type.GdtfBlob);
+		Type.Footprint = ScenoRepo::ReadInt(InStatement, TEXT("footprint"));
+		Type.ModesJson = ScenoRepo::ReadString(InStatement, TEXT("modes_json"));
+		OutTypes.Add(MoveTemp(Type));
+		return ESQLitePreparedStatementExecuteRowResult::Continue;
+	});
+
+	return static_cast<int32>(Rows);
+}
+
+bool FScenoFixtureRepo::FindTypeByManufacturerModel(const FString& Manufacturer, const FString& Model,
+	FScenoFixtureTypeRow& OutType)
+{
+	FSQLitePreparedStatement Statement = Database.GetHandle().PrepareStatement(
+		TEXT("SELECT id, name, manufacturer, gdtf_blob, footprint, modes_json FROM fixture_type ")
+		TEXT("WHERE manufacturer = :manufacturer COLLATE NOCASE AND name = :name COLLATE NOCASE LIMIT 1;"));
+	if (!Statement.IsValid())
+	{
+		return false;
+	}
+
+	Statement.SetBindingValueByName(TEXT(":manufacturer"), Manufacturer);
+	Statement.SetBindingValueByName(TEXT(":name"), Model);
+	const int64 Rows = Statement.Execute([&OutType](const FSQLitePreparedStatement& InStatement)
+	{
+		OutType.Id = ScenoRepo::ReadString(InStatement, TEXT("id"));
+		OutType.Name = ScenoRepo::ReadString(InStatement, TEXT("name"));
+		OutType.Manufacturer = ScenoRepo::ReadString(InStatement, TEXT("manufacturer"));
+		InStatement.GetColumnValueByName(TEXT("gdtf_blob"), OutType.GdtfBlob);
+		OutType.Footprint = ScenoRepo::ReadInt(InStatement, TEXT("footprint"));
+		OutType.ModesJson = ScenoRepo::ReadString(InStatement, TEXT("modes_json"));
+		return ESQLitePreparedStatementExecuteRowResult::Continue;
+	});
+
+	return Rows == 1;
+}
+
+bool FScenoFixtureRepo::DeleteType(const FString& Id)
+{
+	FSQLitePreparedStatement Statement = Database.GetHandle().PrepareStatement(
+		TEXT("DELETE FROM fixture_type WHERE id = :id;"));
+	if (!Statement.IsValid() || Id.IsEmpty())
+	{
+		return false;
+	}
+	Statement.SetBindingValueByName(TEXT(":id"), Id);
+	return Statement.Execute();
 }
 
 int32 FScenoFixtureRepo::CountTypes()

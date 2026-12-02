@@ -565,12 +565,12 @@ bool SScenoWorkspace::EnsureDataSession()
 	FScenoFixtureRepo Repository(*Database);
 	for (const FScenoPaletteType& Palette : PaletteTypes)
 	{
-		FScenoFixtureType Existing;
+		FScenoFixtureTypeRow Existing;
 		if (Repository.GetType(Palette.Id, Existing))
 		{
 			continue;
 		}
-		FScenoFixtureType Type;
+		FScenoFixtureTypeRow Type;
 		Type.Id = Palette.Id;
 		Type.Name = Palette.Name;
 		Type.Manufacturer = TEXT("Sceno");

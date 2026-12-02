@@ -45,7 +45,7 @@ namespace
 		}
 
 		FScenoFixtureRepo Fixtures(Database);
-		FScenoFixtureType Type;
+		FScenoFixtureTypeRow Type;
 		Type.Id = TEXT("type.test");
 		Type.Name = TEXT("Test Fixture");
 		Type.Manufacturer = TEXT("Sceno");

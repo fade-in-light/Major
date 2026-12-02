@@ -54,7 +54,7 @@ namespace
 			return false;
 		}
 
-		FScenoFixtureType Type;
+		FScenoFixtureTypeRow Type;
 		Type.Id = TEXT("type.test");
 		Type.Name = TEXT("Test Fixture");
 		Type.Manufacturer = TEXT("Sceno");
@@ -164,7 +164,7 @@ bool FScenoDataRepoCrudTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("un calque dans le projet"), Layers.ListByProject(Project.Id).Num(), 1);
 
 	FScenoFixtureRepo Fixtures(Database);
-	FScenoFixtureType Type;
+	FScenoFixtureTypeRow Type;
 	Type.Id = TEXT("type.spot");
 	Type.Name = TEXT("Spot 200");
 	Type.Manufacturer = TEXT("Sceno");
@@ -173,7 +173,7 @@ bool FScenoDataRepoCrudTest::RunTest(const FString& Parameters)
 	Type.GdtfBlob.Init(0x5A, 64);
 	TestTrue(TEXT("type ecrit"), Fixtures.UpsertType(Type));
 
-	FScenoFixtureType LoadedType;
+	FScenoFixtureTypeRow LoadedType;
 	TestTrue(TEXT("type relu"), Fixtures.GetType(Type.Id, LoadedType));
 	TestEqual(TEXT("empreinte du type"), LoadedType.Footprint, 12);
 	TestEqual(TEXT("blob GDTF conserve"), LoadedType.GdtfBlob.Num(), 64);

@@ -51,7 +51,7 @@ namespace
 		}
 
 		FScenoFixtureRepo Fixtures(Database);
-		FScenoFixtureType Type;
+		FScenoFixtureTypeRow Type;
 		Type.Id = TEXT("type.undo.test");
 		Type.Name = TEXT("Fixture undo");
 		Type.Footprint = 16;

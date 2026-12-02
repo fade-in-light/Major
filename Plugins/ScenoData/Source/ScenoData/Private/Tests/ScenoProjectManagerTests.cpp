@@ -33,7 +33,7 @@ namespace
 
 	void CreateType(FScenoFixtureRepo& Fixtures)
 	{
-		FScenoFixtureType Type;
+		FScenoFixtureTypeRow Type;
 		Type.Id = TEXT("type.project.test");
 		Type.Name = TEXT("Moving head de test");
 		Type.Footprint = 16;

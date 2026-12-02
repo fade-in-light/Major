@@ -70,6 +70,29 @@ bool FScenoFixtureActorStateTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("index negatif borne"), FScenoFixtureActorState::FormatLabel(TEXT("MH"), -5),
 		FString(TEXT("MH-01")));
 
+	// Prefixe deduit du type : le bug « TYPE-01 pour tous les types type.* » est couvert ici.
+	TestEqual(TEXT("prefixe type.moving_head"), FScenoFixtureActorState::PrefixFromTypeId(TEXT("type.moving_head")),
+		FString(TEXT("MH")));
+	TestEqual(TEXT("prefixe type.movinghead"), FScenoFixtureActorState::PrefixFromTypeId(TEXT("type.movinghead")),
+		FString(TEXT("MO")));
+	TestEqual(TEXT("prefixe fixture.wash"), FScenoFixtureActorState::PrefixFromTypeId(TEXT("fixture.wash")),
+		FString(TEXT("WA")));
+	TestEqual(TEXT("prefixe camelCase"), FScenoFixtureActorState::PrefixFromTypeId(TEXT("type.movingHead")),
+		FString(TEXT("MH")));
+	TestEqual(TEXT("segment numerique ignore"), FScenoFixtureActorState::PrefixFromTypeId(TEXT("type.spot.2")),
+		FString(TEXT("SP")));
+	TestEqual(TEXT("type generique seul"), FScenoFixtureActorState::PrefixFromTypeId(TEXT("type")),
+		FString(TEXT("FX")));
+
+	FScenoFixtureActorState Spot;
+	Spot.TypeId = TEXT("type.spot");
+	FScenoFixtureActorState Wash;
+	Wash.TypeId = TEXT("type.wash");
+	TestEqual(TEXT("etiquette d'un spot"), Spot.BuildLabel(0), FString(TEXT("SP-01")));
+	TestEqual(TEXT("etiquette d'un wash"), Wash.BuildLabel(0), FString(TEXT("WA-01")));
+	TestTrue(TEXT("deux types ne partagent plus le meme prefixe"),
+		Spot.BuildLabel(0) != Wash.BuildLabel(0));
+
 	return true;
 }
 

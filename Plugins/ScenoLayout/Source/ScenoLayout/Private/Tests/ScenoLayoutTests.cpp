@@ -54,11 +54,11 @@ namespace
 		}
 
 		FScenoFixtureRepo Fixtures(Database);
-		FScenoFixtureType Par;
+		FScenoFixtureTypeRow Par;
 		Par.Id = TEXT("type.par");
 		Par.Name = TEXT("PAR 64");
 		Par.Footprint = 1;
-		FScenoFixtureType Wash;
+		FScenoFixtureTypeRow Wash;
 		Wash.Id = TEXT("type.wash");
 		Wash.Name = TEXT("Wash LED");
 		Wash.Footprint = 16;

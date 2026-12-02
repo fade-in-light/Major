@@ -10,7 +10,7 @@ public class ScenoCAD : ModuleRules
 
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "ScenoCore", "XmlParser" });
 
-		PrivateDependencyModuleNames.AddRange(new string[] { "Projects" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "Projects", "ScenoData" });
 
 		if (Target.bBuildEditor)
 		{

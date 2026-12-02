@@ -82,14 +82,14 @@ bool ScenoLegendBuilder::BuildFixtures(FScenoDatabase& Database, const FString& 
 	TArray<FScenoFixture> Rows;
 	Fixtures.ListByProject(ProjectId, Rows);
 
-	TMap<FString, FScenoFixtureType> TypeById;
+	TMap<FString, FScenoFixtureTypeRow> TypeById;
 	for (const FScenoFixture& Fixture : Rows)
 	{
 		if (TypeById.Contains(Fixture.TypeId))
 		{
 			continue;
 		}
-		FScenoFixtureType Type;
+		FScenoFixtureTypeRow Type;
 		Fixtures.GetType(Fixture.TypeId, Type);
 		TypeById.Add(Fixture.TypeId, Type);
 	}
@@ -101,7 +101,7 @@ bool ScenoLegendBuilder::BuildFixtures(FScenoDatabase& Database, const FString& 
 			continue;
 		}
 
-		const FScenoFixtureType* Type = TypeById.Find(Fixture.TypeId);
+		const FScenoFixtureTypeRow* Type = TypeById.Find(Fixture.TypeId);
 		FScenoLegendFixture& Row = OutFixtures.AddDefaulted_GetRef();
 		Row.FixtureId = Fixture.Id;
 		Row.TypeName = Type != nullptr ? Type->Name : Fixture.TypeId;

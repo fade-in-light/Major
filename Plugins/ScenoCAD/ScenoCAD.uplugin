@@ -21,6 +21,10 @@
 		{
 			"Name": "ScenoCore",
 			"Enabled": true
+		},
+		{
+			"Name": "ScenoData",
+			"Enabled": true
 		}
 	]
 }

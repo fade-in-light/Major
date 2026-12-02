@@ -270,12 +270,14 @@ Convention de lecture de chaque étape :
 #### E10 — Catalogue de types et import GDTF
 - **Objectif** : que les projecteurs aient des caractéristiques réelles (footprint, canaux, pan/tilt, gobos).
 - **Dépend de** : E09 ; `FGdtfParser` existant.
-- **Ce qu'elle demande** : import d'un `.gdtf` (fichier ou dossier), extraction `FScenoFixtureType` (modes, `Footprint`, `FScenoPhysicalLimits`, `FScenoWheel`), stockage (`UpsertType`) + blob GDTF, résolution du mesh (chemin → asset), gestion des doublons (par fabricant+modèle), rapport d'import (`FScenoImportReport`).
+- **Ce qu'elle demande** : import d'un `.gdtf` (fichier ou dossier), extraction `FScenoFixtureTypeRow` (modes, `Footprint`, `FScenoPhysicalLimits`, `FScenoWheel`), stockage (`UpsertType`) + blob GDTF, résolution du mesh (chemin → asset), gestion des doublons (par fabricant+modèle), rapport d'import (`FScenoImportReport`).
 - **Travail** : `FScenoTypeLibrary` (import, listing, suppression, recherche), panneau « Bibliothèque de types », drag d'un type vers la scène ; ajout d'un mode par défaut si le GDTF en a plusieurs.
 - **Ce que ça doit donner** : glisser un `.gdtf` dans l'app → type ajouté, visible avec fabricant/modèle/footprint/modes ; choisir ce type pour créer un projecteur → son mode et son footprint sont corrects.
 - **Critères d'acceptation** : 5 GDTF réels importés (dont un multi-mode) ; footprint identique à celui du fichier ; un GDTF corrompu produit un message clair sans crash ; ré-import du même fichier = mise à jour, pas de doublon.
 - **Preuve** : `Saved/Logs/ScenoImportGdtf.log` + lignes `fixture_type` en base + capture.
 - **Risques** : pas de fichiers GDTF de test dans le dépôt → en ajouter 3 (libres de droits) comme fixtures de test.
+
+→ **Réalisée le 2 décembre 2026** : `FScenoTypeLibrary` importe un `.gdtf` (ZIP) ou un `description.xml` dans `fixture_type` : footprint du mode par défaut, `ModesJson` (tous les modes), blob borné à 4 Mio, fabricant vide remplacé par `Inconnu`. Identité dérivée fabricant+modèle (`sceno-test.mh-1`) et reprise d une ligne existante au même couple : le ré-import met à jour, il ne duplique pas. `ImportDirectory` continue après un fichier cassé. Cinq GDTF de test écrits dans `Plugins/ScenoCAD/TestData/GDTF/` (3 valides dont un multi-mode, 1 archive sans description.xml, 1 binaire). `Sceno.Catalog.Import/Dedupe/Failures/Listing` vérifient footprint, modes, blob, dédoublonnage, échecs sans écriture et suppression. Correction au passage : le préfixe d étiquette ne donne plus `TYPE` pour tous les types `type.*` (segments génériques ignorés, `type.moving_head` → `MH`). Voir [`Docs/Catalog.md`](Docs/Catalog.md). Reste : panneau Bibliothèque, commande console d import, résolution du mesh.
 
 #### E11 — Table de patch DMX éditable
 - **Objectif** : gérer l'adressage, les conflits et l'export — cœur du métier « console ».

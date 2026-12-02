@@ -46,9 +46,22 @@ public:
 	int32 CountAtAddressInProject(const FString& ProjectId, int32 Universe, int32 Address,
 		const FString& ExcludeFixtureId = FString());
 
-	bool UpsertType(const FScenoFixtureType& Type);
-	bool GetType(const FString& Id, FScenoFixtureType& OutType);
+	bool UpsertType(const FScenoFixtureTypeRow& Type);
+	bool GetType(const FString& Id, FScenoFixtureTypeRow& OutType);
 	int32 CountTypes();
+
+	/** Tous les types connus, triés par fabricant puis nom (bibliothèque E10). */
+	int32 ListTypes(TArray<FScenoFixtureTypeRow>& OutTypes);
+
+	/**
+	 * Recherche l'identite fabricant+modele : dedoublonnage d'import.
+	 * @return true si un type existe deja pour ce couple.
+	 */
+	bool FindTypeByManufacturerModel(const FString& Manufacturer, const FString& Model,
+		FScenoFixtureTypeRow& OutType);
+
+	/** Supprime un type ; les fixtures qui le referencent gardent leur TypeId. */
+	bool DeleteType(const FString& Id);
 
 private:
 	static void BindFixture(FSQLitePreparedStatement& Statement, const FScenoFixture& Fixture);
