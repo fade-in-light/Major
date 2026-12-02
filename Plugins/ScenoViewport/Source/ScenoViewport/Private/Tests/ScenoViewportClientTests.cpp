@@ -7,6 +7,10 @@
 
 #include "Scene/ScenoViewportModel.h"
 #include "Viewport/ScenoViewportClient.h"
+#include "Db/ScenoDatabase.h"
+#include "Repo/ScenoProjectRepo.h"
+#include "Repo/ScenoLayerRepo.h"
+#include "Repo/ScenoFixtureRepo.h"
 
 // ---------------------------------------------------------------------------
 // Sceno.Viewport.Client — l'hote repond a la souris et au clavier sans fenetre.
@@ -200,6 +204,222 @@ bool FScenoViewportSceneTest::RunTest(const FString& Parameters)
 	// --- Verifier que Draw ne plante pas avec un canvas null ----------------
 	Client.Draw(nullptr, nullptr);
 	TestEqual(TEXT("Draw(null,null) sans crash"), Client.GetLastFixtureCount(), 0);
+
+	return true;
+}
+
+// ---------------------------------------------------------------------------
+// Sceno.Viewport.Color — E20 : couleur et taille derivees de MetaJson.
+//
+// Couvre ColorFromString, ParseMetaJson et LoadScene avec MetaJson reel.
+// ---------------------------------------------------------------------------
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FScenoViewportColorTest, "Sceno.Viewport.Color",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FScenoViewportColorTest::RunTest(const FString& Parameters)
+{
+	// --- ColorFromString : noms courants -------------------------------
+	TestTrue(TEXT("white"), FScenoViewportClient::ColorFromString(TEXT("white")).Equals(FLinearColor::White, 1e-4f));
+	TestTrue(TEXT("red"), FScenoViewportClient::ColorFromString(TEXT("red")).Equals(FLinearColor::Red, 1e-4f));
+	TestTrue(TEXT("green"), FScenoViewportClient::ColorFromString(TEXT("green")).Equals(FLinearColor::Green, 1e-4f));
+	TestTrue(TEXT("blue"), FScenoViewportClient::ColorFromString(TEXT("blue")).Equals(FLinearColor::Blue, 1e-4f));
+	TestTrue(TEXT("yellow"), FScenoViewportClient::ColorFromString(TEXT("yellow")).Equals(FLinearColor::Yellow, 1e-4f));
+	TestTrue(TEXT("black"), FScenoViewportClient::ColorFromString(TEXT("black")).Equals(FLinearColor::Black, 1e-4f));
+	TestTrue(TEXT("case-insensitive"), FScenoViewportClient::ColorFromString(TEXT("WHITE")).Equals(FLinearColor::White, 1e-4f));
+	TestTrue(TEXT("trim"), FScenoViewportClient::ColorFromString(TEXT("  red  ")).Equals(FLinearColor::Red, 1e-4f));
+
+	// --- ColorFromString : code hex -------------------------------------
+	{
+		const FLinearColor Hex = FScenoViewportClient::ColorFromString(TEXT("#FF0000"));
+		TestTrue(TEXT("hex rouge"), Hex.Equals(FLinearColor::Red, 1e-3f));
+	}
+	{
+		const FLinearColor Hex = FScenoViewportClient::ColorFromString(TEXT("#00FF00"));
+		TestTrue(TEXT("hex vert"), Hex.Equals(FLinearColor::Green, 1e-3f));
+	}
+
+	// --- ColorFromString : vide -> blanc --------------------------------
+	TestTrue(TEXT("vide -> blanc"), FScenoViewportClient::ColorFromString(TEXT("")).Equals(FLinearColor::White, 1e-4f));
+
+	// --- ColorFromString : inconnu -> couleur deterministe (pas blanc) ---
+	{
+		const FLinearColor Unknown = FScenoViewportClient::ColorFromString(TEXT("type.inconnu"));
+		TestFalse(TEXT("inconnu != blanc"), Unknown.Equals(FLinearColor::White, 1e-4f));
+		// Determinisme : meme nom -> meme couleur.
+		const FLinearColor Again = FScenoViewportClient::ColorFromString(TEXT("type.inconnu"));
+		TestTrue(TEXT("deterministe"), Unknown.Equals(Again, 1e-6f));
+	}
+
+	// --- ParseMetaJson : vide -------------------------------------------
+	{
+		FLinearColor C = FLinearColor::Black;
+		float S = 999.0f;
+		FScenoViewportClient::ParseMetaJson(TEXT(""), C, S);
+		TestTrue(TEXT("vide -> blanc"), C.Equals(FLinearColor::White, 1e-4f));
+		TestEqual(TEXT("vide -> taille par defaut"), S, 15.0f, 1e-4f);
+	}
+
+	// --- ParseMetaJson : JSON invalide ----------------------------------
+	{
+		FLinearColor C = FLinearColor::Black;
+		float S = 999.0f;
+		FScenoViewportClient::ParseMetaJson(TEXT("{not json"), C, S);
+		TestTrue(TEXT("invalide -> blanc"), C.Equals(FLinearColor::White, 1e-4f));
+		TestEqual(TEXT("invalide -> taille par defaut"), S, 15.0f, 1e-4f);
+	}
+
+	// --- ParseMetaJson : couleur ----------------------------------------
+	{
+		FLinearColor C = FLinearColor::Black;
+		float S = 0.0f;
+		FScenoViewportClient::ParseMetaJson(TEXT("{\"color\":\"red\"}"), C, S);
+		TestTrue(TEXT("color red"), C.Equals(FLinearColor::Red, 1e-4f));
+		TestEqual(TEXT("taille par defaut si absente"), S, 15.0f, 1e-4f);
+	}
+
+	// --- ParseMetaJson : taille via "size" ------------------------------
+	{
+		FLinearColor C = FLinearColor::Black;
+		float S = 0.0f;
+		FScenoViewportClient::ParseMetaJson(TEXT("{\"size\":30}"), C, S);
+		TestTrue(TEXT("couleur par defaut"), C.Equals(FLinearColor::White, 1e-4f));
+		TestEqual(TEXT("size 30"), S, 30.0f, 1e-4f);
+	}
+
+	// --- ParseMetaJson : taille via "sizeCm" ----------------------------
+	{
+		FLinearColor C = FLinearColor::Black;
+		float S = 0.0f;
+		FScenoViewportClient::ParseMetaJson(TEXT("{\"sizeCm\":45.5}"), C, S);
+		TestEqual(TEXT("sizeCm 45.5"), S, 45.5f, 1e-4f);
+	}
+
+	// --- ParseMetaJson : taille via "size_cm" ---------------------------
+	{
+		FLinearColor C = FLinearColor::Black;
+		float S = 0.0f;
+		FScenoViewportClient::ParseMetaJson(TEXT("{\"size_cm\":12}"), C, S);
+		TestEqual(TEXT("size_cm 12"), S, 12.0f, 1e-4f);
+	}
+
+	// --- ParseMetaJson : couleur + taille combinees ---------------------
+	{
+		FLinearColor C = FLinearColor::Black;
+		float S = 0.0f;
+		FScenoViewportClient::ParseMetaJson(TEXT("{\"color\":\"#0000FF\",\"size\":20}"), C, S);
+		TestTrue(TEXT("color blue hex"), C.Equals(FLinearColor::Blue, 1e-3f));
+		TestEqual(TEXT("size 20"), S, 20.0f, 1e-4f);
+	}
+
+	// --- ParseMetaJson : taille invalide (<=0) ignoree ------------------
+	{
+		FLinearColor C = FLinearColor::Black;
+		float S = 7.0f;
+		FScenoViewportClient::ParseMetaJson(TEXT("{\"size\":0}"), C, S);
+		// size <= 0 est ignoree : la valeur par defaut (15) est appliquee.
+		TestEqual(TEXT("taille 0 ignoree"), S, 15.0f, 1e-4f);
+	}
+
+	// --- LoadScene avec MetaJson reel (base) ---------------------------
+	{
+		const FString Directory = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Automation"), TEXT("ScenoViewportColor"));
+		IFileManager::Get().MakeDirectory(*Directory, true);
+		const FString DatabasePath = FPaths::Combine(Directory, TEXT("color.db"));
+		IFileManager::Get().Delete(*DatabasePath, false, true);
+
+		FScenoDatabase Database;
+		FString Error;
+		if (!TestTrue(TEXT("base ouverte"), Database.Open(DatabasePath, Error)))
+		{
+			IFileManager::Get().DeleteDirectory(*Directory, false, true);
+			return false;
+		}
+
+		FScenoProjectRepo Projects(Database);
+		FScenoProject Project;
+		Project.Name = TEXT("Projet couleur");
+		if (!TestTrue(TEXT("projet cree"), Projects.Create(Project)))
+		{
+			Database.Close();
+			IFileManager::Get().DeleteDirectory(*Directory, false, true);
+			return false;
+		}
+
+		FScenoLayerRepo Layers(Database);
+		FScenoLayer Layer;
+		Layer.ProjectId = Project.Id;
+		Layer.Name = TEXT("Calque");
+		if (!TestTrue(TEXT("calque cree"), Layers.Create(Layer)))
+		{
+			Database.Close();
+			IFileManager::Get().DeleteDirectory(*Directory, false, true);
+			return false;
+		}
+
+		FScenoFixtureTypeRow Type;
+		Type.Id = TEXT("type.color");
+		Type.Name = TEXT("Fixture couleur");
+		Type.Manufacturer = TEXT("Sceno");
+		Type.Footprint = 16;
+		FScenoFixtureRepo Fixtures(Database);
+		if (!TestTrue(TEXT("type cree"), Fixtures.UpsertType(Type)))
+		{
+			Database.Close();
+			IFileManager::Get().DeleteDirectory(*Directory, false, true);
+			return false;
+		}
+
+		FScenoFixture Fx;
+		Fx.ProjectId = Project.Id;
+		Fx.LayerId = Layer.Id;
+		Fx.TypeId = TEXT("type.color");
+		Fx.DmxMode = TEXT("Basic");
+		Fx.Universe = 1;
+		Fx.Address = 1;
+		Fx.Location = FVector(100.0, 200.0, 0.0);
+		Fx.MetaJson = TEXT("{\"color\":\"green\",\"size\":25}");
+		if (!TestTrue(TEXT("fixture ecrite"), Fixtures.Insert(Fx)))
+		{
+			Database.Close();
+			IFileManager::Get().DeleteDirectory(*Directory, false, true);
+			return false;
+		}
+
+		// Fixture sans MetaJson : couleur derivee du TypeId.
+		FScenoFixture Fx2;
+		Fx2.ProjectId = Project.Id;
+		Fx2.LayerId = Layer.Id;
+		Fx2.TypeId = TEXT("type.color");
+		Fx2.DmxMode = TEXT("Basic");
+		Fx2.Universe = 1;
+		Fx2.Address = 2;
+		Fx2.Location = FVector(300.0, 400.0, 0.0);
+		Fx2.MetaJson = TEXT("");
+		if (!TestTrue(TEXT("fixture 2 ecrite"), Fixtures.Insert(Fx2)))
+		{
+			Database.Close();
+			IFileManager::Get().DeleteDirectory(*Directory, false, true);
+			return false;
+		}
+
+		FScenoViewportClient Client;
+		Client.SetViewportSize(FVector2D(1280.0, 720.0));
+		Client.SetDatabase(&Database, Project.Id, nullptr);
+
+		TestEqual(TEXT("2 fixtures chargees"), Client.GetFixtureCount(), 2);
+
+		const TArray<FScenoViewportFixture>& Loaded = Client.GetFixtures();
+		// Fixture 0 : MetaJson avec color green et size 25.
+		TestTrue(TEXT("fixture 0 couleur verte"), Loaded[0].Color.Equals(FLinearColor::Green, 1e-4f));
+		TestEqual(TEXT("fixture 0 taille 25"), Loaded[0].SizeCm, 25.0f, 1e-4f);
+		// Fixture 1 : MetaJson vide -> couleur derivee du TypeId (deterministe), taille par defaut.
+		TestEqual(TEXT("fixture 1 taille par defaut"), Loaded[1].SizeCm, 15.0f, 1e-4f);
+		TestFalse(TEXT("fixture 1 couleur != blanc (derivee du TypeId)"),
+			Loaded[1].Color.Equals(FLinearColor::White, 1e-4f));
+
+		Database.Close();
+		IFileManager::Get().DeleteDirectory(*Directory, false, true);
+	}
 
 	return true;
 }

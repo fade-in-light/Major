@@ -19,78 +19,6 @@ DEFINE_LOG_CATEGORY_STATIC(LogScenoViewport, Log, All);
 
 namespace
 {
-	/** Convertit un nom de couleur ou un code hex en FLinearColor. */
-	FLinearColor ColorFromString(const FString& Name)
-	{
-		const FString Lower = Name.ToLower().TrimStartAndEnd();
-		if (Lower.IsEmpty())
-		{
-			return FLinearColor::White;
-		}
-		// Code hex (#RRGGBB ou #RRGGBBAA).
-		if (Lower.StartsWith(TEXT("#")))
-		{
-			const FColor Parsed = FColor::FromHex(Lower);
-			// FromHex retourne noir si le parsing echoue ; on verifie que la chaine est valide.
-			if (Lower.Len() == 7 || Lower.Len() == 9)
-			{
-				return FLinearColor(Parsed);
-			}
-		}
-		// Noms courants.
-		if (Lower == TEXT("white"))  return FLinearColor::White;
-		if (Lower == TEXT("red"))    return FLinearColor::Red;
-		if (Lower == TEXT("green"))  return FLinearColor::Green;
-		if (Lower == TEXT("blue"))   return FLinearColor::Blue;
-		if (Lower == TEXT("yellow")) return FLinearColor::Yellow;
-		if (Lower == TEXT("black"))  return FLinearColor::Black;
-		if (Lower == TEXT("gray") || Lower == TEXT("grey")) return FLinearColor(0.5f, 0.5f, 0.5f, 1.0f);
-		if (Lower == TEXT("orange")) return FLinearColor(1.0f, 0.5f, 0.0f, 1.0f);
-		if (Lower == TEXT("cyan"))   return FLinearColor(0.0f, 1.0f, 1.0f, 1.0f);
-		if (Lower == TEXT("magenta")) return FLinearColor(1.0f, 0.0f, 1.0f, 1.0f);
-		if (Lower == TEXT("purple")) return FLinearColor(0.5f, 0.0f, 0.5f, 1.0f);
-		// Couleur deterministe a partir du nom (hash) pour les types inconnus.
-		const uint32 Hash = GetTypeHash(Lower);
-		const float Hue = (float)(Hash % 360) / 360.0f;
-		return FLinearColor::MakeFromHSV8((uint8)(Hue * 255.0f), 200, 230);
-	}
-
-	/** Parse MetaJson et extrait couleur et taille. */
-	void ParseMetaJson(const FString& MetaJson, FLinearColor& OutColor, float& OutSizeCm)
-	{
-		OutColor = FLinearColor::White;
-		OutSizeCm = 15.0f;
-
-		if (MetaJson.IsEmpty())
-		{
-			return;
-		}
-
-		TSharedPtr<FJsonObject> JsonObject;
-		TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(MetaJson);
-		if (!FJsonSerializer::Deserialize(Reader, JsonObject) || !JsonObject.IsValid())
-		{
-			return;
-		}
-
-		FString ColorStr;
-		if (JsonObject->TryGetStringField(TEXT("color"), ColorStr))
-		{
-			OutColor = ColorFromString(ColorStr);
-		}
-
-		double SizeVal = 0.0;
-		if (JsonObject->TryGetNumberField(TEXT("size"), SizeVal)
-			|| JsonObject->TryGetNumberField(TEXT("sizeCm"), SizeVal)
-			|| JsonObject->TryGetNumberField(TEXT("size_cm"), SizeVal))
-		{
-			if (SizeVal > 0.0)
-			{
-				OutSizeCm = (float)SizeVal;
-			}
-		}
-	}
-
 	// Couleurs du plan : gris neutre pour la grille, axes du monde en rouge et vert.
 	const FLinearColor GridColor(0.35f, 0.36f, 0.38f, 0.55f);
 	const FLinearColor AxisXColor(0.85f, 0.25f, 0.25f, 0.90f);
@@ -102,6 +30,78 @@ namespace
 	bool KeyIs(const FString& Key, const TCHAR* Name)
 	{
 		return Key == Name;
+	}
+}
+
+// ---------------------------------------------------------------------------
+// E20 : parsing couleur/taille depuis MetaJson (methodes statiques).
+// ---------------------------------------------------------------------------
+FLinearColor FScenoViewportClient::ColorFromString(const FString& Name)
+{
+	const FString Lower = Name.ToLower().TrimStartAndEnd();
+	if (Lower.IsEmpty())
+	{
+		return FLinearColor::White;
+	}
+	// Code hex (#RRGGBB ou #RRGGBBAA).
+	if (Lower.StartsWith(TEXT("#")))
+	{
+		const FColor Parsed = FColor::FromHex(Lower);
+		if (Lower.Len() == 7 || Lower.Len() == 9)
+		{
+			return FLinearColor(Parsed);
+		}
+	}
+	// Noms courants.
+	if (Lower == TEXT("white"))  return FLinearColor::White;
+	if (Lower == TEXT("red"))    return FLinearColor::Red;
+	if (Lower == TEXT("green"))  return FLinearColor::Green;
+	if (Lower == TEXT("blue"))   return FLinearColor::Blue;
+	if (Lower == TEXT("yellow")) return FLinearColor::Yellow;
+	if (Lower == TEXT("black"))  return FLinearColor::Black;
+	if (Lower == TEXT("gray") || Lower == TEXT("grey")) return FLinearColor(0.5f, 0.5f, 0.5f, 1.0f);
+	if (Lower == TEXT("orange")) return FLinearColor(1.0f, 0.5f, 0.0f, 1.0f);
+	if (Lower == TEXT("cyan"))   return FLinearColor(0.0f, 1.0f, 1.0f, 1.0f);
+	if (Lower == TEXT("magenta")) return FLinearColor(1.0f, 0.0f, 1.0f, 1.0f);
+	if (Lower == TEXT("purple")) return FLinearColor(0.5f, 0.0f, 0.5f, 1.0f);
+	// Couleur deterministe a partir du nom (hash) pour les types inconnus.
+	const uint32 Hash = GetTypeHash(Lower);
+	const float Hue = (float)(Hash % 360) / 360.0f;
+	return FLinearColor::MakeFromHSV8((uint8)(Hue * 255.0f), 200, 230);
+}
+
+void FScenoViewportClient::ParseMetaJson(const FString& MetaJson, FLinearColor& OutColor, float& OutSizeCm)
+{
+	OutColor = FLinearColor::White;
+	OutSizeCm = 15.0f;
+
+	if (MetaJson.IsEmpty())
+	{
+		return;
+	}
+
+	TSharedPtr<FJsonObject> JsonObject;
+	TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(MetaJson);
+	if (!FJsonSerializer::Deserialize(Reader, JsonObject) || !JsonObject.IsValid())
+	{
+		return;
+	}
+
+	FString ColorStr;
+	if (JsonObject->TryGetStringField(TEXT("color"), ColorStr))
+	{
+		OutColor = FScenoViewportClient::ColorFromString(ColorStr);
+	}
+
+	double SizeVal = 0.0;
+	if (JsonObject->TryGetNumberField(TEXT("size"), SizeVal)
+		|| JsonObject->TryGetNumberField(TEXT("sizeCm"), SizeVal)
+		|| JsonObject->TryGetNumberField(TEXT("size_cm"), SizeVal))
+	{
+		if (SizeVal > 0.0)
+		{
+			OutSizeCm = (float)SizeVal;
+		}
 	}
 }
 

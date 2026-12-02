@@ -80,6 +80,12 @@ public:
 
 	/** Vrai si le viewport est branche sur une base de projet. */
 	bool IsConnectedToProject() const { return Database != nullptr && !ProjectId.IsEmpty(); }
+
+	// --- E20 : parsing couleur/taille depuis MetaJson -----------------------
+	/** Convertit un nom de couleur, un code hex ou un identifiant en FLinearColor. */
+	static FLinearColor ColorFromString(const FString& Name);
+	/** Parse MetaJson et extrait la couleur ("color") et la taille ("size"/"sizeCm"). */
+	static void ParseMetaJson(const FString& MetaJson, FLinearColor& OutColor, float& OutSizeCm);
 	/** Charge la camera du projet ; sans enregistrement, garde la camera courante. */
 	bool LoadCamera();
 
@@ -95,6 +101,8 @@ public:
 	/** Genere une scene de demonstration (N fixtures en grille + cables). */
 	void GenerateDemoScene(int32 FixtureCount, double SpacingCm);
 	int32 GetFixtureCount() const { return Fixtures.Num(); }
+	/** Acces en lecture aux fixtures chargees (tests et diagnostic). */
+	const TArray<FScenoViewportFixture>& GetFixtures() const { return Fixtures; }
 	int32 GetCableCount() const { return Cables.Num(); }
 
 	// --- entrees ----------------------------------------------------------
