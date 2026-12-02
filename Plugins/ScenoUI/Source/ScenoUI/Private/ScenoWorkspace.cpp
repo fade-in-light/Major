@@ -665,6 +665,24 @@ void SScenoWorkspace::SyncSceneFromCache()
 				}
 			}
 		}
+		if (Actor == nullptr && World != nullptr)
+		{
+			// Reprise des scenes enregistrees avant la convention (E02) : leurs acteurs
+			// portent Fixture_<type>_<compteur>. On les reconnait au meme type et a la
+			// meme position (centiemetres des deux cotes), puis on les renomme : la scene
+			// rouverte les reprend au lieu d'ajouter des acteurs en double.
+			for (TActorIterator<AActor> It(World); It; ++It)
+			{
+				if (!ScenoFixtureNaming::IsLegacyLabelFor(It->GetActorLabel(),
+					Pair.Value.TypeId, It->GetActorLocation(), Pair.Value.Location))
+				{
+					continue;
+				}
+				Actor = *It;
+				Actor->SetActorLabel(Label);
+				break;
+			}
+		}
 		if (Actor == nullptr)
 		{
 			Actor = SpawnFixtureActor(Pair.Value.TypeId, Pair.Key, Pair.Value.Location,

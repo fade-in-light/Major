@@ -130,31 +130,44 @@ elles relèvent du §6.
 
 ---
 
-## 5. Dette connue : la base stocke encore des centimètres
+## 5. La base stocke des mètres (fait en E02)
 
-**Vérifié**, et important à savoir avant de lire ou d'écrire la base :
+Trois étages, trois représentations, et une seule conversion par sens :
 
-- `FScenoFixture::Location` est un `FVector` **en espace Unreal**, donc en cm.
-- `ScenoFixtureRepo.cpp` lie `Fixture.Location.X/Y/Z` directement aux paramètres
-  `:px/:py/:pz` (aucune conversion), et relit les colonnes dans `FVector(...)`.
-- `ScenoFixtureCache.cpp` relit `pos_x` dans `Location.X` de la même façon.
-- Le DDL (`001_init.sql`) déclare `pos_x/pos_y/pos_z REAL` sans unité : rien dans le
-  schéma ne l'indique, seul ce document le fixe.
+| Étage | Représentation | Conversion |
+|---|---|---|
+| Acteur Unreal, composant, scène | cm (`FVector` d'engine) | à la frontière Unreal (`ToUe`) |
+| `FScenoFixture::Location`, cache, change set | cm (espace acteur) | — |
+| Colonnes `pos_x/y/z` en base | **m** (`REAL`) | `FromUe` en écriture, `ToUe` en lecture |
 
-Donc aujourd'hui : **`pos_x/y/z` sont en centimètres**. Corollaire immédiat :
+Points vérifiés dans le code :
 
-> Ne pas appliquer `FromUe` en lisant la base. Le faire diviserait toutes les
-> positions par 100 et sortirait la scène du plateau.
+- `ScenoFixtureRepo.cpp` écrit `ScenoUnits::FromUe(Fixture.Location.X)` dans `:px`
+  et relit `ScenoUnits::ToUe(...)` de `pos_x` : aller-retour à 1e-2 cm près.
+- `ScenoChangeApplier.cpp` est **le seul autre écrivain** de la base : sa fonction
+  `ToDatabaseValue` convertit `pos_x/pos_y/pos_z` et rien d'autre. Les valeurs du
+  change set restent donc en cm, comme le cache et les acteurs.
+- Migration `005_units_meters.sql` : `UPDATE fixture SET pos_x = pos_x / 100.0, ...`.
+  Elle est atomique (une migration = un fichier, une transaction) et sans effet sur
+  une base neuve, qui n'a aucune ligne.
+- Les **angles** (`rot_pitch/yaw/roll`) restent en degrés, et `cable.length_m` était
+  déjà en mètres : ni l'un ni l'autre ne bouge.
 
-Passer la persistance en mètres (cible de D3) demande une **migration de données**,
-pas un simple changement de code :
+### Deux pièges
 
-1. migration `005_units_meters.sql` : `UPDATE fixture SET pos_x = pos_x / 100.0, ...` ;
-2. conversion dans le repo (écriture `ToUe`, lecture `FromUe`) ;
-3. test d'aller-retour base → `FScenoFixture` → base sur une fixture à 3,5 m.
+- **Ne jamais écrire une position en cm dans une base v4** : la migration 005 la
+  diviserait une seconde fois par 100. Un test qui simule une ancienne base doit donc
+  écrire ses lignes en SQL brut (`Sceno.Data.Migrate.PreservesData` le fait) ; le repo
+  actuel écrit toujours le format courant.
+- `FScenoFixture::Location` reste en **centimètres** : c'est l'espace des acteurs, pas
+  l'espace de la base. Un lecteur ne doit pas appliquer `FromUe` sur cette structure.
 
-Tant que ces trois points ne sont pas faits, la vérité terrain reste « cm en base »,
-et ce document le dit plutôt que de laisser croire à une conversion déjà faite.
+### Vérification
+
+| Test | Ce qu'il prouve |
+|---|---|
+| `Sceno.Data.Units.PositionRoundTrip` | 3,5 m écrit en base donnent `3.5` dans `pos_x` (lecture SQL brute), et la fixture relue est à 350 cm |
+| `Sceno.Data.Units.MigrateCentimeters` | une base v4 contenant 350 / 25 / 400 devient 3,5 / 0,25 / 4,0 ; les angles et le nombre de fixtures ne changent pas |
 
 ---
 
@@ -212,9 +225,10 @@ Critère d'acceptation E02 : les deux tests passent, et
 **Résultat mesuré le 2 décembre 2026** (rapport `Saved/Automation/E02/index.json`) :
 
 - `Sceno.Units.RoundTrip`, `Sceno.Units.Vectors` : **Success**
-- `Sceno.FixtureNaming.Label`, `.EdgeCases`, `.WellFormed` : **Success**
-- suite `Sceno` complète : **106 tests, 106 Success, 0 échec**
-  (101 avant E02, +2 unités, +3 nommage)
+- `Sceno.FixtureNaming.Label`, `.EdgeCases`, `.WellFormed`, `.Legacy` : **Success**
+- `Sceno.Data.Units.PositionRoundTrip`, `Sceno.Data.Units.MigrateCentimeters` : **Success**
+- suite `Sceno` complète : **109 tests, 109 Success, 0 échec**
+  (101 avant E02, +2 unités, +4 nommage, +2 persistance)
 - **build à blanc** (`Binaries/` et `Intermediate/` supprimés, projet et 14 plugins) :
   **exit 0**, 27 compilations, 30 liens, 96,7 s, 1 DLL éditeur et 14 DLL plugins
 
@@ -309,12 +323,39 @@ Avant E02, le dépôt utilisait un compteur et la relecture un suffixe d'identif
 les deux conventions sont maintenant remplacées par `ScenoFixtureNaming::MakeLabel`
 aux deux endroits.
 
+### Reprise des scènes enregistrées avant E02
+
+Les acteurs créés avant la convention portent `Fixture_<type>_<compteur>` (deux
+chiffres). Sans reprise, la première ouverture d'une ancienne scène créerait des
+acteurs en double.
+
+Dans `SyncSceneFromCache`, après l'échec de la recherche par label neuf :
+
+1. parcours des acteurs du monde ;
+2. un acteur est repris si `ScenoFixtureNaming::IsLegacyLabelFor(Label, TypeId,
+   ActorLocation, FixtureLocation)` : ancien format, **même type**, position à 1 cm ;
+3. il est **renommé** au format neuf puis relié au cache, au lieu d'être dupliqué.
+
+La comparaison se fait en centimètres des deux côtés : le change set et l'acteur sont
+en espace acteur, et la valeur du cache a déjà été convertie en cm par le repo.
+
+Limites assumées :
+
+- la reprise s'appuie sur la position : un ancien acteur déplacé de plus d'1 cm à la
+  main dans l'éditeur ne sera pas repris (il ne peut pas l'être sans identifiant) ;
+- un acteur résiduel dont la fixture n'existe plus en base peut être repris par une
+  autre fixture du même type au même endroit ; l'identité métier reste la base.
+
 ### Limite assumée
 
 Le suffixe fait 32 bits : deux fixtures dont les identifiants partagent leurs 8
 premiers caractères alphanumériques auraient le même label. Cela n'affecte que
 l'affichage et la recherche d'acteur ; l'identité métier reste le GUID complet, et
 un doublon éventuel ne duplique aucune donnée en base.
+
+Un identifiant de fixture **court et numérique sur 2 chiffres** serait confondu avec un
+ancien compteur. Les identifiants de l'application sont des GUID : le cas ne se
+présente pas, et la position doit de toute façon correspondre à 1 cm près.
 
 ### Vérification
 
@@ -323,5 +364,6 @@ un doublon éventuel ne duplique aucune donnée en base.
 | `Sceno.FixtureNaming.Label` | format exact, suffixe = `Id.Left(8)`, stabilité, deux identifiants → deux labels, normalisation du type |
 | `Sceno.FixtureNaming.EdgeCases` | identifiant court, vide, illisible ; type vide ; tous les labels produits sont conformes |
 | `Sceno.FixtureNaming.WellFormed` | la garde refuse les labels construits à la main hors convention |
+| `Sceno.FixtureNaming.Legacy` | un ancien label est reconnu au type et à la position ; un label neuf, un autre type ou un autre emplacement ne le sont pas |
 
 Code : `Plugins/ScenoData/Source/ScenoData/Public/Repo/ScenoFixtureNaming.h`

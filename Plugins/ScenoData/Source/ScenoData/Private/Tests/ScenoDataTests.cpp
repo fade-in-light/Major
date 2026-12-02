@@ -341,11 +341,27 @@ bool FScenoDataMigrationTest::RunTest(const FString& Parameters)
 	TArray<FScenoFixture> Batch;
 	for (int32 Index = 0; Index < 25; ++Index)
 	{
-		Batch.Add(MakeTestFixture(Project.Id, Layer.Id, Index));
+		FScenoFixture Fixture = MakeTestFixture(Project.Id, Layer.Id, Index);
+		Fixture.Id = FString::Printf(TEXT("lot.%03d"), Index);
+		Batch.Add(Fixture);
 	}
-	int32 Inserted = 0;
-	TestTrue(TEXT("fixtures ecrites en v1"), Fixtures.InsertBatch(Batch, Inserted));
-	TestEqual(TEXT("25 fixtures en v1"), Inserted, 25);
+
+	// Une base v1 a ete ecrite par l'ancien code : ses positions sont en centimetres.
+	// On l'ecrit donc en SQL brut, sans passer par le repo actuel qui ecrit des metres
+	// (sinon la migration 005 diviserait une seconde fois par 100).
+	for (const FScenoFixture& Fixture : Batch)
+	{
+		const FString Sql = FString::Printf(
+			TEXT("INSERT INTO fixture (id, project_id, layer_id, type_id, dmx_mode, universe, ")
+			TEXT("address, pos_x, pos_y, pos_z, rot_pitch, rot_yaw, rot_roll, meta_json) ")
+			TEXT("VALUES ('%s', '%s', '%s', '%s', '%s', %d, %d, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f, '%s');"),
+			*Fixture.Id, *Project.Id, *Layer.Id, *Fixture.TypeId, *Fixture.DmxMode,
+			Fixture.Universe, Fixture.Address, Fixture.Location.X, Fixture.Location.Y,
+			Fixture.Location.Z, Fixture.Rotation.Pitch, Fixture.Rotation.Yaw,
+			Fixture.Rotation.Roll, *Fixture.MetaJson);
+		TestTrue(FString::Printf(TEXT("fixture %s ecrite en v1"), *Fixture.Id),
+			Database.GetHandle().Execute(*Sql));
+	}
 
 	FString MigrateError;
 	TestTrue(TEXT("migration vers v2"), Database.Migrate(MigrateError));

@@ -10,17 +10,14 @@ namespace
 	/** Suffixe de repli : un identifiant vide ou illisible ne produit pas un label vide. */
 	const TCHAR* const UnknownIdSuffix = TEXT("unknown");
 
-	/** Le type sert de jeton dans un nom : ni espace, ni separateur de chemin. */
+	/** Le type sert de jeton dans un nom : ni espace, ni separateur de chemin, ni '_'. */
 	FString NormalizeTypeToken(const FString& TypeId)
 	{
 		FString Token = TypeId.TrimStartAndEnd();
 		for (TCHAR& Character : Token)
 		{
-			if (FChar::IsWhitespace(Character) || Character == TEXT('/') || Character == TEXT('\\'))
-			{
-				Character = TEXT('-');
-			}
-			else if (Character == TEXT('_'))
+			if (FChar::IsWhitespace(Character) || Character == TEXT('/')
+				|| Character == TEXT('\\') || Character == TEXT('_'))
 			{
 				// Le '_' separe deja les trois morceaux du label : on le remplace.
 				Character = TEXT('-');
@@ -32,6 +29,50 @@ namespace
 	bool IsAlphanumeric(TCHAR Character)
 	{
 		return FChar::IsAlnum(Character);
+	}
+
+	bool IsDigits(const FString& Text)
+	{
+		if (Text.IsEmpty())
+		{
+			return false;
+		}
+		for (const TCHAR Character : Text)
+		{
+			if (!FChar::IsDigit(Character))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Coupe un label en type et suffixe. Faux si le prefixe manque, si le separateur
+	 * manque ou est en bord, ou si le suffixe depasse la longueur admise.
+	 */
+	bool SplitLabel(const FString& Label, FString& OutType, FString& OutSuffix)
+	{
+		const FString Prefix(ScenoFixtureNaming::LabelPrefix);
+		if (!Label.StartsWith(Prefix, ESearchCase::CaseSensitive))
+		{
+			return false;
+		}
+
+		const FString Rest = Label.RightChop(Prefix.Len());
+		int32 SeparatorIndex = INDEX_NONE;
+		if (!Rest.FindLastChar(TEXT('_'), SeparatorIndex))
+		{
+			return false;
+		}
+		if (SeparatorIndex <= 0 || SeparatorIndex == Rest.Len() - 1)
+		{
+			return false;
+		}
+
+		OutType = Rest.Left(SeparatorIndex);
+		OutSuffix = Rest.Mid(SeparatorIndex + 1);
+		return OutSuffix.Len() <= ScenoFixtureNaming::IdSuffixLength;
 	}
 }
 
@@ -62,31 +103,13 @@ FString ScenoFixtureNaming::MakeLabel(const FString& TypeId, const FString& Fixt
 
 bool ScenoFixtureNaming::IsWellFormed(const FString& Label)
 {
-	const FString Prefix(LabelPrefix);
-	if (!Label.StartsWith(Prefix, ESearchCase::CaseSensitive))
+	FString TypeToken;
+	FString Suffix;
+	if (!SplitLabel(Label, TypeToken, Suffix))
 	{
 		return false;
 	}
 
-	// Le suffixe d'identifiant suit le dernier '_' : le type peut donc en contenir
-	// aucun (il est normalise), mais on se protege d'un label construit a la main.
-	const FString Rest = Label.RightChop(Prefix.Len());
-	int32 SeparatorIndex = INDEX_NONE;
-	if (!Rest.FindLastChar(TEXT('_'), SeparatorIndex))
-	{
-		return false;
-	}
-	if (SeparatorIndex <= 0 || SeparatorIndex == Rest.Len() - 1)
-	{
-		return false;
-	}
-
-	const FString TypeToken = Rest.Left(SeparatorIndex);
-	const FString Suffix = Rest.Mid(SeparatorIndex + 1);
-	if (Suffix.Len() > IdSuffixLength)
-	{
-		return false;
-	}
 	for (const TCHAR Character : Suffix)
 	{
 		if (!IsAlphanumeric(Character))
@@ -102,4 +125,35 @@ bool ScenoFixtureNaming::IsWellFormed(const FString& Label)
 		}
 	}
 	return true;
+}
+
+bool ScenoFixtureNaming::IsLegacyLabel(const FString& Label)
+{
+	FString TypeToken;
+	FString Suffix;
+	if (!SplitLabel(Label, TypeToken, Suffix))
+	{
+		return false;
+	}
+	return Suffix.Len() == LegacySuffixLength && IsDigits(Suffix);
+}
+
+bool ScenoFixtureNaming::IsLegacyLabelFor(const FString& Label, const FString& TypeId,
+	const FVector& ActorLocationCm, const FVector& FixtureLocationCm, double ToleranceCm)
+{
+	FString TypeToken;
+	FString Suffix;
+	if (!SplitLabel(Label, TypeToken, Suffix))
+	{
+		return false;
+	}
+	if (Suffix.Len() != LegacySuffixLength || !IsDigits(Suffix))
+	{
+		return false;
+	}
+	if (TypeToken != NormalizeTypeToken(TypeId))
+	{
+		return false;
+	}
+	return ActorLocationCm.Equals(FixtureLocationCm, ToleranceCm);
 }

@@ -5,6 +5,7 @@
 #include "Db/ScenoDatabase.h"
 #include "Db/ScenoTransaction.h"
 #include "Repo/ScenoRepoInternal.h"
+#include "ScenoUnits.h"
 
 namespace
 {
@@ -40,9 +41,11 @@ void FScenoFixtureRepo::BindFixture(FSQLitePreparedStatement& Statement, const F
 	Statement.SetBindingValueByName(TEXT(":mode"), Fixture.DmxMode);
 	Statement.SetBindingValueByName(TEXT(":universe"), Fixture.Universe);
 	Statement.SetBindingValueByName(TEXT(":address"), Fixture.Address);
-	Statement.SetBindingValueByName(TEXT(":px"), Fixture.Location.X);
-	Statement.SetBindingValueByName(TEXT(":py"), Fixture.Location.Y);
-	Statement.SetBindingValueByName(TEXT(":pz"), Fixture.Location.Z);
+	// La base stocke des metres metier, l'acteur des centimetres Unreal : la
+	// conversion se fait ici, a la frontiere de la persistance (E02).
+	Statement.SetBindingValueByName(TEXT(":px"), ScenoUnits::FromUe(Fixture.Location.X));
+	Statement.SetBindingValueByName(TEXT(":py"), ScenoUnits::FromUe(Fixture.Location.Y));
+	Statement.SetBindingValueByName(TEXT(":pz"), ScenoUnits::FromUe(Fixture.Location.Z));
 	Statement.SetBindingValueByName(TEXT(":pitch"), Fixture.Rotation.Pitch);
 	Statement.SetBindingValueByName(TEXT(":yaw"), Fixture.Rotation.Yaw);
 	Statement.SetBindingValueByName(TEXT(":roll"), Fixture.Rotation.Roll);
@@ -59,10 +62,11 @@ FScenoFixture FScenoFixtureRepo::ReadFixture(const FSQLitePreparedStatement& Sta
 	Fixture.DmxMode = ScenoRepo::ReadString(Statement, TEXT("dmx_mode"));
 	Fixture.Universe = ScenoRepo::ReadInt(Statement, TEXT("universe"));
 	Fixture.Address = ScenoRepo::ReadInt(Statement, TEXT("address"));
+	// Metres en base -> centimetres Unreal (E02).
 	Fixture.Location = FVector(
-		ScenoRepo::ReadFloat(Statement, TEXT("pos_x")),
-		ScenoRepo::ReadFloat(Statement, TEXT("pos_y")),
-		ScenoRepo::ReadFloat(Statement, TEXT("pos_z")));
+		ScenoUnits::ToUe(ScenoRepo::ReadFloat(Statement, TEXT("pos_x"))),
+		ScenoUnits::ToUe(ScenoRepo::ReadFloat(Statement, TEXT("pos_y"))),
+		ScenoUnits::ToUe(ScenoRepo::ReadFloat(Statement, TEXT("pos_z"))));
 	Fixture.Rotation = FRotator(
 		ScenoRepo::ReadFloat(Statement, TEXT("rot_pitch")),
 		ScenoRepo::ReadFloat(Statement, TEXT("rot_yaw")),

@@ -29,6 +29,9 @@ namespace ScenoFixtureNaming
 	/** Nombre de caracteres alphanumeriques de l'identifiant utilises dans le label. */
 	static constexpr int32 IdSuffixLength = 8;
 
+	/** Longueur des anciens suffixes : le compteur d'affichage tenait sur 2 chiffres. */
+	static constexpr int32 LegacySuffixLength = 2;
+
 	/** Prefixe commun a tous les labels de fixtures. */
 	static const TCHAR* const LabelPrefix = TEXT("Fixture_");
 
@@ -49,4 +52,19 @@ namespace ScenoFixtureNaming
 	 * outils qui fabriquent des labels a la main.
 	 */
 	SCENODATA_API bool IsWellFormed(const FString& Label);
+
+	/**
+	 * Vrai si le label suit l'ancienne convention (`Fixture_<type>_<compteur>` :
+	 * exactement 2 chiffres apres le dernier `_`).
+	 */
+	SCENODATA_API bool IsLegacyLabel(const FString& Label);
+
+	/**
+	 * Cet ancien label designe-t-il cette fixture ? Meme type et position a la
+	 * tolerance (centimetres des deux cotes). Sert a reprendre un acteur cree avant
+	 * la convention au lieu d'en empiler un second.
+	 */
+	SCENODATA_API bool IsLegacyLabelFor(const FString& Label, const FString& TypeId,
+		const FVector& ActorLocationCm, const FVector& FixtureLocationCm,
+		double ToleranceCm = 1.0);
 }

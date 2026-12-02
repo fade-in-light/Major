@@ -2,6 +2,8 @@
 
 #include "Repo/ScenoChangeApplier.h"
 
+#include "ScenoUnits.h"
+
 #include "Db/ScenoDatabase.h"
 #include "Db/ScenoTransaction.h"
 
@@ -142,6 +144,21 @@ namespace
 		bOutNumeric = Found->bNumeric;
 		return true;
 	}
+
+	/**
+	 * Valeur numerique telle qu'elle doit etre ecrite en base : les positions de
+	 * fixture passent des centimetres memoire (acteur, cache, change set) aux metres
+	 * persistes. C'est le seul point qui ecrit la base, donc le seul a convertir.
+	 */
+	double ToDatabaseValue(EScenoEntityKind Kind, FName Field, double Value)
+	{
+		if (Kind == EScenoEntityKind::Fixture
+			&& (Field == TEXT("pos_x") || Field == TEXT("pos_y") || Field == TEXT("pos_z")))
+		{
+			return ScenoUnits::FromUe(Value);
+		}
+		return Value;
+	}
 }
 
 bool ScenoChangeApplier::Apply(FScenoDatabase& Database, const FScenoChangeSet& ChangeSet, bool bUseOldValues, FString& OutError)
@@ -248,7 +265,9 @@ bool ScenoChangeApplier::Apply(FScenoDatabase& Database, const FScenoChangeSet& 
 			{
 				if (Numeric[Index])
 				{
-					Insert.SetBindingValueByName(*Binds[Index], FCString::Atof(*Values[Index]));
+					// Le nom de colonne est le nom de champ : la conversion peut decider.
+					Insert.SetBindingValueByName(*Binds[Index],
+						ToDatabaseValue(ChangeSet.Kind, FName(Columns[Index]), FCString::Atof(*Values[Index])));
 				}
 				else
 				{
@@ -297,7 +316,8 @@ bool ScenoChangeApplier::Apply(FScenoDatabase& Database, const FScenoChangeSet& 
 
 			if (bNumeric)
 			{
-				Statement.SetBindingValueByName(TEXT(":value"), FCString::Atof(*Value));
+				Statement.SetBindingValueByName(TEXT(":value"),
+					ToDatabaseValue(ChangeSet.Kind, Change.Field, FCString::Atof(*Value)));
 			}
 			else
 			{

@@ -18,6 +18,7 @@ namespace
 		TEXT("002_add_inventory_condition.sql"),
 		TEXT("003_add_revision.sql"),
 		TEXT("004_add_state.sql"),
+		TEXT("005_units_meters.sql"),
 	};
 	constexpr int32 MigrationCount = UE_ARRAY_COUNT(MigrationFiles);
 

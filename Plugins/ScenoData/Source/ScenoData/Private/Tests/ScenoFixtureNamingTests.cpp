@@ -106,4 +106,44 @@ bool FScenoFixtureNamingGuardTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+/**
+ * Reprise des anciens labels : un acteur cree avant la convention est reconnu a son
+ * type et a sa position, donc la scene rouverte ne le duplique pas.
+ */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FScenoFixtureNamingLegacyTest,
+	"Sceno.FixtureNaming.Legacy",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FScenoFixtureNamingLegacyTest::RunTest(const FString& Parameters)
+{
+	// L'ancien label du depot : type + compteur d'affichage sur 2 chiffres.
+	TestTrue(TEXT("ancien label reconnu"), ScenoFixtureNaming::IsLegacyLabel(TEXT("Fixture_moving-head_00")));
+	TestTrue(TEXT("ancien label a 7 reconnu"), ScenoFixtureNaming::IsLegacyLabel(TEXT("Fixture_par-led_07")));
+	TestFalse(TEXT("label neuf n'est pas ancien"), ScenoFixtureNaming::IsLegacyLabel(TEXT("Fixture_moving-head_3f2a1b0c")));
+	TestFalse(TEXT("3 chiffres n'est pas un ancien label"), ScenoFixtureNaming::IsLegacyLabel(TEXT("Fixture_moving-head_100")));
+	TestFalse(TEXT("suffixe non numerique"), ScenoFixtureNaming::IsLegacyLabel(TEXT("Fixture_moving-head_ab")));
+
+	// La fixture a la meme place (centimetres des deux cotes) reprend cet acteur.
+	const FVector FixtureCm(350.0, -120.0, 400.0);
+	TestTrue(TEXT("meme type et meme position"),
+		ScenoFixtureNaming::IsLegacyLabelFor(TEXT("Fixture_moving-head_03"), TEXT("moving-head"),
+			FVector(350.0, -120.0, 400.0), FixtureCm));
+	TestTrue(TEXT("ecart sous la tolerance"),
+		ScenoFixtureNaming::IsLegacyLabelFor(TEXT("Fixture_moving-head_03"), TEXT("moving-head"),
+			FVector(350.4, -120.3, 400.0), FixtureCm));
+
+	// Un autre emplacement, un autre type ou un autre label ne sont pas repris.
+	TestFalse(TEXT("emplacement different"),
+		ScenoFixtureNaming::IsLegacyLabelFor(TEXT("Fixture_moving-head_03"), TEXT("moving-head"),
+			FVector(1500.0, -120.0, 400.0), FixtureCm));
+	TestFalse(TEXT("type different"),
+		ScenoFixtureNaming::IsLegacyLabelFor(TEXT("Fixture_par-led_03"), TEXT("moving-head"),
+			FVector(350.0, -120.0, 400.0), FixtureCm));
+	TestFalse(TEXT("label deja renomme"),
+		ScenoFixtureNaming::IsLegacyLabelFor(TEXT("Fixture_moving-head_3f2a1b0c"), TEXT("moving-head"),
+			FVector(350.0, -120.0, 400.0), FixtureCm));
+
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS
