@@ -634,6 +634,8 @@ bool FScenoViewportClient::OnKeyDown(const FString& KeyName)
 	if (KeyIs(Key, TEXT("d"))) { Keys.bRight = true; return true; }
 	if (KeyIs(Key, TEXT("e"))) { Keys.bUp = true; return true; }
 	if (KeyIs(Key, TEXT("c"))) { Keys.bDown = true; return true; }
+	// Diagnostic AZERTY : loguer les touches non reconnues pour identifier ce que UE envoie.
+	UE_LOG(LogScenoViewport, Display, TEXT("[ScenoViewport] touche non reconnue : '%s'"), *KeyName);
 	return false;
 }
 
