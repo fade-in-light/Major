@@ -88,7 +88,7 @@ identifiant dans les valeurs du change set.
 - **Aucun rendu** : ni texture de gobo dans le faisceau, ni verre coloré, ni MID dédié. Le
   gobo porte un nom d'image (`gobo.breakup`) que rien ne charge encore ; le rendu consommera
   ces valeurs quand le viewport existera (E17 et suivantes).
-- **Pas de panneau « Accessoires »** : ni bibliothèque, ni emplacements à l'écran.
+- ~~Pas de panneau « Accessoires »~~ : livré le 2 décembre 2026 (§6).
 - **Iris sans perte de flux** : un iris fermé réduit le diamètre et devrait réduire le lux ;
   seule sa présence est modélisée (aucune courbe d'ouverture).
 - **Pas de gélatines préréglées** : une L202 se crée à la main avec `MiredShift = -68`. Un
@@ -97,3 +97,42 @@ identifiant dans les valeurs du change set.
   l'app, pas une lecture du mode de la fixture.
 - **Rien dans le MVR** : les accessoires ne sont ni lus ni exportés ; un `.mvr` réimporté les
   perd (le format les porte en `CustomCommands`/accessoires de fixture, non implémenté).
+
+## 6. Panneau Accessoires (livré le 2 décembre 2026)
+
+Fenêtre `ScenoSuite - Accessoires et import MVR (E15/E13)`, ouverte par la commande
+`ScenoViewport.Panels` ou l'option `-ScenoPanelWindow` (plugin `ScenoViewport`, module runtime).
+
+| Élément | Comportement |
+|---|---|
+| Bibliothèque | une ligne par fiche : nom, nature, référence, transmission, température à 6500 K, angle |
+| Création | trois boutons : gobo breakup (R311, 70 %), gélatine 1/2 CTB (L201, 50 %, −68 mired), diffuseur 40° (D40, 85 %) |
+| Détail | valeurs de la fiche, nombre de fixtures qui la portent, fixture et emplacement sélectionnés |
+| Fixture | trois boutons (les fixtures du projet), avec leur patch et leurs emplacements occupés |
+| Emplacement | 1 à 4, puis « Poser » (refusé si occupé) ou « Vider l'emplacement » |
+| Suppression | refusée si la fiche est portée ; le message est affiché tel quel |
+| Ligne d'état | dernier refus ou confirmation du modèle de commandes |
+
+Toute la logique est dans `FScenoAccessoryWorkspace` (`ScenoData`), pas dans le widget : ouvrir la
+base, semer une démonstration, créer, poser, vider, supprimer, recalculer l'instantané. C'est ce
+qui rend le panneau testable sans fenêtre et déplaçable dans l'éditeur sans réécriture.
+
+Preuve à l'écran : `Saved/Screenshots/auto-panels.png` (1180 × 762), obtenue par la preuve
+automatisée `-ScenoProof` qui capture le widget lui-même — la bibliothèque montre
+**3 fiches · 3 emplacements occupés · 3 fixtures · 2 en portent un**, la gélatine affichant
+`50 % · 11649 K` et le diffuseur `85 % · 6500 K · 40°`.
+
+`Sceno.Accessory.Workspace` couvre : semis, descriptions, 11 648,7 K pour −68 mired, pose sur un
+emplacement libre, refus sur un emplacement pris, vidage, refus de suppression d'une fiche
+portée, suppression d'une fiche libre, refus d'une transmission à 1,4.
+
+### Limites du panneau
+
+- **Base de démonstration** : `Saved/ScenoSuite/Panels/accessoires.db`, créée au premier
+  lancement avec un projet « Démo accessoires ». Le panneau ne se branche pas encore sur le
+  projet ouvert dans l'application.
+- **Pas d'édition de valeurs** : on crée des fiches préréglées, on ne saisit pas encore
+  transmission, mired ou angle à la main.
+- **Pas de boutons undo/redo** : les commandes empilent bien leurs entrées, mais le panneau
+  n'expose pas `Ctrl+Z`.
+- **Pas d'aperçu de gobo** : les fiches sont du texte, aucune vignette.

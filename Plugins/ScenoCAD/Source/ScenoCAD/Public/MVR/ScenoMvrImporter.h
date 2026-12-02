@@ -24,7 +24,7 @@ struct FScenoMvrImportOptions
 	TMap<FString, FString> TypeIdOverride;
 };
 
-struct FScenoMvrImportResult
+struct SCENOCAD_API FScenoMvrImportResult
 {
 	bool bSucceeded = false;
 	FString Error;

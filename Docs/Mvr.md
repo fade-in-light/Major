@@ -136,7 +136,44 @@ adresses identiques, lacets conservés, types retrouvés par le nom de fiche.
   faute de bibliothèque.
 - **Pas de `Symdef` ni de géométries** : ni truss, ni objets MVR, seules les fixtures sont lues.
 - **Matrices non lues** : rotations en degrés (`Rotation`), pas de `Matrix` MVR.
-- **Pas de dialogue d'aperçu** : le rapport existe, aucune UI ne le présente.
+- ~~Pas de dialogue d'aperçu~~ : livré le 2 décembre 2026 (§10).
 - **Conflits de patch non arbitrés** : à l'import, si deux fixtures se chevauchent, l'écriture
   en lot refuse ; à l'export, le chevauchement n'est que signalé.
 - **Pas de menu** : aucune entrée `Fichier > Exporter > MVR…` ; l'export s'appelle depuis le code.
+
+## 10. Aperçu avant import (panneau, 2 décembre 2026)
+
+Onglet « Import MVR » de la fenêtre `ScenoViewport.Panels` : un chemin, deux boutons
+(**Analyser**, **Importer**) et le rapport. `ScenoMvrPreview::Analyze` lit l'archive avec
+`FMvrParser::ImportFromFile` et compte **sans écrire** : fixtures, calques, univers, specs GDTF
+avec leur nombre d'occurrences, specs absentes de la bibliothèque, adresses (univers, adresse)
+portées deux fois, durée de lecture.
+
+Mesuré sur `FestivalGrandMA3.mvr`, dans le panneau :
+
+```
+146 fixtures · 25 calques · 22 univers · 8 spec(s) inconnu(s) · 0 adresse(s) en double · 14 ms
+Astra LED Technology@AX2-100 PixelBar.gdtf × 24   (type absent de la bibliothèque)
+Cluster S2 × 1
+Custom@Roxx_Cluster_B4_FC.gdtf × 1
+Martin Professional@MAC Viper AirFX.gdtf × 18
+Robe Lighting@Robin Esprite.gdtf × 3
+Robe Lighting@Robin Spider.gdtf × 44
+ROXX@CLUSTER B4-FC.gdtf × 23
+Roxx@Cluster S2.gdtf × 32
+```
+
+Preuve : `Saved/Screenshots/auto-panels-mvr.png`. « Importer » appelle ensuite
+`FScenoMvrImporter::ImportFile` sur la même base, avec la pile d'annulation de l'espace de
+travail : l'import reste une seule entrée d'undo. `Sceno.Mvr.Preview` vérifie les deux fichiers
+de test, la reconnaissance d'une spec connue (1 connue, 7 inconnues) et le refus d'un fichier
+absent.
+
+### Limites de l'aperçu
+
+- **Reconnaissance par nom** : une spec est « connue » si son nom (sans dossier ni extension)
+  correspond au **nom** d'un type de la bibliothèque. Les GDTF embarqués ne sont toujours pas
+  lus, donc un type présent dans l'archive mais absent de la base reste annoncé inconnu.
+- **Pas d'aperçu 3D** : ni positions, ni plan de scène ; seulement des comptes.
+- **Conflits de patch partiels** : seules les paires (univers, adresse) rigoureusement
+  identiques sont comptées ; un chevauchement de footprint n'est pas détecté.

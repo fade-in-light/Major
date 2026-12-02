@@ -3,9 +3,12 @@
 #include "Viewport/ScenoViewportClient.h"
 
 #include "CanvasItem.h"
+#include "HAL/PlatformTime.h"
 #include "Engine/Canvas.h"
 #include "Repo/ScenoViewportCameraRepo.h"
 #include "UnrealClient.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogScenoViewport, Log, All);
 
 namespace
 {
@@ -165,6 +168,9 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 		return;
 	}
 
+	// Mesure de cadence : chaque Draw est une image dessinee.
+	FrameStats.AddFrame(FPlatformTime::Seconds());
+
 	if (InViewport != nullptr && InViewport->GetSizeXY().X > 0 && InViewport->GetSizeXY().Y > 0)
 	{
 		ViewportSize = FVector2D(InViewport->GetSizeXY().X, InViewport->GetSizeXY().Y);
@@ -184,5 +190,13 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 			: Segment.Axis == GridAxisY ? AxisYColor : GridColor);
 		Item.LineThickness = Segment.Axis != GridAxisNone ? 1.5f : 1.0f;
 		Canvas->DrawItem(Item);
+	}
+
+	// Le resume est journalise toutes les 120 images : le critere « 60 fps » se lit dans le log.
+	if (FrameStats.GetFrameCount() % 120 == 0)
+	{
+		UE_LOG(LogScenoViewport, Display, TEXT("[ScenoViewport] %s · %d segments · %dx%d"),
+			*FrameStats.Describe(), LastGridSegments,
+			FMath::RoundToInt(ViewportSize.X), FMath::RoundToInt(ViewportSize.Y));
 	}
 }

@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Scene/ScenoViewportGrid.h"
 #include "Scene/ScenoViewportInput.h"
+#include "Scene/ScenoFrameStats.h"
 #include "Scene/ScenoViewportModel.h"
 #include "ViewportClient.h"
 
@@ -64,6 +65,9 @@ public:
 	/** Dernier nombre de segments de grille produits (diagnostic et tests). */
 	int32 GetLastGridSegments() const { return LastGridSegments; }
 
+	/** Cadence mesuree depuis la creation du client (critere « 60 fps » de E17). */
+	const FScenoFrameStats& GetFrameStats() const { return FrameStats; }
+
 private:
 	/** Etat des touches de vol libre. */
 	struct FKeyState
@@ -87,6 +91,7 @@ private:
 	FVector2D LastMousePosition = FVector2D::ZeroVector;
 	FKeyState Keys;
 	int32 LastGridSegments = 0;
+	FScenoFrameStats FrameStats;
 
 	/** Depot facultatif : sans lui la camera ne vit qu'en memoire. */
 	FScenoViewportCameraRepo* CameraRepoRaw = nullptr;

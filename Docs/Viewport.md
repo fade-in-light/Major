@@ -99,3 +99,38 @@ une interaction réelle, et aucune mesure de fps n'a été prise.
   `ScenoData` ; le widget ne reçoit pas encore la base du projet courant.
 - **Une seule fenêtre de démonstration** : pas d'intégration à l'onglet `ScenoUI`, pas de
   docking.
+
+## 6. Mesure de cadence : le critère « 60 fps » n'est pas atteint
+
+### Méthode
+
+`FScenoFrameStats` (`ScenoData`) compte les images du client de viewport à l'horloge moteur :
+chaque `Draw` ajoute un instant, la moyenne est `(images − 1) / durée`, la pire image est
+retenue. La fenêtre journalise un résumé toutes les 120 images ; le mode `-ScenoProof` ouvre les
+deux fenêtres, capture et journalise la mesure à 8 s et à 24 s, sans clic.
+`Sceno.Viewport.FrameStats` vérifie les 60 fps théoriques, le cas 30 fps et la remise à zéro.
+
+Un défaut trouvé en mesurant : une `FSceneViewport` ne se redessine que sur invalidation. Sans
+`SceneViewport->InvalidateDisplay()` dans `SScenoViewport::Tick`, la fenêtre affichait **une
+seule image** (27 images en 5 s, puis plus rien). L'appel est maintenant fait à chaque tick.
+
+### Résultats mesurés
+
+| Contexte | Cadence du viewport | Boucle moteur | Images | Pire image |
+|---|---|---|---|---|
+| Éditeur (fenêtres en arrière-plan) | 3,5 puis 5,3 fps | — | 75 en 20,9 s | 370 ms |
+| Jeu (`-game`, 1280 × 720) | **32,0 fps** | 31,9 fps | 722 en 22,5 s | 164 ms |
+| Jeu, `r.VSync 0` + `t.MaxFPS 120` | **32,3 fps** | — | 713 en 22,1 s | 174 ms |
+
+### Verdict
+
+Le critère « 60 fps sur 300 fixtures » de E17 **n'est pas vérifié** : la mesure plafonne à
+**32 fps**, et ce plafond n'est pas celui de notre dessin — 37 segments de grille par image, et
+la boucle moteur elle-même mesure 31,9 fps. Désactiver la synchronisation verticale ne change
+rien. Deux lectures possibles, non départagées : la machine rend la scène à ~32 fps (pilote,
+GPU, économie d'énergie), ou un plafond de cadence s'applique à cette session. Rien n'a été
+mesuré avec des fixtures : le viewport ne dessine encore qu'une grille, donc le critère ne peut
+pas être prononcé dans les conditions prévues (300 fixtures).
+
+À refaire quand le viewport dessinera la scène (E18) : même sonde, même log, avec un compteur de
+fixtures affichées.

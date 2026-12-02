@@ -43,6 +43,13 @@ void SScenoViewport::Tick(const FGeometry& AllottedGeometry, const double InCurr
 		Client->SetViewportSize(Size);
 	}
 	Client->Tick(InDeltaTime);
+
+	// Une FSceneViewport ne se redessine que sur invalidation : sans cet appel, la fenetre
+	// affiche une seule image et la mesure de cadence n'a plus rien a mesurer.
+	if (SceneViewport.IsValid())
+	{
+		SceneViewport->InvalidateDisplay();
+	}
 }
 
 int32 SScenoViewport::ButtonIndex(const FPointerEvent& MouseEvent)
