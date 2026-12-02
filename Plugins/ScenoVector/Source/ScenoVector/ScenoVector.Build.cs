@@ -13,7 +13,7 @@ public class ScenoVector : ModuleRules
 		// XmlParser : lecture des symboles SVG. Projects : resolution du dossier du plugin.
 		PublicDependencyModuleNames.AddRange(new string[]
 		{
-			"Core", "CoreUObject", "Engine", "Projects", "XmlParser", "ScenoData"
+			"Core", "CoreUObject", "Engine", "Projects", "XmlParser", "ScenoCore", "ScenoData"
 		});
 
 		// Les symboles SVG sont lus a l'execution : ils suivent le plugin dans le build.

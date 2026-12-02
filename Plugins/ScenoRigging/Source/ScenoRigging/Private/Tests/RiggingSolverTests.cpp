@@ -17,7 +17,7 @@
 namespace
 {
 	/** 9,80665 N par kgf : meme constante que le solveur, referencee dans le rapport. */
-	constexpr double Gravity = 9.80665;
+	constexpr double TestGravity = 9.80665;
 
 	FString MakeRiggingTestDirectory(const TCHAR* Name)
 	{
@@ -233,7 +233,7 @@ bool FScenoRiggingUniformCapacityTest::RunTest(const FString& Parameters)
 
 	// Calcul manuel : M admissible = sigma.W / 9,80665 = 2875,6 kgf.m,
 	// q admissible = 8.M/L2 = 230,05 kg/m pour 10 m.
-	const double MomentCapacityKgM = Section.AllowableStressMPa * Section.SectionModulusCm3 / Gravity;
+	const double MomentCapacityKgM = Section.AllowableStressMPa * Section.SectionModulusCm3 / TestGravity;
 	const double UniformCapacityKgPerM = 8.0 * MomentCapacityKgM / (10.0 * 10.0);
 	TestTrue(TEXT("abaque 230 kg/m"), Near(UniformCapacityKgPerM, 230.05, 0.005));
 
@@ -293,7 +293,7 @@ bool FScenoRiggingNumericalDeflectionTest::RunTest(const FString& Parameters)
 	{
 		const double T = Step * static_cast<double>(Index);
 		const double MomentNmm = ScenoTrussSolver::MomentAtKgM(Span, Result.ReactionAKg, T / 1000.0)
-			* (Gravity * 1000.0);
+			* (TestGravity * 1000.0);
 		const double Curvature = MomentNmm / EI;
 		const double Weight = (Index == 0 || Index == Samples) ? 0.5 : 1.0;
 		if (T <= Xmm)

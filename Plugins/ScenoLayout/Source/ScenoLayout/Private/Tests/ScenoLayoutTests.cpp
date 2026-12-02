@@ -508,11 +508,11 @@ bool FScenoLayoutA0Test::RunTest(const FString& Parameters)
 	TestTrue(TEXT("cartouche present"), Pdf.Contains(TEXT("Dossier Test")));
 	TestTrue(TEXT("metadonnees presentes"), Pdf.Contains(TEXT("/Title")));
 	const double MinWeightMm = MinPdfOperatorValue(Pdf, TEXT(" w")) / ScenoLayoutExport::MmToPoints(1.0);
-	const double MinTextPt = MinPdfOperatorValue(Pdf, TEXT(" Tf"));
+	const double MinTextPt_Test = MinPdfOperatorValue(Pdf, TEXT(" Tf"));
 	AddInfo(FString::Printf(TEXT("Impression : trait mini %.3f mm (cible >= 0,1), texte mini %.2f pt (cible >= 6)"),
-		MinWeightMm, MinTextPt));
+		MinWeightMm, MinTextPt_Test));
 	TestTrue(TEXT("traits >= 0,1 mm"), MinWeightMm >= 0.1 - 0.001);
-	TestTrue(TEXT("textes >= 6 pt"), MinTextPt >= 6.0 - 0.01);
+	TestTrue(TEXT("textes >= 6 pt"), MinTextPt_Test >= 6.0 - 0.01);
 	const int32 MediaBoxStart = Pdf.Find(TEXT("/MediaBox [0 0 "));
 	if (TestTrue(TEXT("MediaBox presente"), MediaBoxStart != INDEX_NONE))
 	{

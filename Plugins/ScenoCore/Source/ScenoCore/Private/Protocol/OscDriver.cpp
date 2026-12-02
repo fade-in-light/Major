@@ -15,13 +15,13 @@ namespace
 		return (Length + 3) & ~3;
 	}
 
-	FORCEINLINE uint32 ReadBE32(const uint8* Data)
+	FORCEINLINE uint32 ReadBE32_Osc(const uint8* Data)
 	{
 		return (static_cast<uint32>(Data[0]) << 24) | (static_cast<uint32>(Data[1]) << 16) |
 			(static_cast<uint32>(Data[2]) << 8) | static_cast<uint32>(Data[3]);
 	}
 
-	FORCEINLINE void WriteBE32(uint8* Data, uint32 Value)
+	FORCEINLINE void WriteBE32_Osc(uint8* Data, uint32 Value)
 	{
 		Data[0] = static_cast<uint8>((Value >> 24) & 0xFF);
 		Data[1] = static_cast<uint8>((Value >> 16) & 0xFF);
@@ -44,7 +44,7 @@ namespace
 	}
 
 	/** Chaine a partir d'octets (ASCII / Latin-1 : les adresses OSC sont en ASCII). */
-	FString BytesToFString(const uint8* Data, int32 Length)
+	FString BytesToFString_Osc(const uint8* Data, int32 Length)
 	{
 		FString Result;
 		Result.Reserve(Length);
@@ -113,7 +113,7 @@ FString FScenoOscParser::ReadOscString(const uint8* Data, int32 Size, int32& Off
 		return FString();
 	}
 
-	const FString Result = BytesToFString(Data + Offset, Length);
+	const FString Result = BytesToFString_Osc(Data + Offset, Length);
 	Offset += Padded;
 	return Result;
 }
@@ -131,7 +131,7 @@ bool FScenoOscParser::ParseOne(const uint8* Data, int32 Size, TArray<FScenoOscMe
 		int32 Offset = 16;
 		while (Offset + 4 <= Size)
 		{
-			const int32 ElementSize = static_cast<int32>(ReadBE32(Data + Offset));
+			const int32 ElementSize = static_cast<int32>(ReadBE32_Osc(Data + Offset));
 			Offset += 4;
 
 			if (ElementSize <= 0 || Offset + ElementSize > Size)
@@ -182,7 +182,7 @@ bool FScenoOscParser::ParseOne(const uint8* Data, int32 Size, TArray<FScenoOscMe
 				return false;
 			}
 			Argument.Type = FScenoOscArgument::EType::Int;
-			Argument.IntValue = static_cast<int32>(ReadBE32(Data + Offset));
+			Argument.IntValue = static_cast<int32>(ReadBE32_Osc(Data + Offset));
 			Offset += 4;
 			break;
 		}
@@ -193,7 +193,7 @@ bool FScenoOscParser::ParseOne(const uint8* Data, int32 Size, TArray<FScenoOscMe
 				return false;
 			}
 			Argument.Type = FScenoOscArgument::EType::Float;
-			Argument.FloatValue = FromBits(ReadBE32(Data + Offset));
+			Argument.FloatValue = FromBits(ReadBE32_Osc(Data + Offset));
 			Offset += 4;
 			break;
 		}
@@ -261,7 +261,7 @@ int32 FScenoOscParser::BuildMessage(uint8* Out, int32 Capacity, const TCHAR* Add
 		return 0;
 	}
 
-	WriteBE32(Out + Offset, static_cast<uint32>(ToBits(Value)));
+	WriteBE32_Osc(Out + Offset, static_cast<uint32>(ToBits(Value)));
 	return Offset + 4;
 }
 
@@ -300,10 +300,10 @@ int32 FScenoOscParser::BuildBundle(uint8* Out, int32 Capacity, const uint8* Mess
 
 	FMemory::Memzero(Out, static_cast<SIZE_T>(16));
 	FMemory::Memcpy(Out, "#bundle", 7);
-	WriteBE32(Out + 8, static_cast<uint32>(Timetag >> 32));
-	WriteBE32(Out + 12, static_cast<uint32>(Timetag & 0xFFFFFFFF));
+	WriteBE32_Osc(Out + 8, static_cast<uint32>(Timetag >> 32));
+	WriteBE32_Osc(Out + 12, static_cast<uint32>(Timetag & 0xFFFFFFFF));
 
-	WriteBE32(Out + 16, static_cast<uint32>(MessageSize));
+	WriteBE32_Osc(Out + 16, static_cast<uint32>(MessageSize));
 	FMemory::Memcpy(Out + 20, MessageData, static_cast<SIZE_T>(MessageSize));
 	return Total;
 }

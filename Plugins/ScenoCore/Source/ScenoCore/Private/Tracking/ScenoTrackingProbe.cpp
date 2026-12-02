@@ -33,7 +33,7 @@
 namespace
 {
 	/** Adresse de boucle locale utilisee par les bancs de mesure. */
-	const TCHAR* LoopbackAddress = TEXT("127.0.0.1");
+	const TCHAR* LoopbackAddress_Probe = TEXT("127.0.0.1");
 
 	/** Instantane des compteurs du puits video. */
 	struct FScenoSinkStatsSnapshot
@@ -45,7 +45,7 @@ namespace
 		uint64 SkippedUploads = 0;
 	};
 
-	UWorld* FindGameWorld()
+	UWorld* FindGameWorld_Probe()
 	{
 		if (GEngine == nullptr)
 		{
@@ -114,7 +114,7 @@ namespace
 
 			TSharedRef<FInternetAddr> Address = SocketSubsystem->CreateInternetAddr();
 			bool bValidAddress = false;
-			Address->SetIp(LoopbackAddress, bValidAddress);
+			Address->SetIp(LoopbackAddress_Probe, bValidAddress);
 			Address->SetPort(Port);
 
 			uint8 Packet[8192];
@@ -263,7 +263,7 @@ namespace
 			return;
 		}
 
-		UWorld* World = FindGameWorld();
+		UWorld* World = FindGameWorld_Probe();
 		UScenoTrackingSubsystem* Subsystem = World != nullptr ? World->GetSubsystem<UScenoTrackingSubsystem>() : nullptr;
 		if (Subsystem == nullptr)
 		{
@@ -400,7 +400,7 @@ namespace
 
 	void StartReplaySelfTest(const TArray<FString>& Args)
 	{
-		UWorld* World = FindGameWorld();
+		UWorld* World = FindGameWorld_Probe();
 		UScenoTrackingSubsystem* Subsystem = World != nullptr ? World->GetSubsystem<UScenoTrackingSubsystem>() : nullptr;
 		if (Subsystem == nullptr || CurrentReplayTest.IsValid())
 		{
@@ -492,7 +492,7 @@ namespace
 
 	void LogTrackingStatus(const TArray<FString>& Args)
 	{
-		UWorld* World = FindGameWorld();
+		UWorld* World = FindGameWorld_Probe();
 		UScenoTrackingSubsystem* Subsystem = World != nullptr ? World->GetSubsystem<UScenoTrackingSubsystem>() : nullptr;
 		if (Subsystem == nullptr)
 		{
@@ -535,7 +535,7 @@ namespace
 			return;
 		}
 
-		if (FindGameWorld() == nullptr)
+		if (FindGameWorld_Probe() == nullptr)
 		{
 			return;
 		}
@@ -643,7 +643,7 @@ namespace
 
 	void RunVideoMappingDemo(const TArray<FString>& Args)
 	{
-		UWorld* World = FindGameWorld();
+		UWorld* World = FindGameWorld_Probe();
 		if (World == nullptr)
 		{
 			return;
@@ -735,7 +735,7 @@ namespace
 
 	void RunLiveLinkBench(const TArray<FString>& Args)
 	{
-		UWorld* World = FindGameWorld();
+		UWorld* World = FindGameWorld_Probe();
 		UScenoTrackingSubsystem* Subsystem = World != nullptr ? World->GetSubsystem<UScenoTrackingSubsystem>() : nullptr;
 		if (Subsystem == nullptr || LiveLinkBenchSender.IsValid())
 		{
@@ -844,7 +844,7 @@ namespace
 
 	void StartLiveLinkComponentBench(const TArray<FString>& Args)
 	{
-		UWorld* World = FindGameWorld();
+		UWorld* World = FindGameWorld_Probe();
 		UScenoTrackingSubsystem* Subsystem = World != nullptr ? World->GetSubsystem<UScenoTrackingSubsystem>() : nullptr;
 		if (Subsystem == nullptr || CurrentLiveLinkComponentBench.IsValid())
 		{
@@ -1007,7 +1007,7 @@ namespace
 
 	void LogLiveLinkStatus(const TArray<FString>& Args)
 	{
-		UWorld* World = FindGameWorld();
+		UWorld* World = FindGameWorld_Probe();
 		UScenoTrackingSubsystem* Subsystem = World != nullptr ? World->GetSubsystem<UScenoTrackingSubsystem>() : nullptr;
 		const FScenoTrackingStats Stats = Subsystem != nullptr ? Subsystem->GetStats() : FScenoTrackingStats();
 

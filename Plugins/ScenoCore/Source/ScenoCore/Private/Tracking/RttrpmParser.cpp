@@ -20,7 +20,7 @@ namespace
 		return static_cast<uint16>((static_cast<uint16>(Data[0]) << 8) | static_cast<uint16>(Data[1]));
 	}
 
-	FORCEINLINE uint32 ReadU32BE(const uint8* Data)
+	FORCEINLINE uint32 ReadU32BE_Rttrpm(const uint8* Data)
 	{
 		return (static_cast<uint32>(Data[0]) << 24) | (static_cast<uint32>(Data[1]) << 16)
 			| (static_cast<uint32>(Data[2]) << 8) | static_cast<uint32>(Data[3]);
@@ -28,12 +28,12 @@ namespace
 
 	FORCEINLINE int32 ReadI32BE(const uint8* Data)
 	{
-		return static_cast<int32>(ReadU32BE(Data));
+		return static_cast<int32>(ReadU32BE_Rttrpm(Data));
 	}
 
-	FORCEINLINE float ReadF32BE(const uint8* Data)
+	FORCEINLINE float ReadF32BE_Rttrpm(const uint8* Data)
 	{
-		const uint32 Raw = ReadU32BE(Data);
+		const uint32 Raw = ReadU32BE_Rttrpm(Data);
 		float Value = 0.f;
 		FMemory::Memcpy(&Value, &Raw, sizeof(Value));
 		return Value;
@@ -41,7 +41,7 @@ namespace
 
 	FORCEINLINE double ReadF64BE(const uint8* Data)
 	{
-		const uint64 Raw = (static_cast<uint64>(ReadU32BE(Data)) << 32) | static_cast<uint64>(ReadU32BE(Data + 4));
+		const uint64 Raw = (static_cast<uint64>(ReadU32BE_Rttrpm(Data)) << 32) | static_cast<uint64>(ReadU32BE_Rttrpm(Data + 4));
 		double Value = 0.0;
 		FMemory::Memcpy(&Value, &Raw, sizeof(Value));
 		return Value;
@@ -49,7 +49,7 @@ namespace
 
 	FORCEINLINE FVector ReadVectorBE(const uint8* Data)
 	{
-		return FVector(ReadF32BE(Data), ReadF32BE(Data + 4), ReadF32BE(Data + 8));
+		return FVector(ReadF32BE_Rttrpm(Data), ReadF32BE_Rttrpm(Data + 4), ReadF32BE_Rttrpm(Data + 8));
 	}
 }
 
@@ -133,8 +133,8 @@ bool FScenoRttrpmParser::Parse(const uint8* Data, int32 Size, FScenoRttrpmFrame&
 		case ModuleRotationQuaternion:
 			if (PayloadSize >= 16 && bHasCurrent)
 			{
-				Current.Rotation = FQuat(ReadF32BE(Payload), ReadF32BE(Payload + 4),
-					ReadF32BE(Payload + 8), ReadF32BE(Payload + 12));
+				Current.Rotation = FQuat(ReadF32BE_Rttrpm(Payload), ReadF32BE_Rttrpm(Payload + 4),
+					ReadF32BE_Rttrpm(Payload + 8), ReadF32BE_Rttrpm(Payload + 12));
 				Current.bHasRotation = true;
 			}
 			break;

@@ -29,7 +29,7 @@ namespace
 
 	FORCEINLINE int32 Align4(int32 Value) { return (Value + 3) & ~3; }
 
-	FORCEINLINE uint16 ReadU16BE(const uint8* Data)
+	FORCEINLINE uint16 ReadU16BE_Psn(const uint8* Data)
 	{
 		return static_cast<uint16>((static_cast<uint16>(Data[0]) << 8) | static_cast<uint16>(Data[1]));
 	}
@@ -58,8 +58,8 @@ namespace
 		int32 Offset = Start;
 		while (Offset + 4 <= Size)
 		{
-			const uint16 Id = ReadU16BE(Data + Offset);
-			const uint16 Length = ReadU16BE(Data + Offset + 2);
+			const uint16 Id = ReadU16BE_Psn(Data + Offset);
+			const uint16 Length = ReadU16BE_Psn(Data + Offset + 2);
 			if (Offset + 4 + Length > Size)
 			{
 				return false;
@@ -84,7 +84,7 @@ namespace
 		Result.Reserve(Length / 2);
 		for (int32 Index = 0; Index + 1 < Length; Index += 2)
 		{
-			const uint16 Code = ReadU16BE(Data + Index);
+			const uint16 Code = ReadU16BE_Psn(Data + Index);
 			if (Code == 0)
 			{
 				break;

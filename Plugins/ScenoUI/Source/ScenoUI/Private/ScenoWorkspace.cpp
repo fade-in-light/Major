@@ -33,7 +33,7 @@
 
 #define LOCTEXT_NAMESPACE "ScenoUI"
 
-DEFINE_LOG_CATEGORY_STATIC(LogScenoUI, Log, All);
+DEFINE_LOG_CATEGORY_STATIC(LogScenoUIWorkspace, Log, All);
 
 namespace
 {
@@ -523,7 +523,7 @@ bool SScenoWorkspace::EnsureDataSession()
 	FString Error;
 	if (!Database->Open(Path, Error))
 	{
-		UE_LOG(LogScenoUI, Warning, TEXT("[ScenoUI] Base indisponible (%s) : %s"), *Path, *Error);
+		UE_LOG(LogScenoUIWorkspace, Warning, TEXT("[ScenoUI] Base indisponible (%s) : %s"), *Path, *Error);
 		SetStatus(FString::Printf(TEXT("Base indisponible : %s"), *Error));
 		Database.Reset();
 		bDataSessionOpen = false;
@@ -540,7 +540,7 @@ bool SScenoWorkspace::EnsureDataSession()
 		Project.Name = DataProjectId;
 		if (!Projects.Create(Project))
 		{
-			UE_LOG(LogScenoUI, Warning, TEXT("[ScenoUI] Creation du projet %s refusee."), *DataProjectId);
+			UE_LOG(LogScenoUIWorkspace, Warning, TEXT("[ScenoUI] Creation du projet %s refusee."), *DataProjectId);
 		}
 	}
 
@@ -585,7 +585,7 @@ bool SScenoWorkspace::EnsureDataSession()
 
 	SyncSceneFromCache();
 
-	UE_LOG(LogScenoUI, Display,
+	UE_LOG(LogScenoUIWorkspace, Display,
 		TEXT("[ScenoUI] Session donnees : base=%s projet=%s calque=%s fixtures_en_cache=%d acteurs=%d base_fixtures=%d"),
 		*Path, *DataProjectId, *DataLayerId, Loaded, SceneFixtureIds.Num(),
 		Repository.CountByProject(DataProjectId));
@@ -738,7 +738,7 @@ void SScenoWorkspace::DropFixture(const FString& TypeId)
 	if (!Repository.Insert(Fixture))
 	{
 		const FString Error = Database->GetLastError();
-		UE_LOG(LogScenoUI, Warning, TEXT("[ScenoUI] Ecriture fixture %s refusee : %s"), *TypeId, *Error);
+		UE_LOG(LogScenoUIWorkspace, Warning, TEXT("[ScenoUI] Ecriture fixture %s refusee : %s"), *TypeId, *Error);
 		SetStatus(FString::Printf(TEXT("Ecriture en base refusee : %s"), *Error));
 		return;
 	}
@@ -769,7 +769,7 @@ void SScenoWorkspace::DropFixture(const FString& TypeId)
 
 	const int32 InCache = FixtureCache->Num();
 	const int32 InBase = Repository.CountByProject(DataProjectId);
-	UE_LOG(LogScenoUI, Display,
+	UE_LOG(LogScenoUIWorkspace, Display,
 		TEXT("[ScenoUI] Fixture deposee %s : id=%s patch=%d.%d-%d cache=%d base=%d acteur=%d"),
 		*TypeId, *Fixture.Id, Fixture.Universe, Fixture.Address, Fixture.Address + Footprint - 1,
 		InCache, InBase, SceneFixtureIds.Num());

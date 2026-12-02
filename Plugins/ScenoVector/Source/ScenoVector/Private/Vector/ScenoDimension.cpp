@@ -2,6 +2,8 @@
 
 #include "Vector/ScenoDimension.h"
 
+#include "ScenoUnits.h"
+
 namespace
 {
 	const FName DimensionLayer(TEXT("dimensions"));
@@ -99,7 +101,7 @@ int32 ScenoAddAutomaticDimensions(FScenoDrawingView& View, const FScenoScene& Sc
 			{
 				ScenoAddManualDimension(View, FScenoVec2(Min.X, Min.Y),
 					FScenoVec2(Min.X + DeltaCm * MmPerCm, Min.Y), -26.0,
-					FString::Printf(TEXT("entraxe %.2f m"), DeltaCm / 100.0));
+					FString::Printf(TEXT("entraxe %.2f m"), ScenoUnits::FromUe(DeltaCm)));
 				++Added;
 			}
 		}

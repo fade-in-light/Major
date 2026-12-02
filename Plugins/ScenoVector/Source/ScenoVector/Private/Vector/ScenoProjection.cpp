@@ -2,6 +2,7 @@
 
 #include "Vector/ScenoProjection.h"
 
+#include "ScenoUnits.h"
 #include "Vector/HiddenLineRemoval.h"
 #include "Vector/ScenoVectorLog.h"
 
@@ -91,7 +92,7 @@ FString ScenoViewTitle(const FScenoProjectionSettings& Settings)
 		const TCHAR* AxisName = Settings.Axis == EScenoAxis::X ? TEXT("X")
 			: Settings.Axis == EScenoAxis::Y ? TEXT("Y") : TEXT("Z");
 		return FString::Printf(TEXT("Coupe %s=%.2f m  %s"),
-			AxisName, Settings.OffsetCm / 100.0, *ScenoScaleText(Settings.Scale));
+			AxisName, ScenoUnits::FromUe(Settings.OffsetCm), *ScenoScaleText(Settings.Scale));
 	}
 	case EScenoViewType::Elevation:
 		return FString::Printf(TEXT("Elevation  %s"), *ScenoScaleText(Settings.Scale));

@@ -43,7 +43,7 @@ namespace
 
 	TUniquePtr<FScenoPerfProbe> GProbe;
 
-	void SetCVarOverride(const TCHAR* Name, float Value)
+	void SetCVarOverride_Perf(const TCHAR* Name, float Value)
 	{
 		if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(Name))
 		{
@@ -168,10 +168,10 @@ namespace
 			}
 
 			// Conditions de mesure : pas de vsync, pas de limite d'images, resolution native.
-			SetCVarOverride(TEXT("t.MaxFPS"), 0.f);
-			SetCVarOverride(TEXT("r.VSync"), 0.f);
-			SetCVarOverride(TEXT("r.DynamicRes.OperationMode"), 0.f);
-			SetCVarOverride(TEXT("r.ScreenPercentage"), 100.f);
+			SetCVarOverride_Perf(TEXT("t.MaxFPS"), 0.f);
+			SetCVarOverride_Perf(TEXT("r.VSync"), 0.f);
+			SetCVarOverride_Perf(TEXT("r.DynamicRes.OperationMode"), 0.f);
+			SetCVarOverride_Perf(TEXT("r.ScreenPercentage"), 100.f);
 
 			if (Probe.bHideBeams)
 			{

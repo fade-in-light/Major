@@ -9,7 +9,7 @@
 namespace
 {
 	/** Buffer noyau : les paquets PSN peuvent etre volumineux (jusqu'a 8 Ko, rafales a 100 Hz). */
-	constexpr int32 SocketReceiveBufferBytes = 4 * 1024 * 1024;
+	constexpr int32 SocketReceiveBufferBytes_Udp = 4 * 1024 * 1024;
 }
 
 FScenoUdpReceiver::FScenoUdpReceiver(FName InName, int32 InPort)
@@ -67,7 +67,7 @@ bool FScenoUdpReceiver::Start(FString& OutError)
 	}
 
 	int32 ActualBufferSize = 0;
-	Socket->SetReceiveBufferSize(SocketReceiveBufferBytes, ActualBufferSize);
+	Socket->SetReceiveBufferSize(SocketReceiveBufferBytes_Udp, ActualBufferSize);
 
 	Thread = FRunnableThread::Create(this, *FString::Printf(TEXT("Sceno%sRx"), *Name.ToString()), 0, TPri_AboveNormal);
 	if (Thread == nullptr)

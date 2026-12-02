@@ -19,7 +19,7 @@ namespace
 	constexpr int32 OffsetSourceName = 44;
 	constexpr int32 OffsetPriority = 108;
 	constexpr int32 OffsetSyncAddress = 109;
-	constexpr int32 OffsetSequence = 111;
+	constexpr int32 OffsetSequence_Sacn = 111;
 	constexpr int32 OffsetOptions = 112;
 	constexpr int32 OffsetUniverse = 113;
 	constexpr int32 OffsetDmpFlagsLength = 115;
@@ -35,7 +35,7 @@ namespace
 	constexpr uint8 DmpVectorSetProperty = 0x02;
 	constexpr uint8 DmpAddressTypeAbsolute = 0xA1;
 
-	FORCEINLINE uint16 ReadBE16(const uint8* Data)
+	FORCEINLINE uint16 ReadBE16_Sacn(const uint8* Data)
 	{
 		return static_cast<uint16>((static_cast<uint16>(Data[0]) << 8) | Data[1]);
 	}
@@ -46,7 +46,7 @@ namespace
 			(static_cast<uint32>(Data[2]) << 8) | static_cast<uint32>(Data[3]);
 	}
 
-	FORCEINLINE void WriteBE16(uint8* Data, uint16 Value)
+	FORCEINLINE void WriteBE16_Sacn(uint8* Data, uint16 Value)
 	{
 		Data[0] = static_cast<uint8>((Value >> 8) & 0xFF);
 		Data[1] = static_cast<uint8>(Value & 0xFF);
@@ -95,7 +95,7 @@ bool FScenoSacnParser::Parse(const uint8* Data, int32 Size, FScenoSacnDatagram& 
 		return false;
 	}
 
-	const int32 DeclaredCount = static_cast<int32>(ReadBE16(Data + OffsetValueCount)) - 1;
+	const int32 DeclaredCount = static_cast<int32>(ReadBE16_Sacn(Data + OffsetValueCount)) - 1;
 	const int32 AvailableBytes = Size - OffsetSlots;
 	if (DeclaredCount <= 0 || AvailableBytes <= 0)
 	{
@@ -109,12 +109,12 @@ bool FScenoSacnParser::Parse(const uint8* Data, int32 Size, FScenoSacnDatagram& 
 		return false;
 	}
 
-	Out.Universe = static_cast<int32>(ReadBE16(Data + OffsetUniverse));
+	Out.Universe = static_cast<int32>(ReadBE16_Sacn(Data + OffsetUniverse));
 	Out.Priority = static_cast<int32>(Data[OffsetPriority]);
-	Out.Sequence = static_cast<uint32>(Data[OffsetSequence]);
+	Out.Sequence = static_cast<uint32>(Data[OffsetSequence_Sacn]);
 	Out.NumSlots = NumSlots;
 	Out.Slots = Data + OffsetSlots;
-	Out.bSynchronized = ReadBE16(Data + OffsetSyncAddress) != 0;
+	Out.bSynchronized = ReadBE16_Sacn(Data + OffsetSyncAddress) != 0;
 	return true;
 }
 
@@ -136,11 +136,11 @@ int32 FScenoSacnParser::Build(uint8* Out, int32 Capacity, int32 Universe, const 
 	FMemory::Memzero(Out, static_cast<SIZE_T>(PacketSize));
 
 	// Preambule / postambule / identifiant ACN.
-	WriteBE16(Out + OffsetPreamble, 0x0010);
+	WriteBE16_Sacn(Out + OffsetPreamble, 0x0010);
 	FMemory::Memcpy(Out + OffsetAcnId, SacnAcnIdentifier, sizeof(SacnAcnIdentifier));
 
 	// Couche racine.
-	WriteBE16(Out + OffsetRootFlagsLength, static_cast<uint16>(0x7000 | ((PacketSize - 16) & 0x0FFF)));
+	WriteBE16_Sacn(Out + OffsetRootFlagsLength, static_cast<uint16>(0x7000 | ((PacketSize - 16) & 0x0FFF)));
 	WriteBE32(Out + OffsetRootVector, VectorRootE131Data);
 	// CID fixe (identite de la source de test).
 	for (int32 Index = 0; Index < 16; ++Index)
@@ -149,25 +149,25 @@ int32 FScenoSacnParser::Build(uint8* Out, int32 Capacity, int32 Universe, const 
 	}
 
 	// Couche framing.
-	WriteBE16(Out + OffsetFramingFlagsLength, static_cast<uint16>(0x7000 | ((PacketSize - 38) & 0x0FFF)));
+	WriteBE16_Sacn(Out + OffsetFramingFlagsLength, static_cast<uint16>(0x7000 | ((PacketSize - 38) & 0x0FFF)));
 	WriteBE32(Out + OffsetFramingVector, VectorFramingData);
 
 	const ANSICHAR* Name = SourceName != nullptr ? SourceName : "ScenoSuite";
 	FCStringAnsi::Strncpy(reinterpret_cast<ANSICHAR*>(Out + OffsetSourceName), Name, 63);
 
 	Out[OffsetPriority] = static_cast<uint8>(FMath::Clamp(Priority, 0, 200));
-	WriteBE16(Out + OffsetSyncAddress, 0);
-	Out[OffsetSequence] = static_cast<uint8>(Sequence & 0xFF);
+	WriteBE16_Sacn(Out + OffsetSyncAddress, 0);
+	Out[OffsetSequence_Sacn] = static_cast<uint8>(Sequence & 0xFF);
 	Out[OffsetOptions] = 0;
-	WriteBE16(Out + OffsetUniverse, static_cast<uint16>(Universe));
+	WriteBE16_Sacn(Out + OffsetUniverse, static_cast<uint16>(Universe));
 
 	// Couche DMP.
-	WriteBE16(Out + OffsetDmpFlagsLength, static_cast<uint16>(0x7000 | ((PacketSize - 115) & 0x0FFF)));
+	WriteBE16_Sacn(Out + OffsetDmpFlagsLength, static_cast<uint16>(0x7000 | ((PacketSize - 115) & 0x0FFF)));
 	Out[OffsetDmpVector] = DmpVectorSetProperty;
 	Out[OffsetAddressType] = DmpAddressTypeAbsolute;
-	WriteBE16(Out + OffsetFirstAddress, 0);
-	WriteBE16(Out + OffsetAddressIncrement, 1);
-	WriteBE16(Out + OffsetValueCount, static_cast<uint16>(Clamped + 1));
+	WriteBE16_Sacn(Out + OffsetFirstAddress, 0);
+	WriteBE16_Sacn(Out + OffsetAddressIncrement, 1);
+	WriteBE16_Sacn(Out + OffsetValueCount, static_cast<uint16>(Clamped + 1));
 
 	if (Slots != nullptr && Clamped > 0)
 	{

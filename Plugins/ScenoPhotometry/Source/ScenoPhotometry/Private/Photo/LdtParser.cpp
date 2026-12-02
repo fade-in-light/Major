@@ -7,7 +7,7 @@
 
 namespace
 {
-	bool SetError(FString& OutError, const FString& Message)
+	bool SetLdtError(FString& OutError, const FString& Message)
 	{
 		OutError = Message;
 		return false;
@@ -56,11 +56,11 @@ namespace
 			FString Line;
 			if (!NextRaw(Line))
 			{
-				return SetError(OutError, FString::Printf(TEXT("LDT : champ '%s' manquant"), *What));
+				return SetLdtError(OutError, FString::Printf(TEXT("LDT : champ '%s' manquant"), *What));
 			}
 			if (!Line.IsNumeric())
 			{
-				return SetError(OutError, FString::Printf(
+				return SetLdtError(OutError, FString::Printf(
 					TEXT("LDT : champ '%s' invalide ('%s')"), *What, *Line));
 			}
 			OutValue = FCString::Atof(*Line);
@@ -76,7 +76,7 @@ namespace
 				FString Line;
 				if (!NextRaw(Line))
 				{
-					return SetError(OutError, FString::Printf(
+					return SetLdtError(OutError, FString::Printf(
 						TEXT("LDT : %s tronque (%d valeurs manquantes)"), *What, Count - OutValues.Num()));
 				}
 				TArray<FString> Tokens;
@@ -89,13 +89,13 @@ namespace
 					}
 					if (!Token.IsNumeric())
 					{
-						return SetError(OutError, FString::Printf(
+						return SetLdtError(OutError, FString::Printf(
 							TEXT("LDT : %s invalide ('%s')"), *What, *Token));
 					}
 					const float Value = FCString::Atof(*Token);
 					if (!FMath::IsFinite(Value))
 					{
-						return SetError(OutError, FString::Printf(TEXT("LDT : %s non fini"), *What));
+						return SetLdtError(OutError, FString::Printf(TEXT("LDT : %s non fini"), *What));
 					}
 					OutValues.Add(Value);
 				}
@@ -113,13 +113,13 @@ namespace
 	{
 		if (Line.IsEmpty() || !Line.IsNumeric())
 		{
-			return SetError(OutError, FString::Printf(
+			return SetLdtError(OutError, FString::Printf(
 				TEXT("LDT : champ '%s' invalide ('%s')"), *What, *Line));
 		}
 		OutValue = FCString::Atof(*Line);
 		if (!FMath::IsFinite(OutValue))
 		{
-			return SetError(OutError, FString::Printf(TEXT("LDT : champ '%s' non fini"), *What));
+			return SetLdtError(OutError, FString::Printf(TEXT("LDT : champ '%s' non fini"), *What));
 		}
 		return true;
 	}
@@ -171,7 +171,7 @@ bool FScenoLdtParser::ParseFile(const FString& FilePath, FScenoPhotometricProfil
 	FString Text;
 	if (!FFileHelper::LoadFileToString(Text, *FilePath))
 	{
-		return SetError(OutError, FString::Printf(TEXT("LDT : lecture impossible de '%s'"), *FilePath));
+		return SetLdtError(OutError, FString::Printf(TEXT("LDT : lecture impossible de '%s'"), *FilePath));
 	}
 	return ParseString(Text, FilePath, OutProfile, OutError);
 }
@@ -199,7 +199,7 @@ bool FScenoLdtParser::ParseString(const FString& Text, const FString& SourceName
 	FString DateField;
 	if (!Reader.NextLine(Company))
 	{
-		return SetError(OutError, TEXT("LDT : fichier vide"));
+		return SetLdtError(OutError, TEXT("LDT : fichier vide"));
 	}
 	if (!Reader.NextLine(Line) || !ParseLineInt(Line, TEXT("indicateur de type"), TypeIndicator, OutError)
 		|| !Reader.NextLine(Line) || !ParseLineInt(Line, TEXT("indicateur de symetrie"), Symmetry, OutError)
@@ -221,16 +221,16 @@ bool FScenoLdtParser::ParseString(const FString& Text, const FString& SourceName
 	}
 	if (Symmetry < 0 || Symmetry > 4)
 	{
-		return SetError(OutError, FString::Printf(TEXT("LDT : symetrie inconnue (%d)"), Symmetry));
+		return SetLdtError(OutError, FString::Printf(TEXT("LDT : symetrie inconnue (%d)"), Symmetry));
 	}
 	if (CPlaneCount < 1 || CPlaneCount > 20000 || GammaCount < 2 || GammaCount > 20000)
 	{
-		return SetError(OutError, FString::Printf(
+		return SetLdtError(OutError, FString::Printf(
 			TEXT("LDT : nombre d'angles invalide (%d plans C, %d gammas)"), CPlaneCount, GammaCount));
 	}
 	if (TypeIndicator < 1 || TypeIndicator > 3)
 	{
-		return SetError(OutError, TEXT("LDT : indicateur de type inconnu"));
+		return SetLdtError(OutError, TEXT("LDT : indicateur de type inconnu"));
 	}
 
 	// 9 lignes de geometrie, puis 4 lignes de facteurs photometriques.
@@ -238,7 +238,7 @@ bool FScenoLdtParser::ParseString(const FString& Text, const FString& SourceName
 	{
 		if (!Reader.NextLine(Line))
 		{
-			return SetError(OutError, TEXT("LDT : geometrie ou facteurs manquants"));
+			return SetLdtError(OutError, TEXT("LDT : geometrie ou facteurs manquants"));
 		}
 	}
 
@@ -249,7 +249,7 @@ bool FScenoLdtParser::ParseString(const FString& Text, const FString& SourceName
 	}
 	if (LampSetCount < 1 || LampSetCount > 20)
 	{
-		return SetError(OutError, FString::Printf(TEXT("LDT : %d jeux de lampes invalides"), LampSetCount));
+		return SetLdtError(OutError, FString::Printf(TEXT("LDT : %d jeux de lampes invalides"), LampSetCount));
 	}
 
 	float TotalFluxLm = 0.f;
@@ -266,7 +266,7 @@ bool FScenoLdtParser::ParseString(const FString& Text, const FString& SourceName
 			|| !Reader.NextLine(FluxLine) || !Reader.NextLine(CctLine)
 			|| !Reader.NextLine(CriLine) || !Reader.NextLine(WattLine))
 		{
-			return SetError(OutError, TEXT("LDT : jeu de lampes incomplet"));
+			return SetLdtError(OutError, TEXT("LDT : jeu de lampes incomplet"));
 		}
 		int32 LampCount = 0;
 		float LampFlux = 0.f;
@@ -285,7 +285,7 @@ bool FScenoLdtParser::ParseString(const FString& Text, const FString& SourceName
 	}
 	if (TotalFluxLm <= 0.f)
 	{
-		return SetError(OutError, TEXT("LDT : flux total nul ou invalide"));
+		return SetLdtError(OutError, TEXT("LDT : flux total nul ou invalide"));
 	}
 
 	// 10 rapports de rendu : non utilises en v1.
@@ -293,7 +293,7 @@ bool FScenoLdtParser::ParseString(const FString& Text, const FString& SourceName
 	{
 		if (!Reader.NextLine(Line))
 		{
-			return SetError(OutError, TEXT("LDT : rapports de rendu manquants"));
+			return SetLdtError(OutError, TEXT("LDT : rapports de rendu manquants"));
 		}
 	}
 
@@ -325,7 +325,7 @@ bool FScenoLdtParser::ParseString(const FString& Text, const FString& SourceName
 	{
 		if (Value < 0.f)
 		{
-			return SetError(OutError, TEXT("LDT : intensite negative dans la matrice"));
+			return SetLdtError(OutError, TEXT("LDT : intensite negative dans la matrice"));
 		}
 	}
 
@@ -333,19 +333,19 @@ bool FScenoLdtParser::ParseString(const FString& Text, const FString& SourceName
 	{
 		if (!(CAngles[Index] > CAngles[Index - 1]))
 		{
-			return SetError(OutError, TEXT("LDT : angles C non croissants"));
+			return SetLdtError(OutError, TEXT("LDT : angles C non croissants"));
 		}
 	}
 	for (int32 Index = 1; Index < GammaAngles.Num(); ++Index)
 	{
 		if (!(GammaAngles[Index] > GammaAngles[Index - 1]))
 		{
-			return SetError(OutError, TEXT("LDT : angles gamma non croissants"));
+			return SetLdtError(OutError, TEXT("LDT : angles gamma non croissants"));
 		}
 	}
 	if (GammaAngles[0] < -0.001f || GammaAngles.Last() > 180.001f)
 	{
-		return SetError(OutError, TEXT("LDT : angles gamma hors de [0, 180] degres"));
+		return SetLdtError(OutError, TEXT("LDT : angles gamma hors de [0, 180] degres"));
 	}
 
 	const float CandelaScale = TotalFluxLm / 1000.f;

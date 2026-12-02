@@ -31,7 +31,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogScenoPyroBuild, Log, All);
 namespace
 {
 	const TCHAR* PyroVfxPath = TEXT("/Game/VFX");
-	const TCHAR* SpriteMaterialPath = TEXT("/Niagara/DefaultAssets/DefaultSpriteMaterial.DefaultSpriteMaterial");
+	const TCHAR* SpriteMaterialPath_Builder = TEXT("/Niagara/DefaultAssets/DefaultSpriteMaterial.DefaultSpriteMaterial");
 
 	struct FScenoPyroSpec
 	{
@@ -98,7 +98,7 @@ namespace
 		return nullptr;
 	}
 
-	bool SaveAsset(UObject* Asset, const TCHAR* LongPackageName)
+	bool SaveAsset_Builder(UObject* Asset, const TCHAR* LongPackageName)
 	{
 		UPackage* Package = Asset->GetOutermost();
 		const FString Filename = FPackageName::LongPackageNameToFilename(
@@ -118,7 +118,7 @@ namespace
 	/**
 	 * Lie une entree de module a un parametre utilisateur (copie de ScenoHazeSystemBuilder).
 	 */
-	bool BindModuleInput(
+	bool BindModuleInput_Builder(
 		UNiagaraNodeFunctionCall* FunctionCall,
 		const TCHAR* UnaliasedInputName,
 		const TCHAR* UserParameterName,
@@ -431,23 +431,23 @@ namespace
 		KnownParameters.Add(FNiagaraVariable(ScaleInputType, TEXT("User.SpriteSize")));
 
 		// SpawnRate (emetteur update) -> User.Rate.
-		BindModuleInput(SpawnRateCall, TEXT("SpawnRate"), TEXT("User.Rate"),
+		BindModuleInput_Builder(SpawnRateCall, TEXT("SpawnRate"), TEXT("User.Rate"),
 			FNiagaraTypeDefinition::GetFloatDef(), KnownParameters);
 
 		// Couleur des particules.
-		BindModuleInput(ColorCall, TEXT("Color"), TEXT("User.Color"),
+		BindModuleInput_Builder(ColorCall, TEXT("Color"), TEXT("User.Color"),
 			FNiagaraTypeDefinition::GetColorDef(), KnownParameters);
 
 		// Taille des sprites : facteur applique a la taille par defaut des particules.
-		BindModuleInput(ScaleSizeCall, TEXT("Scale Factor"), TEXT("User.SpriteSize"),
+		BindModuleInput_Builder(ScaleSizeCall, TEXT("Scale Factor"), TEXT("User.SpriteSize"),
 			ScaleInputType, KnownParameters);
 
 		// Duree de vie des particules, gravite et vitesse initiale.
-		BindModuleInput(InitCall, TEXT("Lifetime"), TEXT("User.Duration"),
+		BindModuleInput_Builder(InitCall, TEXT("Lifetime"), TEXT("User.Duration"),
 			ResolveInputType(InitCall, TEXT("Lifetime"), FNiagaraTypeDefinition::GetFloatDef()), KnownParameters);
-		BindModuleInput(VelocityCall, TEXT("Velocity"), TEXT("User.Velocity"),
+		BindModuleInput_Builder(VelocityCall, TEXT("Velocity"), TEXT("User.Velocity"),
 			FNiagaraTypeDefinition::GetVec3Def(), KnownParameters);
-		BindModuleInput(GravityCall, TEXT("Gravity"), TEXT("User.Gravity"),
+		BindModuleInput_Builder(GravityCall, TEXT("Gravity"), TEXT("User.Gravity"),
 			ResolveInputType(GravityCall, TEXT("Gravity"), FNiagaraTypeDefinition::GetVec3Def()), KnownParameters);
 
 		// --- Rendu ---------------------------------------------------------
@@ -459,7 +459,7 @@ namespace
 			UE_LOG(LogScenoPyroBuild, Log, TEXT("[ScenoPyro] Renderer sprite cree pour %s."), Spec.Name);
 		}
 
-		if (UMaterialInterface* SpriteMaterial = LoadObject<UMaterialInterface>(nullptr, SpriteMaterialPath))
+		if (UMaterialInterface* SpriteMaterial = LoadObject<UMaterialInterface>(nullptr, SpriteMaterialPath_Builder))
 		{
 			for (UNiagaraRendererProperties* RendererProperties : EmitterData->GetRenderers())
 			{
@@ -531,8 +531,8 @@ namespace
 				System->IsReadyToRun() ? 1 : 0);
 		}
 
-		SaveAsset(Emitter, *EmitterPackageName);
-		SaveAsset(System, *SystemPackageName);
+		SaveAsset_Builder(Emitter, *EmitterPackageName);
+		SaveAsset_Builder(System, *SystemPackageName);
 
 		UE_LOG(LogScenoPyroBuild, Log,
 			TEXT("[ScenoPyro] %s construit (vitesse=%.0f cm/s, inclinaison=%.0f deg, gravite=%.0f, securite=%.0f m)."),

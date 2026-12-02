@@ -26,12 +26,12 @@ namespace
 		return Result;
 	}
 
-	FORCEINLINE uint16 ReadLE16(const uint8* Data)
+	FORCEINLINE uint16 ReadLE16_Citp(const uint8* Data)
 	{
 		return static_cast<uint16>(Data[0] | (static_cast<uint16>(Data[1]) << 8));
 	}
 
-	FORCEINLINE void WriteLE16(uint8* Data, uint16 Value)
+	FORCEINLINE void WriteLE16_Citp(uint8* Data, uint16 Value)
 	{
 		Data[0] = static_cast<uint8>(Value & 0xFF);
 		Data[1] = static_cast<uint8>((Value >> 8) & 0xFF);
@@ -54,10 +54,10 @@ namespace
 
 		FMemory::Memzero(Out, static_cast<SIZE_T>(HeaderSize + PayloadSize));
 		FMemory::Memcpy(Out, "CITP", 4);
-		WriteLE16(Out + 4, 1); // version
+		WriteLE16_Citp(Out + 4, 1); // version
 		FMemory::Memcpy(Out + 6, Converted.Get(), 4);
-		WriteLE16(Out + 10, static_cast<uint16>(HeaderSize + PayloadSize));
-		WriteLE16(Out + 12, 0x0100); // cookie : librairie 1, version 0
+		WriteLE16_Citp(Out + 10, static_cast<uint16>(HeaderSize + PayloadSize));
+		WriteLE16_Citp(Out + 12, 0x0100); // cookie : librairie 1, version 0
 		return HeaderSize;
 	}
 }
@@ -75,13 +75,13 @@ bool FScenoCitpParser::Parse(const uint8* Data, int32 Size, FScenoCitpMessage& O
 		return false;
 	}
 
-	const int32 DeclaredSize = static_cast<int32>(ReadLE16(Data + 10));
+	const int32 DeclaredSize = static_cast<int32>(ReadLE16_Citp(Data + 10));
 	if (DeclaredSize < HeaderSize || DeclaredSize > Size)
 	{
 		return false; // taille annoncee incoherente ou message tronque
 	}
 
-	Out.Version = static_cast<int32>(ReadLE16(Data + 4));
+	Out.Version = static_cast<int32>(ReadLE16_Citp(Data + 4));
 	Out.Type = BytesToFString(Data + 6, 4);
 	Out.Payload.Append(Data + HeaderSize, DeclaredSize - HeaderSize);
 	return true;
@@ -101,7 +101,7 @@ bool FScenoCitpParser::ParsePeerName(const FScenoCitpMessage& Message, int32& Ou
 	const uint8* Payload = Message.Payload.GetData();
 	const int32 PayloadSize = Message.Payload.Num();
 
-	OutLayerId = static_cast<int32>(ReadLE16(Payload));
+	OutLayerId = static_cast<int32>(ReadLE16_Citp(Payload));
 
 	int32 End = 2;
 	while (End < PayloadSize && Payload[End] != 0)
@@ -128,7 +128,7 @@ int32 FScenoCitpParser::BuildPeerInfo(uint8* Out, int32 Capacity, int32 LayerId,
 		return 0;
 	}
 
-	WriteLE16(Out + Offset, static_cast<uint16>(LayerId));
+	WriteLE16_Citp(Out + Offset, static_cast<uint16>(LayerId));
 	FMemory::Memcpy(Out + Offset + 2, Converted.Get(), static_cast<SIZE_T>(Converted.Length()));
 	return Offset + PayloadSize;
 }

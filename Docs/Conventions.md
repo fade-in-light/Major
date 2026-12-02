@@ -115,14 +115,18 @@ Constatés par `grep`, remplacés par les helpers :
 Aucune dépendance de module ajoutée : tous ces modules dépendaient déjà de
 `ScenoCore` (vérifié dans les `*.Build.cs`).
 
-### 4.1 Sites restants, volontairement non convertis
+### 4.1 Deux sites supplémentaires (ScenoVector)
 
-| Fichier | Occurrence | Raison |
-|---|---|---|
-| `Plugins/ScenoVector/.../ScenoProjection.cpp` (`OffsetCm / 100.0`) | affichage d'un décalage en mètres | `ScenoVector` ne dépend pas de `ScenoCore` ; ajouter cette dépendance à un module de calcul pur pour un seul affichage serait disproportionné. À traiter quand `ScenoUnits` sera déplacé dans un module de base, ou en passant le décalage déjà en mètres. |
+`ScenoProjection.cpp` (décalage de coupe) et `ScenoDimension.cpp` (entraxe) affichaient
+un texte en mètres à partir de valeurs en cm. Ils utilisent maintenant `FromUe`.
+`ScenoVector` dépendait déjà de `ScenoData`, donc transitivement de `ScenoCore` ;
+la dépendance `ScenoCore` a été rendue **explicite** dans son `Build.cs` plutôt que
+de compter sur un héritage implicite d'en-têtes.
 
-Les autres occurrences de `* 100.` restantes sont toutes des pourcentages (taux CPU,
-utilisation de pont, densité de plan, perte de paquets) : elles relèvent du §6.
+Il ne reste donc plus aucune conversion de longueur en dur hors de `ScenoUnits.h`.
+Les occurrences de `* 100.` restantes sont toutes des pourcentages (taux CPU,
+utilisation de pont, densité de plan, perte de paquets, écart photométrique) :
+elles relèvent du §6.
 
 ---
 
@@ -210,11 +214,11 @@ Critère d'acceptation E02 : les deux tests passent, et
 - `Sceno.Units.RoundTrip` : **Success**
 - `Sceno.Units.Vectors` : **Success**
 - suite `Sceno` complète : **103 tests, 103 Success, 0 échec** (101 avant E02 + 2)
-- build `ScenoSuiteEditor Win64 Development` : **exit 0**, 36,6 s
+- build `ScenoSuiteEditor Win64 Development` : **exit 0** (36,6 s), puis **exit 0** après correction des collisions d'unité (§9.1)
 
-`grep` sur `Plugins Source` ne laisse que : 5 pourcentages (perte de paquets, utilisation
-de pont, écart de mesure, densité de plan) et 1 conversion d'affichage dans
-`ScenoProjection.cpp` (§4.1). Plus aucun facteur de longueur en dur dans le code métier.
+`grep -rn "\* *100\.\|/ *100\."` sur `Plugins Source` ne laisse que des pourcentages
+(taux CPU sACN/Art-Net, perte de paquets, utilisation et ratio de pont, écart de
+mesure photométrique, densité de plan). Plus aucun facteur de longueur en dur.
 
 ---
 
@@ -232,7 +236,27 @@ rapports de perf), `Docs/`, `SDK/` (sources et scripts), `Marketplace/` (sources
 plugin —, `Packaged/`, `StagedBuilds/`, les `.pak/.utoc/.ucas`, les fichiers de
 solution et d'IDE, les objets et symboles de compilation, les journaux.
 
-Règles :
+### 9.1 Règle de nommage imposée par l'unity build
+
+Unreal compile plusieurs `.cpp` d'un même module dans un seul fichier (unity
+build). Les helpers placés dans un `namespace { ... }` anonyme sont donc **dans la
+même portée** d'un fichier à l'autre : deux fichiers du même module ne peuvent pas
+définir le même nom (`SetError`, `ReadBE16`, `Gravity`, `LogScenoUI`...), même si
+c'est du C++ valide fichier par fichier.
+
+Règle : **tout helper de portée fichier porte un nom unique dans son module**, de
+préférence suffixé par son domaine (`ReadBE16_Sacn`, `SetLdtError`,
+`LogScenoUIWorkspace`). Corollaire : un `DEFINE_LOG_CATEGORY_STATIC` ne peut
+exister qu'une fois par module ; pour un second fichier, créer une catégorie
+distincte.
+
+Ce défaut était latent : le projet ne se compilait qu'en incrémental, et un build
+complet (déclenché par un changement de `Build.cs`) révélait 20 collisions dans
+ScenoCore, ScenoPhotometry, ScenoVolumetrics, ScenoRigging, ScenoLayout et ScenoUI.
+Elles ont été corrigées en renommant le symbole dans le fichier fautif, sans
+toucher aux signatures.
+
+Règles de versionnage :
 
 - Un commit = une étape du plan, message en français décrivant le *pourquoi*.
 - Ne jamais committer un fichier de `Saved/` (journaux, captures, bases SQLite de
