@@ -59,6 +59,20 @@ namespace
 				SNew(SScenoViewport)
 			];
 
+		// E18 : scene de demonstration (300 fixtures + cables) si -ScenoProof.
+		if (FParse::Param(FCommandLine::Get(), TEXT("ScenoProof")))
+		{
+			const TSharedRef<SScenoViewport> VP =
+				StaticCastSharedRef<SScenoViewport>(GScenoViewportWindow->GetContent());
+			const TSharedPtr<FScenoViewportClient> Cli = VP->GetClient();
+			if (Cli.IsValid())
+			{
+				Cli->GenerateDemoScene(300, 200.0);
+				UE_LOG(LogTemp, Display, TEXT("[ScenoProof] scene demo : %d fixtures, %d cables"),
+					Cli->GetFixtureCount(), Cli->GetCableCount());
+			}
+		}
+
 		FSlateApplication::Get().AddWindow(GScenoViewportWindow.ToSharedRef());
 	}
 
@@ -151,8 +165,9 @@ namespace
 			return;
 		}
 
-		UE_LOG(LogTemp, Display, TEXT("[ScenoProof] %s : %s · %d segments · %dx%d"),
+		UE_LOG(LogTemp, Display, TEXT("[ScenoProof] %s : %s · %d seg · %d fixt · %d cabl · %dx%d"),
 			When, *Client->GetFrameStats().Describe(), Client->GetLastGridSegments(),
+			Client->GetLastFixtureCount(), Client->GetLastCableCount(),
 			FMath::RoundToInt(Client->GetViewportSize().X), FMath::RoundToInt(Client->GetViewportSize().Y));
 	}
 

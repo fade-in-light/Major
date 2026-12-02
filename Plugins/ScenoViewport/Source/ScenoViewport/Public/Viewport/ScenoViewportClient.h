@@ -13,6 +13,22 @@ class FCanvas;
 class FScenoViewportCameraRepo;
 class FViewport;
 
+/** Donnees de rendu d'une fixture (position monde, couleur, taille en cm). */
+struct SCENOVIEWPORT_API FScenoViewportFixture
+{
+	FVector Position = FVector::ZeroVector;
+	FLinearColor Color = FLinearColor::White;
+	float SizeCm = 20.0f;
+};
+
+/** Donnees de rendu d'un cable (extremites monde, couleur). */
+struct SCENOVIEWPORT_API FScenoViewportCable
+{
+	FVector Start = FVector::ZeroVector;
+	FVector End = FVector::ZeroVector;
+	FLinearColor Color = FLinearColor(0.8f, 0.8f, 0.8f, 0.9f);
+};
+
 /**
  * Client de viewport runtime (E17) : camera orbitale, grille metrique, entrees.
  *
@@ -45,6 +61,16 @@ public:
 	void SetViewportSize(const FVector2D& InSize) { ViewportSize = InSize; }
 	FVector2D GetViewportSize() const { return ViewportSize; }
 
+	// --- scene (E18) ------------------------------------------------------
+	/** Remplace les fixtures a dessiner. */
+	void SetFixtures(const TArray<FScenoViewportFixture>& InFixtures);
+	/** Remplace les cables a dessiner. */
+	void SetCables(const TArray<FScenoViewportCable>& InCables);
+	/** Genere une scene de demonstration (N fixtures en grille + cables). */
+	void GenerateDemoScene(int32 FixtureCount, double SpacingCm);
+	int32 GetFixtureCount() const { return Fixtures.Num(); }
+	int32 GetCableCount() const { return Cables.Num(); }
+
 	// --- entrees ----------------------------------------------------------
 	void OnMouseButtonDown(int32 Button, const FVector2D& Position);
 	void OnMouseButtonUp(int32 Button);
@@ -64,6 +90,10 @@ public:
 
 	/** Dernier nombre de segments de grille produits (diagnostic et tests). */
 	int32 GetLastGridSegments() const { return LastGridSegments; }
+	/** Dernier nombre de fixtures dessinees. */
+	int32 GetLastFixtureCount() const { return LastFixtureCount; }
+	/** Dernier nombre de cables dessines. */
+	int32 GetLastCableCount() const { return LastCableCount; }
 
 	/** Cadence mesuree depuis la creation du client (critere « 60 fps » de E17). */
 	const FScenoFrameStats& GetFrameStats() const { return FrameStats; }
@@ -91,9 +121,15 @@ private:
 	FVector2D LastMousePosition = FVector2D::ZeroVector;
 	FKeyState Keys;
 	int32 LastGridSegments = 0;
+	int32 LastFixtureCount = 0;
+	int32 LastCableCount = 0;
 	FScenoFrameStats FrameStats;
+
+	/** Donnees de scene (E18). */
+	TArray<FScenoViewportFixture> Fixtures;
+	TArray<FScenoViewportCable> Cables;
 
 	/** Depot facultatif : sans lui la camera ne vit qu'en memoire. */
 	FScenoViewportCameraRepo* CameraRepoRaw = nullptr;
 	FString ProjectId;
-};
+};

@@ -42,6 +42,67 @@ void FScenoViewportClient::SetCamera(const FScenoViewportCamera& InCamera)
 	NormalizeCamera();
 }
 
+void FScenoViewportClient::SetFixtures(const TArray<FScenoViewportFixture>& InFixtures)
+{
+	Fixtures = InFixtures;
+}
+
+void FScenoViewportClient::SetCables(const TArray<FScenoViewportCable>& InCables)
+{
+	Cables = InCables;
+}
+
+void FScenoViewportClient::GenerateDemoScene(int32 FixtureCount, double SpacingCm)
+{
+	Fixtures.Empty();
+	Cables.Empty();
+
+	// Disposition en grille carree centree sur l'origine.
+	const int32 Side = FMath::CeilToInt(FMath::Sqrt((float)FixtureCount));
+	const double Half = (Side - 1) * SpacingCm * 0.5;
+
+	TArray<int32> Indices;
+	Indices.Reserve(FixtureCount);
+	for (int32 i = 0; i < FixtureCount; ++i)
+	{
+		const int32 X = i % Side;
+		const int32 Y = i / Side;
+		FScenoViewportFixture F;
+		F.Position = FVector(X * SpacingCm - Half, Y * SpacingCm - Half, 0.0);
+		// Couleur variee par ligne pour distinguer les rangs.
+		const float Hue = (float)(X + Y) / (float)(Side * 2);
+		F.Color = FLinearColor::MakeFromHSV8((uint8)(Hue * 255.0f), 200, 230);
+		F.SizeCm = 15.0f;
+		Fixtures.Add(F);
+		Indices.Add(i);
+	}
+
+	// Cables : connecter chaque fixture a ses voisins (droite et bas) pour former un reseau.
+	for (int32 i = 0; i < FixtureCount; ++i)
+	{
+		const int32 X = i % Side;
+		const int32 Y = i / Side;
+		// Cable vers le voisin de droite.
+		if (X + 1 < Side && i + 1 < FixtureCount)
+		{
+			FScenoViewportCable C;
+			C.Start = Fixtures[i].Position;
+			C.End = Fixtures[i + 1].Position;
+			C.Color = FLinearColor(0.6f, 0.6f, 0.6f, 0.7f);
+			Cables.Add(C);
+		}
+		// Cable vers le voisin du bas.
+		if (Y + 1 < Side && i + Side < FixtureCount)
+		{
+			FScenoViewportCable C;
+			C.Start = Fixtures[i].Position;
+			C.End = Fixtures[i + Side].Position;
+			C.Color = FLinearColor(0.6f, 0.6f, 0.6f, 0.7f);
+			Cables.Add(C);
+		}
+	}
+}
+
 void FScenoViewportClient::NormalizeCamera()
 {
 	ScenoViewport::Sanitize(Camera);
@@ -215,6 +276,48 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 			Canvas->DrawItem(Item);
 		}
 	}
+
+	// --- Cables (E18) : lignes entre fixtures -----------------------------
+	int32 DrawnCables = 0;
+	for (const FScenoViewportCable& Cable : Cables)
+	{
+		FVector2D StartScreen, EndScreen;
+		double StartDepth, EndDepth;
+		if (ScenoViewport::ProjectToScreen(Camera, Cable.Start, ViewportSize, ScenoViewport::DefaultFov, StartScreen, StartDepth)
+			&& ScenoViewport::ProjectToScreen(Camera, Cable.End, ViewportSize, ScenoViewport::DefaultFov, EndScreen, EndDepth)
+			&& StartDepth > ScenoViewport::NearClipCm && EndDepth > ScenoViewport::NearClipCm)
+		{
+			FCanvasLineItem Item(StartScreen, EndScreen);
+			Item.SetColor(Cable.Color);
+			Item.LineThickness = 1.0f;
+			Canvas->DrawItem(Item);
+			++DrawnCables;
+		}
+	}
+
+	// --- Fixtures (E18) : carres colores ----------------------------------
+	int32 DrawnFixtures = 0;
+	for (const FScenoViewportFixture& Fixture : Fixtures)
+	{
+		FVector2D Screen;
+		double Depth;
+		if (ScenoViewport::ProjectToScreen(Camera, Fixture.Position, ViewportSize, ScenoViewport::DefaultFov, Screen, Depth)
+			&& Depth > ScenoViewport::NearClipCm)
+		{
+			const float Half = Fixture.SizeCm * 0.5f;
+			// Projeter les coins du carre (approximation : taille en pixels).
+			// On utilise une taille fixe en pixels pour la lisibilite.
+			const float PxSize = 6.0f;
+			FCanvasTileItem Tile(FVector2D(Screen.X - PxSize, Screen.Y - PxSize),
+				FVector2D(PxSize * 2.0f, PxSize * 2.0f), Fixture.Color);
+			Tile.BlendMode = SE_BLEND_Translucent;
+			Canvas->DrawItem(Tile);
+			++DrawnFixtures;
+		}
+	}
+	LastFixtureCount = DrawnFixtures;
+	LastCableCount = DrawnCables;
+
 	const double TCanvasEnd = FPlatformTime::Seconds();
 	const double TDrawEnd = FPlatformTime::Seconds();
 
@@ -222,8 +325,8 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 	if (FrameStats.GetFrameCount() % 120 == 0)
 	{
 		UE_LOG(LogScenoViewport, Display,
-			TEXT("[ScenoViewport] %s · %d segments · %dx%d · timing: FrameStats %.3f ms, BuildGrid %.3f ms, Canvas %.3f ms, Total %.3f ms"),
-			*FrameStats.Describe(), LastGridSegments,
+			TEXT("[ScenoViewport] %s · %d seg · %d fixt · %d cabl · %dx%d · timing: FrameStats %.3f ms, BuildGrid %.3f ms, Canvas %.3f ms, Total %.3f ms"),
+			*FrameStats.Describe(), LastGridSegments, LastFixtureCount, LastCableCount,
 			FMath::RoundToInt(ViewportSize.X), FMath::RoundToInt(ViewportSize.Y),
 			(TAfterFrameStats - TDrawStart) * 1000.0,
 			(TGridEnd - TGridStart) * 1000.0,
