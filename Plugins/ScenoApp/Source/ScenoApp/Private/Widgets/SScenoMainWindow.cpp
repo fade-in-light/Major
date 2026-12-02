@@ -3,6 +3,12 @@
 #include "Widgets/SScenoMainWindow.h"
 
 #include "Misc/Paths.h"
+#include "Project/ScenoProjectManager.h"
+
+#if WITH_EDITOR
+#include "DesktopPlatformModule.h"
+#include "IDesktopPlatform.h"
+#endif
 
 #include "Commands/ScenoAppCommands.h"
 #include "Framework/Application/SlateApplication.h"
@@ -39,13 +45,14 @@ void SScenoMainWindow::Construct(const FArguments& InArgs)
 {
 	LayoutManager = MakeShared<FScenoLayoutManager>();
 	StatusModel = InArgs._StatusModel.IsValid() ? InArgs._StatusModel : MakeShared<FScenoAppStatusModel>();
+	Projects = InArgs._ProjectManager.IsValid() ? InArgs._ProjectManager : MakeShared<FScenoProjectManager>();
 
 	CommandList = MakeShared<FUICommandList>();
 
 	FScenoAppActionSet Actions;
-	Actions.NewProject = [this]() { SetStatusMessage(LOCTEXT("StatusNewProject", "Nouveau projet : a brancher en E05.")); };
-	Actions.OpenProject = [this]() { SetStatusMessage(LOCTEXT("StatusOpenProject", "Ouvrir : a brancher en E05.")); };
-	Actions.SaveProject = [this]() { SetStatusMessage(LOCTEXT("StatusSaveProject", "Enregistrer : a brancher en E05.")); };
+	Actions.NewProject = [this]() { OnNewProject(); };
+	Actions.OpenProject = [this]() { OnOpenProject(); };
+	Actions.SaveProject = [this]() { OnSaveProject(); };
 	Actions.Undo = [this]() { SetStatusMessage(LOCTEXT("StatusUndo", "Annuler.")); };
 	Actions.Redo = [this]() { SetStatusMessage(LOCTEXT("StatusRedo", "Retablir.")); };
 	Actions.DeleteSelection = [this]() { SetStatusMessage(LOCTEXT("StatusDelete", "Supprimer la selection.")); };
@@ -143,6 +150,28 @@ void SScenoMainWindow::FillFileMenu(FMenuBuilder& Builder)
 	Builder.AddMenuEntry(FScenoAppCommands::Get().NewProject);
 	Builder.AddMenuEntry(FScenoAppCommands::Get().OpenProject);
 	Builder.AddMenuEntry(FScenoAppCommands::Get().SaveProject);
+
+	// Recents : meme liste que les commandes console, bornee par le gestionnaire.
+	const TArray<FString>& Recent = Projects->GetRecents().Get();
+	if (Recent.Num() > 0)
+	{
+		Builder.AddMenuSeparator();
+		for (int32 Index = 0; Index < Recent.Num(); ++Index)
+		{
+			const FString Path = Recent[Index];
+			Builder.AddMenuEntry(
+				FText::FromString(FPaths::GetCleanFilename(Path)),
+				FText::FromString(Path),
+				FSlateIcon(),
+				FExecuteAction::CreateLambda([this, Path]() { OpenProjectPath(Path); }));
+		}
+		Builder.AddMenuSeparator();
+		Builder.AddMenuEntry(
+			LOCTEXT("CloseProject", "Fermer le projet"),
+			LOCTEXT("CloseProjectTip", "Ferme le projet courant sans quitter l'application"),
+			FSlateIcon(),
+			FExecuteAction::CreateSP(this, &SScenoMainWindow::CloseProject));
+	}
 }
 
 void SScenoMainWindow::FillEditMenu(FMenuBuilder& Builder)
@@ -302,7 +331,138 @@ void SScenoMainWindow::SetStatusMessage(const FText& Message)
 	UE_LOG(LogScenoApp, Verbose, TEXT("[ScenoApp] statut : %s"), *Message.ToString());
 }
 
-TSharedPtr<SWindow> SScenoMainWindow::OpenWindow()
+void SScenoMainWindow::SetOwnerWindow(const TSharedPtr<SWindow>& InWindow)
+{
+	OwnerWindow = InWindow;
+	UpdateWindowTitle();
+}
+
+void SScenoMainWindow::UpdateWindowTitle()
+{
+	if (TSharedPtr<SWindow> Window = OwnerWindow.Pin())
+	{
+		Window->SetTitle(FText::FromString(Projects->GetWindowTitle()));
+	}
+}
+
+void SScenoMainWindow::RefreshAppContext()
+{
+	FScenoAppContext Fresh;
+	Fresh.bProjectOpen = Projects->IsOpen();
+	Fresh.bHasSelection = false;
+	Fresh.bCanUndo = false;
+	Fresh.bCanRedo = false;
+	ScenoAppContext::Set(Fresh);
+}
+
+void SScenoMainWindow::ReportProjectResult(bool bOk, const FString& Error)
+{
+	if (bOk)
+	{
+		SetStatusMessage(FText::FromString(Projects->GetWindowTitle()));
+	}
+	else
+	{
+		SetStatusMessage(FText::FromString(Error.IsEmpty() ? TEXT("Operation impossible.") : Error));
+	}
+	UpdateWindowTitle();
+	RefreshAppContext();
+}
+
+void SScenoMainWindow::OnNewProject()
+{
+	const FString Name = TEXT("Nouveau projet");
+	FString Error;
+	const bool bOk = Projects->NewProject(Name, FScenoProjectManager::MakeWorkingDatabasePath(Name), Error);
+	ReportProjectResult(bOk, Error);
+}
+
+void SScenoMainWindow::OnOpenProject()
+{
+	FString Archive;
+	if (!PickArchive(Archive, false))
+	{
+		SetStatusMessage(LOCTEXT("OpenUnavailable",
+			"Aucun dialogue de fichier hors editeur : utiliser Sceno.Project.Open <chemin>."));
+		return;
+	}
+	OpenProjectPath(Archive);
+}
+
+void SScenoMainWindow::OpenProjectPath(const FString& ArchivePath)
+{
+	const FString Name = FScenoProjectManager::ProjectNameFromPath(ArchivePath);
+	const FString Assets = FPaths::ProjectSavedDir() / TEXT("ScenoData/Assets") / Name;
+	FString Error;
+	const bool bOk = Projects->OpenProject(ArchivePath,
+		FScenoProjectManager::MakeWorkingDatabasePath(Name), Assets, Error);
+	ReportProjectResult(bOk, Error);
+}
+
+void SScenoMainWindow::OnSaveProject()
+{
+	FString Archive = Projects->HasArchive() ? Projects->GetContext().ArchivePath : FString();
+	if (Archive.IsEmpty())
+	{
+		if (!PickArchive(Archive, true))
+		{
+			SetStatusMessage(LOCTEXT("SaveUnavailable",
+				"Aucun dialogue de fichier hors editeur : utiliser Sceno.Project.SaveAs <chemin>."));
+			return;
+		}
+	}
+
+	FString Error;
+	const bool bOk = Projects->HasArchive()
+		? Projects->SaveProject(Error)
+		: Projects->SaveProjectAs(Archive, Error);
+	ReportProjectResult(bOk, Error);
+}
+
+void SScenoMainWindow::CloseProject()
+{
+	FString Error;
+	Projects->CloseProject(Error);
+	ReportProjectResult(true, Error);
+}
+
+bool SScenoMainWindow::PickArchive(FString& OutPath, bool bSave)
+{
+#if WITH_EDITOR
+	IDesktopPlatform* Desktop = FDesktopPlatformModule::Get();
+	if (Desktop == nullptr)
+	{
+		return false;
+	}
+
+	TArray<FString> Picked;
+	const uint32 Flags = static_cast<uint32>(EFileDialogFlags::None);
+
+	if (bSave)
+	{
+		if (!Desktop->SaveFileDialog(nullptr, TEXT("Enregistrer le projet ScenoSuite"),
+			FPaths::ProjectDir(), TEXT("projet.sceno"), FScenoProjectManager::GetFileDialogFilter(),
+			Flags, Picked) || Picked.Num() == 0)
+		{
+			return false;
+		}
+		OutPath = Picked[0];
+		return true;
+	}
+
+	if (!Desktop->OpenFileDialog(nullptr, TEXT("Ouvrir un projet ScenoSuite"), FPaths::ProjectDir(),
+		TEXT(""), FScenoProjectManager::GetFileDialogFilter(), Flags, Picked) || Picked.Num() == 0)
+	{
+		return false;
+	}
+	OutPath = Picked[0];
+	return true;
+#else
+	return false;
+#endif
+}
+
+TSharedPtr<SWindow> SScenoMainWindow::OpenWindow(TSharedPtr<FScenoProjectManager> InProjectManager)
 {
 	TSharedRef<SWindow> Window = SNew(SWindow)
 		.Title(LOCTEXT("WindowTitle", "ScenoSuite"))
@@ -310,7 +470,10 @@ TSharedPtr<SWindow> SScenoMainWindow::OpenWindow()
 		.SupportsMaximize(true)
 		.SupportsMinimize(true);
 
-	Window->SetContent(SNew(SScenoMainWindow));
+	TSharedRef<SScenoMainWindow> Content = SNew(SScenoMainWindow)
+		.ProjectManager(InProjectManager);
+	Window->SetContent(Content);
+	Content->SetOwnerWindow(Window);
 
 	FSlateApplication::Get().AddWindow(Window);
 

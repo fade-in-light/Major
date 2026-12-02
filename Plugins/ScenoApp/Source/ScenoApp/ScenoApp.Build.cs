@@ -18,7 +18,16 @@ public class ScenoApp : ModuleRules
 		// vient de Slate et prend un fichier ini quelconque, pas celui de l'editeur.
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
-			"Slate", "SlateCore", "InputCore", "Projects", "ScenoCore"
+			"Slate", "SlateCore", "InputCore", "Projects", "ScenoCore", "ScenoData",
+			// ScenoProjectContext expose FScenoDatabase : le lien a besoin de SQLite.
+			"SQLiteCore"
 		});
+
+		// Dialogues de fichiers : module de developpement, reserve au build editeur.
+		// Hors editeur, les commandes console Sceno.Project.* prennent le relais.
+		if (Target.bBuildEditor)
+		{
+			PrivateDependencyModuleNames.AddRange(new string[] { "DesktopPlatform" });
+		}
 	}
 }

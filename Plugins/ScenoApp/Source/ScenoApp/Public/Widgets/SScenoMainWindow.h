@@ -9,6 +9,7 @@
 #include "Widgets/ScenoAppStatusModel.h"
 
 class FMenuBuilder;
+class FScenoProjectManager;
 class FTabManager;
 class SDockTab;
 class STextBlock;
@@ -32,12 +33,20 @@ public:
 	{}
 		/** Modele de statut partage ; un modele neuf est cree si absent. */
 		SLATE_ARGUMENT(TSharedPtr<FScenoAppStatusModel>, StatusModel)
+		/** Gestionnaire de projets partage ; un gestionnaire neuf est cree si absent. */
+		SLATE_ARGUMENT(TSharedPtr<FScenoProjectManager>, ProjectManager)
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& InArgs);
 
 	/** Ouvre la fenetre dans l'application Slate et renvoie la fenetre creee. */
-	static TSharedPtr<SWindow> OpenWindow();
+	static TSharedPtr<SWindow> OpenWindow(TSharedPtr<FScenoProjectManager> InProjectManager = nullptr);
+
+	/** Renseigne la fenetre hote : sert au titre et aux dialogues. */
+	void SetOwnerWindow(const TSharedPtr<SWindow>& InWindow);
+
+	/** Titre "ScenoSuite — <projet> *" a partir du gestionnaire. */
+	void UpdateWindowTitle();
 
 	const FScenoLayoutManager& GetLayoutManager() const { return *LayoutManager; }
 	TSharedPtr<FScenoAppStatusModel> GetStatusModel() const { return StatusModel; }
@@ -59,6 +68,20 @@ private:
 
 	void OnResetLayout();
 	TSharedRef<SWidget> MakePanelPlaceholder(FName PanelId);
+
+	void OnNewProject();
+	void OnOpenProject();
+	void OnSaveProject();
+	void OpenProjectPath(const FString& ArchivePath);
+	void CloseProject();
+	void ReportProjectResult(bool bOk, const FString& Error);
+	void RefreshAppContext();
+
+	/** Dialogue natif en editeur ; faux hors editeur (commandes console alors). */
+	bool PickArchive(FString& OutPath, bool bSave);
+
+	TSharedPtr<FScenoProjectManager> Projects;
+	TWeakPtr<SWindow> OwnerWindow;
 
 	TSharedPtr<SDockTab> OwnerTab;
 	TSharedPtr<FTabManager> TabManager;

@@ -214,6 +214,8 @@ Convention de lecture de chaque étape :
 - **Preuve** : test d'intégration + deux fichiers `.sceno` comparés (hash des lignes).
 - **Risques** : la base vit dans `Saved/` et le `.sceno` embarque une copie → définir qui gagne en cas de conflit (recommandation : le `.sceno` est un instantané, la session ouverte travaille sur une copie temporaire).
 
+→ **Réalisée le 2 décembre 2026** : `FScenoProjectManager` (New/Open/Save/SaveAs/Close/recents), `FScenoProjectContext` (trois chemins, drapeau modifié, titre de fenêtre) et `FScenoRecentProjects`, sans dépendance Slate ni éditeur. Le `.sceno` est un instantané : la session travaille sur une copie (`Saved/ScenoData/Projects/`). Cinq tests couvrent le cycle de vie, l'aller-retour de 50 fixtures avec empreinte CRC identique, l'échec d'écriture, les récents et les archives invalides. Menus Fichier et commandes `Sceno.Project.*` branchés sur ce gestionnaire. Voir [`Docs/Projects.md`](Docs/Projects.md). Reste : verrou de fichier, assets dans l'archive (E28), confirmation à la fermeture sur projet modifié.
+
 #### E06 — Undo / redo global
 - **Objectif** : rendre l'édition sûre (Ctrl+Z partout, y compris entre panneaux).
 - **Dépend de** : E05 ; `FScenoUndoStack` existant.
