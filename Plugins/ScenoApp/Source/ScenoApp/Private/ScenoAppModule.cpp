@@ -7,6 +7,7 @@
 #include "HAL/IConsoleManager.h"
 #include "Misc/Paths.h"
 #include "Modules/ModuleManager.h"
+#include "Binding/ScenoSelection.h"
 #include "Project/ScenoProjectManager.h"
 #include "Project/ScenoUndoService.h"
 #include "ScenoLogs.h"
@@ -35,6 +36,7 @@ public:
 
 		ProjectManager = MakeShared<FScenoProjectManager>();
 		UndoService = MakeShared<FScenoUndoService>();
+		Selection = MakeShared<FScenoSelection>();
 
 		OpenCommand = IConsoleManager::Get().RegisterConsoleCommand(
 			TEXT("Sceno.App.Open"),
@@ -67,6 +69,22 @@ public:
 			TEXT("Affiche l'etat de l'historique undo/redo."),
 			FConsoleCommandWithArgsDelegate::CreateRaw(this, &FScenoAppModule::HistoryCommand));
 
+		RegisterProjectCommand(TEXT("Sceno.Selection.Set"),
+			TEXT("Selectionne une seule entite : Sceno.Selection.Set <id>."),
+			FConsoleCommandWithArgsDelegate::CreateRaw(this, &FScenoAppModule::SelectionSet));
+		RegisterProjectCommand(TEXT("Sceno.Selection.Add"),
+			TEXT("Ajoute une entite a la selection : Sceno.Selection.Add <id>."),
+			FConsoleCommandWithArgsDelegate::CreateRaw(this, &FScenoAppModule::SelectionAdd));
+		RegisterProjectCommand(TEXT("Sceno.Selection.Toggle"),
+			TEXT("Bascule une entite dans la selection : Sceno.Selection.Toggle <id>."),
+			FConsoleCommandWithArgsDelegate::CreateRaw(this, &FScenoAppModule::SelectionToggle));
+		RegisterProjectCommand(TEXT("Sceno.Selection.Clear"),
+			TEXT("Vide la selection."),
+			FConsoleCommandWithArgsDelegate::CreateRaw(this, &FScenoAppModule::SelectionClear));
+		RegisterProjectCommand(TEXT("Sceno.Selection.Show"),
+			TEXT("Affiche la selection courante et son focus."),
+			FConsoleCommandWithArgsDelegate::CreateRaw(this, &FScenoAppModule::SelectionShow));
+
 		UE_LOG(LogScenoApp, Display,
 			TEXT("[ScenoApp] module demarre : commandes=%d panneaux=%d commandes_projet=%d"),
 			NumCommands, FScenoLayoutManager::CanonicalPanelOrder().Num(), ProjectCommands.Num());
@@ -91,6 +109,12 @@ public:
 			Window->RequestDestroyWindow();
 		}
 		MainWindow.Reset();
+
+		if (Selection.IsValid())
+		{
+			Selection->Clear();
+			Selection.Reset();
+		}
 
 		if (UndoService.IsValid())
 		{
@@ -128,7 +152,7 @@ private:
 			Existing->BringToFront(true);
 			return;
 		}
-		MainWindow = SScenoMainWindow::OpenWindow(ProjectManager, UndoService);
+		MainWindow = SScenoMainWindow::OpenWindow(ProjectManager, UndoService, Selection);
 	}
 
 	/** Chemins de session d'un projet : base de travail et dossier d'assets. */
@@ -172,6 +196,13 @@ private:
 		{
 			UndoService->Detach();
 		}
+
+		// La selection appartient au projet : elle ne survit ni a une fermeture ni a un
+		// changement de projet (les identifiants d'une autre base n'ont aucun sens ici).
+		if (!ProjectManager->IsOpen() && Selection.IsValid())
+		{
+			Selection->Clear();
+		}
 	}
 
 	void UndoCommand(const TArray<FString>& Args)
@@ -210,6 +241,49 @@ private:
 	{
 		UE_LOG(LogScenoApp, Display, TEXT("[ScenoApp] historique : %s branche=%d"),
 			*UndoService->GetHistorySummary(), UndoService->IsAttached() ? 1 : 0);
+	}
+
+	void LogSelection() const
+	{
+		UE_LOG(LogScenoApp, Display, TEXT("[ScenoApp] %s"), *Selection->Describe());
+	}
+
+	void SelectionSet(const TArray<FString>& Args)
+	{
+		if (Args.Num() >= 1)
+		{
+			Selection->Select(Args[0]);
+		}
+		LogSelection();
+	}
+
+	void SelectionAdd(const TArray<FString>& Args)
+	{
+		if (Args.Num() >= 1)
+		{
+			Selection->Add(Args[0]);
+		}
+		LogSelection();
+	}
+
+	void SelectionToggle(const TArray<FString>& Args)
+	{
+		if (Args.Num() >= 1)
+		{
+			Selection->Toggle(Args[0]);
+		}
+		LogSelection();
+	}
+
+	void SelectionClear(const TArray<FString>& Args)
+	{
+		Selection->Clear();
+		LogSelection();
+	}
+
+	void SelectionShow(const TArray<FString>& Args) const
+	{
+		LogSelection();
 	}
 
 	void RefreshTitle()
@@ -287,6 +361,7 @@ private:
 	TArray<IConsoleObject*> ProjectCommands;
 	TSharedPtr<FScenoProjectManager> ProjectManager;
 	TSharedPtr<FScenoUndoService> UndoService;
+	TSharedPtr<FScenoSelection> Selection;
 	TWeakPtr<SWindow> MainWindow;
 
 	/** Commandes declarees dans FScenoAppCommands::RegisterCommands (Fichier, Edition, Scene, Affichage, Aide). */

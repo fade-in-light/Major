@@ -238,6 +238,8 @@ Convention de lecture de chaque étape :
 - **Preuve** : test + vidéo courte ou capture avant/après.
 - **Risques** : sélection trop bavarde (un événement par objet) → batcher.
 
+→ **Réalisée le 2 décembre 2026** : `FScenoSelection` (modèle sans Slate, sélection ordonnée + focus = dernière entité) partagée par le module et la fenêtre, abonnement pour le grisage des commandes et la barre de statut, cycle de vie lié au projet, commandes `Sceno.Selection.Set/Add/Toggle/Clear/Show`. `Sceno.Selection.Model` vérifie focus, remplacement, report du focus et absence de notification sans changement réel. Voir [`Docs/Selection.md`](Docs/Selection.md). Reste : picking viewport (E09), `FScenoFixtureCommands::Delete`.
+
 #### E08 — Préférences et chemins
 - **Objectif** : rendre l'app configurable sans toucher aux fichiers à la main.
 - **Dépend de** : E04.

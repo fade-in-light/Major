@@ -3,6 +3,7 @@
 #include "Widgets/SScenoMainWindow.h"
 
 #include "Misc/Paths.h"
+#include "Binding/ScenoSelection.h"
 #include "Project/ScenoProjectManager.h"
 #include "Project/ScenoUndoService.h"
 
@@ -48,6 +49,8 @@ void SScenoMainWindow::Construct(const FArguments& InArgs)
 	StatusModel = InArgs._StatusModel.IsValid() ? InArgs._StatusModel : MakeShared<FScenoAppStatusModel>();
 	Projects = InArgs._ProjectManager.IsValid() ? InArgs._ProjectManager : MakeShared<FScenoProjectManager>();
 	Undo = InArgs._UndoService.IsValid() ? InArgs._UndoService : MakeShared<FScenoUndoService>();
+	Selection = InArgs._SelectionModel.IsValid() ? InArgs._SelectionModel : MakeShared<FScenoSelection>();
+	SelectionChangedHandle = Selection->OnChanged().AddSP(this, &SScenoMainWindow::OnSelectionChanged);
 
 	CommandList = MakeShared<FUICommandList>();
 
@@ -69,7 +72,13 @@ void SScenoMainWindow::Construct(const FArguments& InArgs)
 		ReportProjectResult(bOk, Error);
 		SetStatusMessage(FText::FromString(FString::Printf(TEXT("Retablir : %s"), *Undo->GetHistorySummary())));
 	};
-	Actions.DeleteSelection = [this]() { SetStatusMessage(LOCTEXT("StatusDelete", "Supprimer la selection.")); };
+	Actions.DeleteSelection = [this]()
+	{
+		// La suppression des fixtures n'a pas encore de commande metier : E07 livre la
+		// selection et son grisage, pas la destruction.
+		SetStatusMessage(FText::FromString(FString::Printf(
+			TEXT("Suppression a venir (%s)"), *Selection->Describe())));
+	};
 	Actions.AddFixture = [this]() { SetStatusMessage(LOCTEXT("StatusAddFixture", "Ajouter une fixture : a brancher en E06.")); };
 	Actions.ToggleGrid = [this]() { SetStatusMessage(LOCTEXT("StatusGrid", "Grille.")); };
 	Actions.ResetLayout = [this]() { OnResetLayout(); };
@@ -345,6 +354,20 @@ void SScenoMainWindow::SetStatusMessage(const FText& Message)
 	UE_LOG(LogScenoApp, Verbose, TEXT("[ScenoApp] statut : %s"), *Message.ToString());
 }
 
+SScenoMainWindow::~SScenoMainWindow()
+{
+	if (Selection.IsValid())
+	{
+		Selection->OnChanged().Remove(SelectionChangedHandle);
+	}
+}
+
+void SScenoMainWindow::OnSelectionChanged(const FScenoSelection& Model)
+{
+	RefreshAppContext();
+	SetStatusMessage(FText::FromString(Model.Describe()));
+}
+
 void SScenoMainWindow::SetOwnerWindow(const TSharedPtr<SWindow>& InWindow)
 {
 	OwnerWindow = InWindow;
@@ -363,7 +386,7 @@ void SScenoMainWindow::RefreshAppContext()
 {
 	FScenoAppContext Fresh;
 	Fresh.bProjectOpen = Projects->IsOpen();
-	Fresh.bHasSelection = false;
+	Fresh.bHasSelection = Selection.IsValid() && !Selection->IsEmpty();
 	Fresh.bCanUndo = Undo->CanUndo();
 	Fresh.bCanRedo = Undo->CanRedo();
 	ScenoAppContext::Set(Fresh);
@@ -477,7 +500,7 @@ bool SScenoMainWindow::PickArchive(FString& OutPath, bool bSave)
 }
 
 TSharedPtr<SWindow> SScenoMainWindow::OpenWindow(TSharedPtr<FScenoProjectManager> InProjectManager,
-	TSharedPtr<FScenoUndoService> InUndoService)
+	TSharedPtr<FScenoUndoService> InUndoService, TSharedPtr<FScenoSelection> InSelection)
 {
 	TSharedRef<SWindow> Window = SNew(SWindow)
 		.Title(LOCTEXT("WindowTitle", "ScenoSuite"))
@@ -487,7 +510,8 @@ TSharedPtr<SWindow> SScenoMainWindow::OpenWindow(TSharedPtr<FScenoProjectManager
 
 	TSharedRef<SScenoMainWindow> Content = SNew(SScenoMainWindow)
 		.ProjectManager(InProjectManager)
-		.UndoService(InUndoService);
+		.UndoService(InUndoService)
+		.SelectionModel(InSelection);
 	Window->SetContent(Content);
 	Content->SetOwnerWindow(Window);
 
