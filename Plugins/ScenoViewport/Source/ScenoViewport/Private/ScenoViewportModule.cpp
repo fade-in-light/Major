@@ -16,6 +16,9 @@
 #include "Scene/ScenoAccessoryWorkspace.h"
 #include "Viewport/SScenoViewport.h"
 #include "Viewport/ScenoViewportClient.h"
+#include "ScenoViewportBridge.h"
+#include "Db/ScenoDatabase.h"
+#include "Binding/ScenoChangeBus.h"
 #include "Widgets/SWindow.h"
 
 namespace
@@ -253,6 +256,57 @@ namespace
 			GScenoPanelWorkspace->Close();
 			GScenoPanelWorkspace.Reset();
 		}
+	}
+}
+
+namespace ScenoViewportBridge
+{
+	SCENOVIEWPORT_API void ConnectToProject(FScenoDatabase& Database, const FString& ProjectId, FScenoChangeBus* Bus)
+	{
+		if (!GScenoViewportWindow.IsValid())
+		{
+			UE_LOG(LogTemp, Display, TEXT("[ScenoViewportBridge] pas de fenetre de viewport ouverte"));
+			return;
+		}
+
+		const TSharedRef<SScenoViewport> Viewport =
+			StaticCastSharedRef<SScenoViewport>(GScenoViewportWindow->GetContent());
+		const TSharedPtr<FScenoViewportClient> Client = Viewport->GetClient();
+		if (Client.IsValid())
+		{
+			Client->SetDatabase(&Database, ProjectId, Bus);
+			UE_LOG(LogTemp, Display, TEXT("[ScenoViewportBridge] viewport branche sur le projet %s (%d fixtures, %d cables)"),
+				*ProjectId, Client->GetFixtureCount(), Client->GetCableCount());
+		}
+	}
+
+	SCENOVIEWPORT_API void DisconnectFromProject()
+	{
+		if (!GScenoViewportWindow.IsValid())
+		{
+			return;
+		}
+
+		const TSharedRef<SScenoViewport> Viewport =
+			StaticCastSharedRef<SScenoViewport>(GScenoViewportWindow->GetContent());
+		const TSharedPtr<FScenoViewportClient> Client = Viewport->GetClient();
+		if (Client.IsValid())
+		{
+			Client->SetDatabase(nullptr, FString(), nullptr);
+		}
+	}
+
+	SCENOVIEWPORT_API bool IsConnectedToProject()
+	{
+		if (!GScenoViewportWindow.IsValid())
+		{
+			return false;
+		}
+
+		const TSharedRef<SScenoViewport> Viewport =
+			StaticCastSharedRef<SScenoViewport>(GScenoViewportWindow->GetContent());
+		const TSharedPtr<FScenoViewportClient> Client = Viewport->GetClient();
+		return Client.IsValid() && Client->IsConnectedToProject();
 	}
 }
 

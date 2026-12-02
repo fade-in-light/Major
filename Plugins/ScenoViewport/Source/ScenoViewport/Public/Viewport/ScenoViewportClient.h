@@ -10,7 +10,10 @@
 #include "ViewportClient.h"
 
 class FCanvas;
+class FScenoDatabase;
 class FScenoViewportCameraRepo;
+class FScenoChangeBus;
+struct FScenoChangeSet;
 class FViewport;
 
 /** Donnees de rendu d'une fixture (position monde, couleur, taille en cm). */
@@ -44,6 +47,7 @@ class SCENOVIEWPORT_API FScenoViewportClient : public FViewportClient
 {
 public:
 	FScenoViewportClient();
+	~FScenoViewportClient();
 
 	// --- camera -----------------------------------------------------------
 	const FScenoViewportCamera& GetCamera() const { return Camera; }
@@ -54,6 +58,28 @@ public:
 	// --- persistance (facultative : sans depot, la camera vit en memoire) --
 	void SetCameraRepo(FScenoViewportCameraRepo* InRepo, const FString& InProjectId);
 	void SaveCamera();
+
+	// --- donnees de scene (E19) : chargement depuis la base du projet --------
+	/**
+	 * Branche le viewport sur la base d'un projet ouvert.
+	 * Charge immediatement fixtures et cables, et s'abonne au bus de modifications
+	 * pour rafraichir automatiquement (« refresh on project change »).
+	 * Un database nullptr deconnecte le viewport (retour au mode demo).
+	 */
+	void SetDatabase(FScenoDatabase* InDatabase, const FString& InProjectId,
+		FScenoChangeBus* InBus = nullptr);
+	/** Relit fixtures et cables depuis la base branchee. */
+	void LoadScene();
+
+	/** Callback du bus de modifications (rafraichissement automatique). */
+	void OnChangeSetReceived(const FScenoChangeSet& ChangeSet);
+	/** Alias de LoadScene : appele quand le projet change. */
+	void RefreshScene() { LoadScene(); }
+	/** Vide les donnees de scene (pas de projet ouvert). */
+	void ClearScene();
+
+	/** Vrai si le viewport est branche sur une base de projet. */
+	bool IsConnectedToProject() const { return Database != nullptr && !ProjectId.IsEmpty(); }
 	/** Charge la camera du projet ; sans enregistrement, garde la camera courante. */
 	bool LoadCamera();
 
@@ -131,5 +157,11 @@ private:
 
 	/** Depot facultatif : sans lui la camera ne vit qu'en memoire. */
 	FScenoViewportCameraRepo* CameraRepoRaw = nullptr;
+
+	/** Base du projet branchee (E19). */
+	FScenoDatabase* Database = nullptr;
+	FScenoChangeBus* ChangeBus = nullptr;
+	FDelegateHandle ChangeBusHandle;
+
 	FString ProjectId;
 };

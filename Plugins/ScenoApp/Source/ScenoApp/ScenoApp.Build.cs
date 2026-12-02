@@ -20,7 +20,7 @@ public class ScenoApp : ModuleRules
 		{
 			"Slate", "SlateCore", "InputCore", "Projects", "ScenoCore", "ScenoData",
 			// ScenoProjectContext expose FScenoDatabase : le lien a besoin de SQLite.
-			"SQLiteCore"
+			"SQLiteCore", "ScenoViewport"
 		});
 
 		// Dialogues de fichiers : module de developpement, reserve au build editeur.

@@ -11,6 +11,7 @@
 #include "ScenoSettings.h"
 #include "Project/ScenoProjectManager.h"
 #include "Project/ScenoUndoService.h"
+#include "ScenoViewportBridge.h"
 #include "ScenoLogs.h"
 #include "Style/ScenoAppStyle.h"
 #include "Widgets/SScenoMainWindow.h"
@@ -183,6 +184,21 @@ private:
 		if (bOk)
 		{
 			UE_LOG(LogScenoApp, Display, TEXT("[ScenoApp] %s : %s"), *Operation, *ProjectManager->GetWindowTitle());
+
+			// Pousse le projet courant dans le viewport ouvert (s'il y en a un).
+			if (ProjectManager->IsOpen())
+			{
+				FScenoChangeBus* Bus = UndoService.IsValid() && UndoService->IsAttached()
+					? &UndoService->GetBus() : nullptr;
+				ScenoViewportBridge::ConnectToProject(
+					ProjectManager->GetDatabase(),
+					ProjectManager->GetProject().Id,
+					Bus);
+			}
+			else
+			{
+				ScenoViewportBridge::DisconnectFromProject();
+			}
 		}
 		else
 		{

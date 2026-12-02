@@ -7,6 +7,10 @@
 #include "HAL/PlatformTime.h"
 #include "Engine/Canvas.h"
 #include "Repo/ScenoViewportCameraRepo.h"
+#include "Repo/ScenoFixtureRepo.h"
+#include "Repo/ScenoCableRepo.h"
+#include "Binding/ScenoChangeBus.h"
+#include "Db/ScenoDatabase.h"
 #include "UnrealClient.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogScenoViewport, Log, All);
@@ -34,6 +38,15 @@ FScenoViewportClient::FScenoViewportClient()
 	// on ne voit pas qu'elle est metrique.
 	Camera.Pitch = -20.0;
 	Camera.Yaw = 35.0;
+}
+
+FScenoViewportClient::~FScenoViewportClient()
+{
+	if (ChangeBus != nullptr && ChangeBusHandle.IsValid())
+	{
+		ChangeBus->Unsubscribe(FScenoChangeBus::AllChannel, ChangeBusHandle);
+		ChangeBusHandle.Reset();
+	}
 }
 
 void FScenoViewportClient::SetCamera(const FScenoViewportCamera& InCamera)
@@ -113,6 +126,100 @@ void FScenoViewportClient::SetCameraRepo(FScenoViewportCameraRepo* InRepo,
 {
 	CameraRepoRaw = InRepo;
 	ProjectId = InProjectId;
+}
+
+void FScenoViewportClient::SetDatabase(FScenoDatabase* InDatabase, const FString& InProjectId,
+	FScenoChangeBus* InBus)
+{
+	// Desabonnement de l'ancien bus.
+	if (ChangeBus != nullptr && ChangeBusHandle.IsValid())
+	{
+		ChangeBus->Unsubscribe(FScenoChangeBus::AllChannel, ChangeBusHandle);
+		ChangeBusHandle.Reset();
+	}
+
+	Database = InDatabase;
+	ProjectId = InProjectId;
+	ChangeBus = InBus;
+
+	// Abonnement au nouveau bus pour le rafraichissement automatique.
+	if (ChangeBus != nullptr)
+	{
+		ChangeBusHandle = ChangeBus->Subscribe(FScenoChangeBus::AllChannel,
+			FScenoChangeDelegate::FDelegate::CreateRaw(this, &FScenoViewportClient::OnChangeSetReceived));
+	}
+
+	LoadScene();
+}
+
+void FScenoViewportClient::LoadScene()
+{
+	if (Database == nullptr || ProjectId.IsEmpty() || !Database->IsOpen())
+	{
+		ClearScene();
+		return;
+	}
+
+	FScenoFixtureRepo FixtureRepo(*Database);
+	FScenoCableRepo CableRepo(*Database);
+
+	TArray<FScenoFixture> DbFixtures;
+	FixtureRepo.ListByProject(ProjectId, DbFixtures);
+
+	TArray<FScenoCable> DbCables;
+	CableRepo.ListByProject(ProjectId, DbCables);
+
+	// Conversion des fixtures.
+	TArray<FScenoViewportFixture> ViewportFixtures;
+	TMap<FString, int32> FixtureIndexById;
+	ViewportFixtures.Reserve(DbFixtures.Num());
+	for (int32 i = 0; i < DbFixtures.Num(); ++i)
+	{
+		FScenoViewportFixture VF;
+		VF.Position = DbFixtures[i].Location;
+		VF.Color = FLinearColor::White;
+		VF.SizeCm = 15.0f;
+		ViewportFixtures.Add(VF);
+		FixtureIndexById.Add(DbFixtures[i].Id, i);
+	}
+
+	// Conversion des cables (resolution des positions via les fixtures).
+	TArray<FScenoViewportCable> ViewportCables;
+	ViewportCables.Reserve(DbCables.Num());
+	for (const FScenoCable& DbCable : DbCables)
+	{
+		const int32* FromIdx = FixtureIndexById.Find(DbCable.FromFixture);
+		const int32* ToIdx = FixtureIndexById.Find(DbCable.ToFixture);
+		if (FromIdx != nullptr && ToIdx != nullptr)
+		{
+			FScenoViewportCable VC;
+			VC.Start = ViewportFixtures[*FromIdx].Position;
+			VC.End = ViewportFixtures[*ToIdx].Position;
+			VC.Color = FLinearColor(0.6f, 0.6f, 0.6f, 0.7f);
+			ViewportCables.Add(VC);
+		}
+	}
+
+	Fixtures = MoveTemp(ViewportFixtures);
+	Cables = MoveTemp(ViewportCables);
+}
+
+void FScenoViewportClient::ClearScene()
+{
+	Fixtures.Empty();
+	Cables.Empty();
+}
+
+void FScenoViewportClient::OnChangeSetReceived(const FScenoChangeSet& ChangeSet)
+{
+	// Rafraichir sur tout changement de fixture, cable ou projet.
+	if (ChangeSet.Kind == EScenoEntityKind::Fixture
+		|| ChangeSet.Kind == EScenoEntityKind::Cable
+		|| ChangeSet.Kind == EScenoEntityKind::Project
+		|| ChangeSet.Kind == EScenoEntityKind::Layer)
+	{
+		LoadScene();
+	}
 }
 
 void FScenoViewportClient::SaveCamera()
