@@ -42,6 +42,10 @@ n'écrit dans l'archive en cours de session.
 | `OpenRecent` sur un chemin disparu | erreur explicite **et** entrée retirée de la liste |
 | Recents | 8 entrées max, plus récent en tête, dédoublonnage insensible à la casse |
 | Titre de fenêtre | `ScenoSuite — <projet> *` quand modifié, `ScenoSuite` sans projet |
+| `OpenProject` sur une archive déjà tenue | refus explicite (`archive verrouillee par une autre session`), rien n'est ouvert |
+| `SaveProjectAs` sur l'archive d'une autre session | refus explicite, l'archive d'autrui n'est pas écrasée |
+| Verrou orphelin (pid disparu ou plus vieux que 12 h) | repris automatiquement |
+| `CloseProject` | relâche le verrou de l'archive |
 
 Le titre est calculé par `FScenoProjectContext::GetWindowTitle()`, pas par la fenêtre :
 il est donc testable sans Slate (et il l'est).
@@ -91,9 +95,10 @@ Build éditeur : **exit 0**. Build cible **Game** (sans éditeur) : **exit 0**. 
   à l'import (E28) ; la place est prévue dans l'archive (`assets/`).
 - **Les dialogues natifs n'existent qu'en éditeur** ; hors éditeur, passer par les
   commandes console (voir §3).
-- **Aucun verrou de fichier** n'est encore posé sur l'archive : deux instances peuvent
-  enregistrer le même `.sceno`, le dernier écrase. Le verrou fait partie d'E05 dans le
-  plan et reste à faire — il est signalé ici plutôt que passé sous silence.
+- **Le verrou est consultatif** (`<archive>.lock` : pid, session, horodatage). Il empêche deux
+  instances de ScenoSuite d'écrire la même archive, pas un outil tiers qui ignorerait le
+  fichier. Un pid d'un autre processus n'étant pas vérifiable sans API système, un verrou
+  d'autrui n'est repris qu'après 12 h — c'est le compromis retenu, documenté et testé.
 - **La fenêtre n'a toujours pas été ouverte** : les actions `Fichier` sont compilées et
   leur logique est testée au niveau du gestionnaire, mais leur rendu n'est pas constaté.
 - Pas de « Enregistrer tout » ni de confirmation à la fermeture sur projet modifié :

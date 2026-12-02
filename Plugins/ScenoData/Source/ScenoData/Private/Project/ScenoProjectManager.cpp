@@ -112,15 +112,23 @@ bool FScenoProjectManager::OpenProject(const FString& ArchivePath, const FString
 		return RecordFailure(FString::Printf(TEXT("archive introuvable : %s"), *ArchivePath), OutError);
 	}
 
+	// Une seule session a la fois sur une archive : le verrou est pris avant lecture.
+	if (!Lock.Acquire(ArchivePath, OutError))
+	{
+		return false;
+	}
+
 	Context.Close();
 
 	if (!FScenoProjectFile::Load(ArchivePath, WorkingDatabasePath, AssetsDirectory, OutError))
 	{
+		Lock.Release();
 		return RecordFailure(OutError, OutError);
 	}
 
 	if (!Context.Database.Open(WorkingDatabasePath, OutError))
 	{
+		Lock.Release();
 		return RecordFailure(OutError, OutError);
 	}
 
@@ -129,6 +137,7 @@ bool FScenoProjectManager::OpenProject(const FString& ArchivePath, const FString
 	if (All.Num() == 0)
 	{
 		Context.Close();
+		Lock.Release();
 		return RecordFailure(TEXT("archive sans projet"), OutError);
 	}
 
@@ -186,6 +195,16 @@ bool FScenoProjectManager::SaveProjectAs(const FString& ArchivePath, FString& Ou
 
 bool FScenoProjectManager::SaveInternal(const FString& ArchivePath, FString& OutError)
 {
+	// Verrou sur la cible : ecraser l'archive d'une autre session est refuse.
+	if (!Lock.IsHeld() || !Lock.GetHeldArchive().Equals(ArchivePath, ESearchCase::IgnoreCase))
+	{
+		FString LockError;
+		if (!Lock.Acquire(ArchivePath, LockError))
+		{
+			return RecordFailure(LockError, OutError);
+		}
+	}
+
 	// Le dossier cible doit exister : on ne cree pas d'arborescence implicite.
 	const FString Directory = FPaths::GetPath(ArchivePath);
 	if (Directory.IsEmpty() || !IFileManager::Get().DirectoryExists(*Directory))
@@ -216,6 +235,7 @@ bool FScenoProjectManager::CloseProject(FString& OutError)
 	}
 
 	const FString Title = Context.GetDisplayName();
+	Lock.Release();
 	Context.Close();
 	UE_LOG(LogScenoData, Display, TEXT("[ScenoProject] projet ferme : nom=%s"), *Title);
 	return true;

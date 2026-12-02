@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Project/ScenoProjectContext.h"
+#include "Project/ScenoProjectLock.h"
 #include "Project/ScenoRecentProjects.h"
 
 /**
@@ -76,5 +77,7 @@ private:
 
 	FScenoProjectContext Context;
 	FScenoRecentProjects Recents;
+	/** Verrou de l'archive courante : deux sessions ne peuvent pas ecraser le meme .sceno. */
+	FScenoProjectLock Lock;
 	bool bRecentsLoaded = false;
 };

@@ -6,8 +6,10 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "HAL/FileManager.h"
+#include "Misc/DateTime.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Project/ScenoProjectLock.h"
 #include "Project/ScenoProjectManager.h"
 #include "Repo/ScenoDataTypes.h"
 #include "Repo/ScenoFixtureRepo.h"
@@ -310,6 +312,99 @@ bool FScenoProjectOpenInvalidTest::RunTest(const FString& Parameters)
 		Manager.OpenRecent(3, Directory / TEXT("work2.db"), Directory / TEXT("assets"), RecentError));
 	TestTrue(TEXT("refus explique (recent)"), RecentError.Contains(TEXT("recent")));
 
+	CleanupTestDirectory(Directory);
+	return true;
+}
+
+// ---------------------------------------------------------------------------
+// Sceno.Project.Lock — verrou consultatif : refus d'un second detenteur, reprise d'un orphelin.
+// ---------------------------------------------------------------------------
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FScenoProjectLockTest, "Sceno.Project.Lock",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FScenoProjectLockTest::RunTest(const FString& Parameters)
+{
+	const FString Directory = MakeTestDirectory(TEXT("ProjectLock"));
+	const FString Archive = Directory / TEXT("verrou.sceno");
+	const FString LockPath = FScenoProjectLock::LockPathFor(Archive);
+
+	FScenoProjectLock First;
+	FString Error;
+	TestTrue(TEXT("premier verrou pris"), First.Acquire(Archive, Error));
+	TestTrue(TEXT("fichier de verrou ecrit"), IFileManager::Get().FileExists(*LockPath));
+	TestTrue(TEXT("verrou decrit"), FScenoProjectLock::Describe(Archive).Contains(TEXT("session=")));
+
+	// Meme processus, autre session : deux fenetres sur la meme archive.
+	FScenoProjectLock Second;
+	FString Conflict;
+	TestFalse(TEXT("second detenteur refuse"), Second.Acquire(Archive, Conflict));
+	TestTrue(TEXT("refus explique"), Conflict.Contains(TEXT("verrouillee")));
+
+	First.Release();
+	TestFalse(TEXT("fichier de verrou supprime"), IFileManager::Get().FileExists(*LockPath));
+	TestTrue(TEXT("second detenteur accepte apres relache"), Second.Acquire(Archive, Conflict));
+	Second.Release();
+
+	// Orphelin : pid disparu et horodatage ancien.
+	const int64 OldTime = FDateTime::UtcNow().ToUnixTimestamp() - (FScenoProjectLock::StaleAfterSeconds() + 60);
+	FFileHelper::SaveStringToFile(
+		FString::Printf(TEXT("pid=999999\nsession=disparue\ntime=%lld\n"), OldTime), *LockPath);
+
+	FScenoProjectLock Third;
+	FString Taken;
+	TestTrue(TEXT("verrou orphelin repris"), Third.Acquire(Archive, Taken));
+	Third.Release();
+
+	CleanupTestDirectory(Directory);
+	return true;
+}
+
+// ---------------------------------------------------------------------------
+// Sceno.Project.LockIntegration — deux gestionnaires ne peuvent pas ouvrir la meme archive.
+// ---------------------------------------------------------------------------
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FScenoProjectLockIntegrationTest, "Sceno.Project.LockIntegration",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FScenoProjectLockIntegrationTest::RunTest(const FString& Parameters)
+{
+	const FString Directory = MakeTestDirectory(TEXT("ProjectLockIntegration"));
+	const FString Archive = Directory / TEXT("partage.sceno");
+	const FString RecentsIni = Directory / TEXT("recents.ini");
+
+	// Session A : cree puis enregistre l'archive, verrou relache a la fermeture.
+	{
+		FScenoProjectManager Creator(RecentsIni);
+		FString Error;
+		TestTrue(TEXT("projet cree"), Creator.NewProject(TEXT("Partage"), Directory / TEXT("a.db"), Error));
+		TestTrue(TEXT("archive enregistree"), Creator.SaveProjectAs(Archive, Error));
+		Creator.CloseProject(Error);
+	}
+
+	// Session A garde l'archive ouverte ; session B doit echouer.
+	FScenoProjectManager SessionA(RecentsIni);
+	FString Error;
+	TestTrue(TEXT("session A ouvre"),
+		SessionA.OpenProject(Archive, Directory / TEXT("a2.db"), Directory / TEXT("assetsA"), Error));
+
+	FScenoProjectManager SessionB(RecentsIni);
+	FString OpenError;
+	TestFalse(TEXT("session B refusee"),
+		SessionB.OpenProject(Archive, Directory / TEXT("b.db"), Directory / TEXT("assetsB"), OpenError));
+	TestTrue(TEXT("refus explique"), OpenError.Contains(TEXT("verrouillee")));
+
+	// Ecraser l'archive d'une autre session est aussi refuse.
+	TestTrue(TEXT("session B a son propre projet"),
+		SessionB.NewProject(TEXT("Autre"), Directory / TEXT("b2.db"), OpenError));
+	FString SaveError;
+	TestFalse(TEXT("ecrasement refuse"), SessionB.SaveProjectAs(Archive, SaveError));
+	TestTrue(TEXT("ecrasement explique"), SaveError.Contains(TEXT("verrouillee")));
+
+	// A ferme : B peut ouvrir.
+	SessionA.CloseProject(Error);
+	TestTrue(TEXT("session B acceptee apres fermeture de A"),
+		SessionB.OpenProject(Archive, Directory / TEXT("b3.db"), Directory / TEXT("assetsB"), OpenError));
+
+	SessionB.CloseProject(Error);
 	CleanupTestDirectory(Directory);
 	return true;
 }
