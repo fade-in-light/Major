@@ -11,7 +11,7 @@
 
 namespace
 {
-	FString AsNumber(double Value) { return FString::Printf(TEXT("%.3f"), Value); }
+	FString AsCircuitNumber(double Value) { return FString::Printf(TEXT("%.3f"), Value); }
 
 	TMap<FName, FString> RowValues(const FScenoCircuit& Circuit)
 	{
@@ -19,9 +19,9 @@ namespace
 		Values.Add(TEXT("project_id"), Circuit.ProjectId);
 		Values.Add(TEXT("name"), Circuit.Name);
 		Values.Add(TEXT("phase"), Circuit.Phase);
-		Values.Add(TEXT("voltage"), AsNumber(Circuit.Voltage));
-		Values.Add(TEXT("breaker_amps"), AsNumber(Circuit.BreakerAmps));
-		Values.Add(TEXT("cos_phi"), AsNumber(Circuit.CosPhi));
+		Values.Add(TEXT("voltage"), AsCircuitNumber(Circuit.Voltage));
+		Values.Add(TEXT("breaker_amps"), AsCircuitNumber(Circuit.BreakerAmps));
+		Values.Add(TEXT("cos_phi"), AsCircuitNumber(Circuit.CosPhi));
 		return Values;
 	}
 
@@ -182,7 +182,7 @@ EScenoCommandStatus FScenoPowerCommands::SetBreaker(const FString& CircuitId, do
 
 	TArray<FScenoFieldChange> Changes;
 	Changes.Add(FScenoFieldChange(TEXT("breaker_amps"),
-		AsNumber(Circuit.BreakerAmps), AsNumber(BreakerAmps)));
+		AsCircuitNumber(Circuit.BreakerAmps), AsCircuitNumber(BreakerAmps)));
 	Circuit.BreakerAmps = BreakerAmps;
 	if (!Repo.Update(Circuit))
 	{
@@ -255,7 +255,7 @@ EScenoCommandStatus FScenoPowerCommands::SetCosPhi(const FString& CircuitId, dou
 	}
 
 	TArray<FScenoFieldChange> Changes;
-	Changes.Add(FScenoFieldChange(TEXT("cos_phi"), AsNumber(Circuit.CosPhi), AsNumber(CosPhi)));
+	Changes.Add(FScenoFieldChange(TEXT("cos_phi"), AsCircuitNumber(Circuit.CosPhi), AsCircuitNumber(CosPhi)));
 	Circuit.CosPhi = CosPhi;
 	if (!Repo.Update(Circuit))
 	{

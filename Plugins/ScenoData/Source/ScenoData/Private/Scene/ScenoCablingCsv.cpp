@@ -10,7 +10,7 @@
 
 namespace
 {
-	FString Escape(const FString& Value, TCHAR Separator)
+	FString CsvEscapeText(const FString& Value, TCHAR Separator)
 	{
 		if (!Value.Contains(FString(&Separator, 1)) && !Value.Contains(TEXT("\""))
 			&& !Value.Contains(TEXT("\n")) && !Value.Contains(TEXT("\r")))
@@ -22,7 +22,7 @@ namespace
 		return TEXT("\"") + Escaped + TEXT("\"");
 	}
 
-	FString Row(const TArray<FString>& Cells, TCHAR Separator)
+	FString CsvRow(const TArray<FString>& Cells, TCHAR Separator)
 	{
 		FString Line;
 		for (int32 Index = 0; Index < Cells.Num(); ++Index)
@@ -31,13 +31,13 @@ namespace
 			{
 				Line.AppendChar(Separator);
 			}
-			Line += Escape(Cells[Index], Separator);
+			Line += CsvEscapeText(Cells[Index], Separator);
 		}
 		return Line;
 	}
 
 	// Le format doit etre un litteral : d'ou ces trois cas, seuls utilises par le plan.
-	FString Number(double Value, int32 Decimals = 2)
+	FString CsvNumber(double Value, int32 Decimals = 2)
 	{
 		if (Decimals == 0)
 		{
@@ -77,8 +77,8 @@ FString ScenoCablingCsv::Build(FScenoDatabase& Database, const FString& ProjectI
 	}
 
 	TArray<FString> Lines;
-	Lines.Add(Row({ TEXT("Circuits") }, Separator));
-	Lines.Add(Row({ TEXT("Nom"), TEXT("Phase"), TEXT("Disjoncteur (A)"), TEXT("Tension (V)"),
+	Lines.Add(CsvRow({ TEXT("Circuits") }, Separator));
+	Lines.Add(CsvRow({ TEXT("Nom"), TEXT("Phase"), TEXT("Disjoncteur (A)"), TEXT("Tension (V)"),
 		TEXT("Cos phi"), TEXT("Fixtures"), TEXT("Watts"), TEXT("Amps"), TEXT("Charge"),
 		TEXT("Etat") }, Separator));
 
@@ -109,41 +109,41 @@ FString ScenoCablingCsv::Build(FScenoDatabase& Database, const FString& ProjectI
 			Etat += FString::Printf(TEXT(" (%d puissance inconnue)"), Load.UnratedFixtureIds.Num());
 		}
 
-		Lines.Add(Row({
+		Lines.Add(CsvRow({
 			Circuit.Name,
 			Circuit.Phase,
-			Number(Circuit.BreakerAmps, 1),
-			Number(Circuit.Voltage, 0),
-			Number(Circuit.CosPhi, 2),
+			CsvNumber(Circuit.BreakerAmps, 1),
+			CsvNumber(Circuit.Voltage, 0),
+			CsvNumber(Circuit.CosPhi, 2),
 			FString::FromInt(Load.FixtureCount),
-			Number(Load.Watts, 0),
-			Number(Load.Amps, 2),
-			Number(Load.LoadRatio * 100.0, 1) + TEXT(" %"),
+			CsvNumber(Load.Watts, 0),
+			CsvNumber(Load.Amps, 2),
+			CsvNumber(Load.LoadRatio * 100.0, 1) + TEXT(" %"),
 			Etat }, Separator));
 	}
 
 	const ScenoPower::FScenoPowerSummary Summary = ScenoPower::Summarize(Loads);
-	Lines.Add(Row({ TEXT("Total"), TEXT(""), TEXT(""), TEXT(""), TEXT(""),
-		TEXT(""), Number(Summary.Watts, 0), TEXT(""), TEXT(""),
+	Lines.Add(CsvRow({ TEXT("Total"), TEXT(""), TEXT(""), TEXT(""), TEXT(""),
+		TEXT(""), CsvNumber(Summary.Watts, 0), TEXT(""), TEXT(""),
 		FString::Printf(TEXT("%d circuit(s) en surcharge"), Summary.OverloadedCircuits) }, Separator));
 
 	Lines.Add(TEXT(""));
-	Lines.Add(Row({ TEXT("Cables") }, Separator));
-	Lines.Add(Row({ TEXT("De"), TEXT("Vers"), TEXT("Connecteur"), TEXT("Longueur (m)"),
+	Lines.Add(CsvRow({ TEXT("Cables") }, Separator));
+	Lines.Add(CsvRow({ TEXT("De"), TEXT("Vers"), TEXT("Connecteur"), TEXT("Longueur (m)"),
 		TEXT("Notes") }, Separator));
 
 	TArray<FScenoCable> ProjectCables;
 	Cables.ListByProject(ProjectId, ProjectCables);
 	for (const FScenoCable& Cable : ProjectCables)
 	{
-		Lines.Add(Row({
+		Lines.Add(CsvRow({
 			Cable.FromFixture, Cable.ToFixture, Cable.Connector,
-			Number(Cable.LengthM, 2), Cable.Notes }, Separator));
+			CsvNumber(Cable.LengthM, 2), Cable.Notes }, Separator));
 	}
 
 	Lines.Add(TEXT(""));
-	Lines.Add(Row({ TEXT("Chaines DMX") }, Separator));
-	Lines.Add(Row({ TEXT("Univers"), TEXT("Fixtures"), TEXT("Ordre"), TEXT("Etat") }, Separator));
+	Lines.Add(CsvRow({ TEXT("Chaines DMX") }, Separator));
+	Lines.Add(CsvRow({ TEXT("Univers"), TEXT("Fixtures"), TEXT("Ordre"), TEXT("Etat") }, Separator));
 
 	TArray<FScenoDmxChain> Chains;
 	ScenoCabling::BuildDmxChains(ProjectCables, AllFixtures, Chains);
@@ -160,7 +160,7 @@ FString ScenoCablingCsv::Build(FScenoDatabase& Database, const FString& ProjectI
 			Etat += TEXT(" ; trop longue (>32)");
 		}
 
-		Lines.Add(Row({
+		Lines.Add(CsvRow({
 			FString::FromInt(Chain.Universe),
 			FString::FromInt(Chain.Fixtures.Num()),
 			FString::Join(Chain.Fixtures, TEXT(" -> ")),

@@ -142,6 +142,44 @@ struct SCENODATA_API FScenoFixture
 	int32 Revision = 0;
 };
 
+/** Mode de rendu du viewport (E17) : donnee, consommee par le rendu quand il existera. */
+enum class EScenoViewMode : uint8
+{
+	Wireframe,
+	Shaded,
+	Rendered
+};
+
+namespace ScenoViewModes
+{
+	SCENODATA_API const TCHAR* ToString(EScenoViewMode Mode);
+	SCENODATA_API bool FromString(const FString& Text, EScenoViewMode& OutMode);
+}
+
+/**
+ * Camera du viewport (E17) : orbite autour d'une cible, une par projet.
+ *
+ * Tout est en centimetres, l'unite de l'acteur. `Distance` est la distance a la cible, pas une
+ * position : c'est ce qui rend l'orbite et le zoom independants de l'echelle de la scene.
+ */
+struct SCENODATA_API FScenoViewportCamera
+{
+	FVector Target = FVector::ZeroVector;
+	/** Lacet autour de Z, en degres, normalise dans [0, 360). */
+	double Yaw = 0.0;
+	/** Elevation en degres, bornee a +/-89,9 : un pincement exact casserait le lacet. */
+	double Pitch = 0.0;
+	double Distance = 1200.0;
+	/** Largeur couverte en orthographique, en centimetres. */
+	double OrthoWidth = 1200.0;
+	bool bOrtho = false;
+	EScenoViewMode ViewMode = EScenoViewMode::Shaded;
+	bool bBloom = true;
+	double Exposure = 1.0;
+	/** Incrementee a chaque enregistrement (migration 010). */
+	int32 Revision = 0;
+};
+
 struct SCENODATA_API FScenoCircuit
 {
 	FString Id;

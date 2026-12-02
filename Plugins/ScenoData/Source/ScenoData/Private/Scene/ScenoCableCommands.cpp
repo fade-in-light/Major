@@ -12,7 +12,7 @@
 
 namespace
 {
-	FString AsNumber(double Value) { return FString::Printf(TEXT("%.3f"), Value); }
+	FString AsCableNumber(double Value) { return FString::Printf(TEXT("%.3f"), Value); }
 
 	TMap<FName, FString> RowValues(const FScenoCable& Cable)
 	{
@@ -21,7 +21,7 @@ namespace
 		Values.Add(TEXT("from_fixture"), Cable.FromFixture);
 		Values.Add(TEXT("to_fixture"), Cable.ToFixture);
 		Values.Add(TEXT("connector"), Cable.Connector);
-		Values.Add(TEXT("length_m"), AsNumber(Cable.LengthM));
+		Values.Add(TEXT("length_m"), AsCableNumber(Cable.LengthM));
 		Values.Add(TEXT("notes"), Cable.Notes);
 		return Values;
 	}
@@ -150,7 +150,7 @@ EScenoCommandStatus FScenoCableCommands::SetLength(const FString& CableId, doubl
 	}
 
 	TArray<FScenoFieldChange> Changes;
-	Changes.Add(FScenoFieldChange(TEXT("length_m"), AsNumber(Cable.LengthM), AsNumber(LengthM)));
+	Changes.Add(FScenoFieldChange(TEXT("length_m"), AsCableNumber(Cable.LengthM), AsCableNumber(LengthM)));
 	Cable.LengthM = LengthM;
 	if (!Cables.Update(Cable))
 	{
