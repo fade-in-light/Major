@@ -18,7 +18,7 @@
 
 namespace
 {
-	FString MakeTestDirectory(const TCHAR* Name)
+	FString MakeProjectTestDirectory(const TCHAR* Name)
 	{
 		const FString Directory = FPaths::ProjectSavedDir() / TEXT("ScenoData/Tests") /
 			FString::Printf(TEXT("%s-%s"), Name, *FGuid::NewGuid().ToString(EGuidFormats::Digits));
@@ -26,7 +26,7 @@ namespace
 		return Directory;
 	}
 
-	void CleanupTestDirectory(const FString& Directory)
+	void CleanupProjectTestDirectory(const FString& Directory)
 	{
 		IFileManager::Get().DeleteDirectory(*Directory, false, true);
 	}
@@ -84,7 +84,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FScenoProjectNewTest, "Sceno.Project.New",
 
 bool FScenoProjectNewTest::RunTest(const FString& Parameters)
 {
-	const FString Directory = MakeTestDirectory(TEXT("ProjectNew"));
+	const FString Directory = MakeProjectTestDirectory(TEXT("ProjectNew"));
 	const FString Database = Directory / TEXT("work.db");
 	const FString RecentsIni = Directory / TEXT("recents.ini");
 
@@ -123,7 +123,7 @@ bool FScenoProjectNewTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("projet ferme"), Manager.IsOpen());
 	TestTrue(TEXT("titre neutre apres fermeture"), Manager.GetWindowTitle().Equals(TEXT("ScenoSuite")));
 
-	CleanupTestDirectory(Directory);
+	CleanupProjectTestDirectory(Directory);
 	return true;
 }
 
@@ -135,7 +135,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FScenoProjectRoundTripTest, "Sceno.Project.Roun
 
 bool FScenoProjectRoundTripTest::RunTest(const FString& Parameters)
 {
-	const FString Directory = MakeTestDirectory(TEXT("ProjectRoundTrip"));
+	const FString Directory = MakeProjectTestDirectory(TEXT("ProjectRoundTrip"));
 	const FString RecentsIni = Directory / TEXT("recents.ini");
 
 	FScenoProjectManager Manager(RecentsIni);
@@ -150,7 +150,7 @@ bool FScenoProjectRoundTripTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("calque disponible"), SceneLayers.Num(), 1);
 	if (SceneLayers.Num() != 1)
 	{
-		CleanupTestDirectory(Directory);
+		CleanupProjectTestDirectory(Directory);
 		return false;
 	}
 
@@ -160,7 +160,7 @@ bool FScenoProjectRoundTripTest::RunTest(const FString& Parameters)
 		if (!Fixtures.Insert(Fixture))
 		{
 			AddError(FString::Printf(TEXT("insertion de la fixture %d impossible"), Index));
-			CleanupTestDirectory(Directory);
+			CleanupProjectTestDirectory(Directory);
 			return false;
 		}
 	}
@@ -195,7 +195,7 @@ bool FScenoProjectRoundTripTest::RunTest(const FString& Parameters)
 	AddInfo(FString::Printf(TEXT("empreinte avant=%s apres=%s"), *HashBefore, *HashAfter));
 
 	Reopened.CloseProject(Error);
-	CleanupTestDirectory(Directory);
+	CleanupProjectTestDirectory(Directory);
 	return true;
 }
 
@@ -207,7 +207,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FScenoProjectWriteFailureTest, "Sceno.Project.W
 
 bool FScenoProjectWriteFailureTest::RunTest(const FString& Parameters)
 {
-	const FString Directory = MakeTestDirectory(TEXT("ProjectWrite"));
+	const FString Directory = MakeProjectTestDirectory(TEXT("ProjectWrite"));
 	const FString RecentsIni = Directory / TEXT("recents.ini");
 
 	FScenoProjectManager Manager(RecentsIni);
@@ -225,7 +225,7 @@ bool FScenoProjectWriteFailureTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("rien ecrit sur le disque"), IFileManager::Get().FileExists(*Impossible));
 
 	Manager.CloseProject(Error);
-	CleanupTestDirectory(Directory);
+	CleanupProjectTestDirectory(Directory);
 	return true;
 }
 
@@ -237,7 +237,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FScenoProjectRecentsTest, "Sceno.Project.Recent
 
 bool FScenoProjectRecentsTest::RunTest(const FString& Parameters)
 {
-	const FString Directory = MakeTestDirectory(TEXT("ProjectRecents"));
+	const FString Directory = MakeProjectTestDirectory(TEXT("ProjectRecents"));
 	const FString RecentsIni = Directory / TEXT("recents.ini");
 
 	FScenoRecentProjects Recents(RecentsIni);
@@ -282,7 +282,7 @@ bool FScenoProjectRecentsTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("purge retire le disparu"), Purged.PruneMissing(), 1);
 	TestEqual(TEXT("un seul recent restant"), Purged.Get().Num(), 1);
 
-	CleanupTestDirectory(Directory);
+	CleanupProjectTestDirectory(Directory);
 	return true;
 }
 
@@ -294,7 +294,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FScenoProjectOpenInvalidTest, "Sceno.Project.Op
 
 bool FScenoProjectOpenInvalidTest::RunTest(const FString& Parameters)
 {
-	const FString Directory = MakeTestDirectory(TEXT("ProjectInvalid"));
+	const FString Directory = MakeProjectTestDirectory(TEXT("ProjectInvalid"));
 	const FString RecentsIni = Directory / TEXT("recents.ini");
 
 	const FString NotAnArchive = Directory / TEXT("faux.sceno");
@@ -312,7 +312,7 @@ bool FScenoProjectOpenInvalidTest::RunTest(const FString& Parameters)
 		Manager.OpenRecent(3, Directory / TEXT("work2.db"), Directory / TEXT("assets"), RecentError));
 	TestTrue(TEXT("refus explique (recent)"), RecentError.Contains(TEXT("recent")));
 
-	CleanupTestDirectory(Directory);
+	CleanupProjectTestDirectory(Directory);
 	return true;
 }
 
@@ -324,7 +324,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FScenoProjectLockTest, "Sceno.Project.Lock",
 
 bool FScenoProjectLockTest::RunTest(const FString& Parameters)
 {
-	const FString Directory = MakeTestDirectory(TEXT("ProjectLock"));
+	const FString Directory = MakeProjectTestDirectory(TEXT("ProjectLock"));
 	const FString Archive = Directory / TEXT("verrou.sceno");
 	const FString LockPath = FScenoProjectLock::LockPathFor(Archive);
 
@@ -355,7 +355,7 @@ bool FScenoProjectLockTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("verrou orphelin repris"), Third.Acquire(Archive, Taken));
 	Third.Release();
 
-	CleanupTestDirectory(Directory);
+	CleanupProjectTestDirectory(Directory);
 	return true;
 }
 
@@ -367,7 +367,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FScenoProjectLockIntegrationTest, "Sceno.Projec
 
 bool FScenoProjectLockIntegrationTest::RunTest(const FString& Parameters)
 {
-	const FString Directory = MakeTestDirectory(TEXT("ProjectLockIntegration"));
+	const FString Directory = MakeProjectTestDirectory(TEXT("ProjectLockIntegration"));
 	const FString Archive = Directory / TEXT("partage.sceno");
 	const FString RecentsIni = Directory / TEXT("recents.ini");
 
@@ -405,7 +405,7 @@ bool FScenoProjectLockIntegrationTest::RunTest(const FString& Parameters)
 		SessionB.OpenProject(Archive, Directory / TEXT("b3.db"), Directory / TEXT("assetsB"), OpenError));
 
 	SessionB.CloseProject(Error);
-	CleanupTestDirectory(Directory);
+	CleanupProjectTestDirectory(Directory);
 	return true;
 }
 

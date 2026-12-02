@@ -10,6 +10,7 @@
 
 class FMenuBuilder;
 class FScenoProjectManager;
+class FScenoUndoService;
 class FTabManager;
 class SDockTab;
 class STextBlock;
@@ -35,12 +36,15 @@ public:
 		SLATE_ARGUMENT(TSharedPtr<FScenoAppStatusModel>, StatusModel)
 		/** Gestionnaire de projets partage ; un gestionnaire neuf est cree si absent. */
 		SLATE_ARGUMENT(TSharedPtr<FScenoProjectManager>, ProjectManager)
+		/** Undo/redo global partage ; un service neuf est cree si absent. */
+		SLATE_ARGUMENT(TSharedPtr<FScenoUndoService>, UndoService)
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& InArgs);
 
 	/** Ouvre la fenetre dans l'application Slate et renvoie la fenetre creee. */
-	static TSharedPtr<SWindow> OpenWindow(TSharedPtr<FScenoProjectManager> InProjectManager = nullptr);
+	static TSharedPtr<SWindow> OpenWindow(TSharedPtr<FScenoProjectManager> InProjectManager = nullptr,
+		TSharedPtr<FScenoUndoService> InUndoService = nullptr);
 
 	/** Renseigne la fenetre hote : sert au titre et aux dialogues. */
 	void SetOwnerWindow(const TSharedPtr<SWindow>& InWindow);
@@ -81,6 +85,7 @@ private:
 	bool PickArchive(FString& OutPath, bool bSave);
 
 	TSharedPtr<FScenoProjectManager> Projects;
+	TSharedPtr<FScenoUndoService> Undo;
 	TWeakPtr<SWindow> OwnerWindow;
 
 	TSharedPtr<SDockTab> OwnerTab;

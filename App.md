@@ -226,6 +226,8 @@ Convention de lecture de chaque étape :
 - **Preuve** : test automatisé de séquence + log `[ScenoEdit] undo=N redo=M`.
 - **Risques** : les acteurs du niveau ne sont pas dans la base → un undo de déplacement doit aussi bouger l'acteur (via le bus, canal `Fixture.<id>`).
 
+→ **Réalisée le 2 décembre 2026** : `FScenoUndoService` tient bus + pile + commandes pour la base du projet courant (attaché à l ouverture, détaché à la fermeture). Menus Édition, grisage des commandes et commandes `Sceno.Edit.Undo/Redo/History` branchés. `Sceno.Undo.Service` vérifie undo/redo sur une position relue en base. Voir [`Docs/Undo.md`](Docs/Undo.md). Reste : commandes annulables pour calques/câbles/inventaire, regroupement par geste.
+
 #### E07 — Sélection partagée et focus
 - **Objectif** : que tous les panneaux parlent du même objet sélectionné.
 - **Dépend de** : E04.

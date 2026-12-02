@@ -4,6 +4,7 @@
 
 #include "Misc/Paths.h"
 #include "Project/ScenoProjectManager.h"
+#include "Project/ScenoUndoService.h"
 
 #if WITH_EDITOR
 #include "DesktopPlatformModule.h"
@@ -46,6 +47,7 @@ void SScenoMainWindow::Construct(const FArguments& InArgs)
 	LayoutManager = MakeShared<FScenoLayoutManager>();
 	StatusModel = InArgs._StatusModel.IsValid() ? InArgs._StatusModel : MakeShared<FScenoAppStatusModel>();
 	Projects = InArgs._ProjectManager.IsValid() ? InArgs._ProjectManager : MakeShared<FScenoProjectManager>();
+	Undo = InArgs._UndoService.IsValid() ? InArgs._UndoService : MakeShared<FScenoUndoService>();
 
 	CommandList = MakeShared<FUICommandList>();
 
@@ -53,8 +55,20 @@ void SScenoMainWindow::Construct(const FArguments& InArgs)
 	Actions.NewProject = [this]() { OnNewProject(); };
 	Actions.OpenProject = [this]() { OnOpenProject(); };
 	Actions.SaveProject = [this]() { OnSaveProject(); };
-	Actions.Undo = [this]() { SetStatusMessage(LOCTEXT("StatusUndo", "Annuler.")); };
-	Actions.Redo = [this]() { SetStatusMessage(LOCTEXT("StatusRedo", "Retablir.")); };
+	Actions.Undo = [this]()
+	{
+		FString Error;
+		const bool bOk = Undo->Undo(Error);
+		ReportProjectResult(bOk, Error);
+		SetStatusMessage(FText::FromString(FString::Printf(TEXT("Annuler : %s"), *Undo->GetHistorySummary())));
+	};
+	Actions.Redo = [this]()
+	{
+		FString Error;
+		const bool bOk = Undo->Redo(Error);
+		ReportProjectResult(bOk, Error);
+		SetStatusMessage(FText::FromString(FString::Printf(TEXT("Retablir : %s"), *Undo->GetHistorySummary())));
+	};
 	Actions.DeleteSelection = [this]() { SetStatusMessage(LOCTEXT("StatusDelete", "Supprimer la selection.")); };
 	Actions.AddFixture = [this]() { SetStatusMessage(LOCTEXT("StatusAddFixture", "Ajouter une fixture : a brancher en E06.")); };
 	Actions.ToggleGrid = [this]() { SetStatusMessage(LOCTEXT("StatusGrid", "Grille.")); };
@@ -350,8 +364,8 @@ void SScenoMainWindow::RefreshAppContext()
 	FScenoAppContext Fresh;
 	Fresh.bProjectOpen = Projects->IsOpen();
 	Fresh.bHasSelection = false;
-	Fresh.bCanUndo = false;
-	Fresh.bCanRedo = false;
+	Fresh.bCanUndo = Undo->CanUndo();
+	Fresh.bCanRedo = Undo->CanRedo();
 	ScenoAppContext::Set(Fresh);
 }
 
@@ -462,7 +476,8 @@ bool SScenoMainWindow::PickArchive(FString& OutPath, bool bSave)
 #endif
 }
 
-TSharedPtr<SWindow> SScenoMainWindow::OpenWindow(TSharedPtr<FScenoProjectManager> InProjectManager)
+TSharedPtr<SWindow> SScenoMainWindow::OpenWindow(TSharedPtr<FScenoProjectManager> InProjectManager,
+	TSharedPtr<FScenoUndoService> InUndoService)
 {
 	TSharedRef<SWindow> Window = SNew(SWindow)
 		.Title(LOCTEXT("WindowTitle", "ScenoSuite"))
@@ -471,7 +486,8 @@ TSharedPtr<SWindow> SScenoMainWindow::OpenWindow(TSharedPtr<FScenoProjectManager
 		.SupportsMinimize(true);
 
 	TSharedRef<SScenoMainWindow> Content = SNew(SScenoMainWindow)
-		.ProjectManager(InProjectManager);
+		.ProjectManager(InProjectManager)
+		.UndoService(InUndoService);
 	Window->SetContent(Content);
 	Content->SetOwnerWindow(Window);
 

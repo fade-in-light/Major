@@ -8,6 +8,7 @@
 #include "Misc/Paths.h"
 #include "Modules/ModuleManager.h"
 #include "Project/ScenoProjectManager.h"
+#include "Project/ScenoUndoService.h"
 #include "ScenoLogs.h"
 #include "Style/ScenoAppStyle.h"
 #include "Widgets/SScenoMainWindow.h"
@@ -33,6 +34,7 @@ public:
 		FScenoAppStyle::Initialize();
 
 		ProjectManager = MakeShared<FScenoProjectManager>();
+		UndoService = MakeShared<FScenoUndoService>();
 
 		OpenCommand = IConsoleManager::Get().RegisterConsoleCommand(
 			TEXT("Sceno.App.Open"),
@@ -54,6 +56,16 @@ public:
 		RegisterProjectCommand(TEXT("Sceno.Project.Recents"),
 			TEXT("Liste les projets recents."),
 			FConsoleCommandWithArgsDelegate::CreateRaw(this, &FScenoAppModule::ListRecents));
+
+		RegisterProjectCommand(TEXT("Sceno.Edit.Undo"),
+			TEXT("Annule la derniere action du projet courant."),
+			FConsoleCommandWithArgsDelegate::CreateRaw(this, &FScenoAppModule::UndoCommand));
+		RegisterProjectCommand(TEXT("Sceno.Edit.Redo"),
+			TEXT("Retablit la derniere action annulee."),
+			FConsoleCommandWithArgsDelegate::CreateRaw(this, &FScenoAppModule::RedoCommand));
+		RegisterProjectCommand(TEXT("Sceno.Edit.History"),
+			TEXT("Affiche l'etat de l'historique undo/redo."),
+			FConsoleCommandWithArgsDelegate::CreateRaw(this, &FScenoAppModule::HistoryCommand));
 
 		UE_LOG(LogScenoApp, Display,
 			TEXT("[ScenoApp] module demarre : commandes=%d panneaux=%d commandes_projet=%d"),
@@ -79,6 +91,12 @@ public:
 			Window->RequestDestroyWindow();
 		}
 		MainWindow.Reset();
+
+		if (UndoService.IsValid())
+		{
+			UndoService->Detach();
+			UndoService.Reset();
+		}
 
 		if (ProjectManager.IsValid())
 		{
@@ -110,7 +128,7 @@ private:
 			Existing->BringToFront(true);
 			return;
 		}
-		MainWindow = SScenoMainWindow::OpenWindow(ProjectManager);
+		MainWindow = SScenoMainWindow::OpenWindow(ProjectManager, UndoService);
 	}
 
 	/** Chemins de session d'un projet : base de travail et dossier d'assets. */
@@ -131,7 +149,67 @@ private:
 			UE_LOG(LogScenoApp, Warning, TEXT("[ScenoApp] %s echoue : %s"), *Operation, *Error);
 		}
 		OutError = Error;
+		SyncUndo();
 		RefreshTitle();
+	}
+
+	/** L'historique suit le projet : branche a l'ouverture, coupe a la fermeture. */
+	void SyncUndo()
+	{
+		if (!UndoService.IsValid() || !ProjectManager.IsValid())
+		{
+			return;
+		}
+
+		if (ProjectManager->IsOpen())
+		{
+			if (!UndoService->IsAttached())
+			{
+				UndoService->Attach(ProjectManager->GetDatabase());
+			}
+		}
+		else
+		{
+			UndoService->Detach();
+		}
+	}
+
+	void UndoCommand(const TArray<FString>& Args)
+	{
+		FString Error;
+		const bool bOk = UndoService->Undo(Error);
+		if (bOk)
+		{
+			UE_LOG(LogScenoApp, Display, TEXT("[ScenoApp] Sceno.Edit.Undo : %s"),
+				*UndoService->GetHistorySummary());
+		}
+		else
+		{
+			UE_LOG(LogScenoApp, Warning, TEXT("[ScenoApp] Sceno.Edit.Undo echoue : %s"), *Error);
+		}
+		RefreshTitle();
+	}
+
+	void RedoCommand(const TArray<FString>& Args)
+	{
+		FString Error;
+		const bool bOk = UndoService->Redo(Error);
+		if (bOk)
+		{
+			UE_LOG(LogScenoApp, Display, TEXT("[ScenoApp] Sceno.Edit.Redo : %s"),
+				*UndoService->GetHistorySummary());
+		}
+		else
+		{
+			UE_LOG(LogScenoApp, Warning, TEXT("[ScenoApp] Sceno.Edit.Redo echoue : %s"), *Error);
+		}
+		RefreshTitle();
+	}
+
+	void HistoryCommand(const TArray<FString>& Args)
+	{
+		UE_LOG(LogScenoApp, Display, TEXT("[ScenoApp] historique : %s branche=%d"),
+			*UndoService->GetHistorySummary(), UndoService->IsAttached() ? 1 : 0);
 	}
 
 	void RefreshTitle()
@@ -208,6 +286,7 @@ private:
 	IConsoleCommand* OpenCommand = nullptr;
 	TArray<IConsoleObject*> ProjectCommands;
 	TSharedPtr<FScenoProjectManager> ProjectManager;
+	TSharedPtr<FScenoUndoService> UndoService;
 	TWeakPtr<SWindow> MainWindow;
 
 	/** Commandes declarees dans FScenoAppCommands::RegisterCommands (Fichier, Edition, Scene, Affichage, Aide). */
