@@ -314,6 +314,7 @@ Convention de lecture de chaque étape :
 - **Preuve** : log `[ScenoImport] mvr fixtures=120 ok=118 unknown=2 time=…` + capture de la scène importée.
 - **Risques** : MVR utilise des unités et un repère précis → tester avec un fichier dont on connaît les coordonnées attendues.
 → **Réalisée le 2 décembre 2026** : `FScenoMvrImporter` (ScenoCAD) lit une archive MVR via `FMvrParser`, rapproche les types par `gdtfSpec` normalisé, pose `type.inconnu` (1 canal) pour les types absents et les liste, réutilise ou crée les calques par nom (`FScenoSceneCommands`), puis écrit les fixtures en un seul change set. Unités vérifiées : `1000, 2000, 3000` mm arrivent à `100, 200, 300` cm. Identifiants dérivés (`fixture.mvr.<md5>`) pour qu'un ré-import reconnaisse les fixtures au lieu de les dupliquer. L'import entier est **une** entrée d'undo (entrées composites dans `FScenoUndoStack`). `Sceno.Catalog.MvrImport` couvre `Small.mvr` (2 fixtures, 1 type inconnu, 8 ms) et `Wide.mvr` (2 calques, 4 fixtures), le ré-import et l'annulation. Voir [`Docs/Mvr.md`](Docs/Mvr.md). Reste : MVR réels, GDTF embarqués, Symdef, dialogue d'aperçu.
+- **Suite du 2 décembre 2026** : import d'un **export réel** (grandMA3, « Basic Festival ») ajouté aux données de test : 146 fixtures, 25 calques, 8 specs. Il a révélé quatre écarts du lecteur (specs en éléments et non en attributs, adresses DMX absolues sous `<Addresses>`, `<Matrix>` millimétrique, univers jusqu'à 62) : corrigés, et la limite d'univers est passée de 32 à 512. Mesure : 146 fixtures importées en **103 ms**, coordonnées et patch vérifiés, ré-import sans doublon, undo en une action. Voir [`Docs/Mvr.md`](Docs/Mvr.md) §7.
 
 #### E14 — Export MVR
 - **Objectif** : livrer la scène à une console ou à un autre outil.
@@ -324,6 +325,7 @@ Convention de lecture de chaque étape :
 - **Critères d'acceptation** : aller-retour Export→Import = même nombre de fixtures, mêmes univers/adresses, positions à 1 mm près ; fichier ouvert sans erreur dans un lecteur MVR tiers (ou XML validé).
 - **Preuve** : deux fichiers comparés + test d'aller-retour.
 - **Risques** : si les GDTF ne sont pas embarqués, l'export est incomplet pour un tiers → décider de la politique (embarquer ou référencer).
+→ **Réalisée le 2 décembre 2026** : `FScenoMvrExporter` lit la base du projet (calques, fixtures, types) et `FMvrWriter` écrit une archive MVR 1.5 : matrices millimétriques, `GDTFSpec`/`GDTFMode` en éléments, adresse DMX absolue, `FixtureID`, `uuid`. Les problèmes non bloquants (type absent, chevauchement de patch calculé avec le footprint du mode, fixture sans calque) sont signalés sans empêcher l'écriture. `Sceno.Catalog.MvrExport` vérifie l'aller-retour complet : univers 1/42/62, adresses 1/190/512, lacets 0°/90°/-45°, positions à 0,1 cm, types retrouvés par nom de fiche. Voir [`Docs/Mvr.md`](Docs/Mvr.md) §8. Reste : GDTF embarqués, noms de fixtures, menu d'export, lecture des truss.
 
 #### E15 — Accessoires et bibliothèque (gobos, gélatines, diffuseurs)
 - **Objectif** : que le rendu ressemble à la réalité (un gobo, une gélatine, un diffuseur changent tout).

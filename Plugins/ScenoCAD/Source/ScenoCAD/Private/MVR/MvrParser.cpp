@@ -57,8 +57,53 @@ static bool ReadXmlContentMvr(const FString& FilePath, FString& OutXml, FScenoIm
 	return true;
 }
 
+/**
+ * Matrice MVR : quatre lignes de trois nombres `{a,b,c}{d,e,f}{g,h,i}{tx,ty,tz}`.
+ * Lignes 1 a 3 = axes locaux (millimetres), ligne 4 = translation en millimetres.
+ *
+ * Passage vers Unreal : MVR est droitier, Z vers le haut ; Unreal est gauche
+ * mais Z vers le haut aussi. On garde X et Z et on inverse Y, ce qui impose
+ * d'inverser le lacet (`atan2` de l'axe X local, pris en sens contraire). Les
+ * rotations hors lacet ne sont pas extraites : les matrices des fichiers reels
+ * sont des lacets plus un miroir.
+ */
+static FTransform ParseMvrMatrix(const FString& Text)
+{
+	TArray<FString> Parts;
+	Text.Replace(TEXT("{"), TEXT(" ")).Replace(TEXT("}"), TEXT(" ")).Replace(TEXT(","), TEXT(" "))
+		.ParseIntoArrayWS(Parts);
+
+	TArray<double> Numbers;
+	Numbers.Reserve(Parts.Num());
+	for (const FString& Part : Parts)
+	{
+		Numbers.Add(FCString::Atod(*Part));
+	}
+
+	if (Numbers.Num() < 12)
+	{
+		return FTransform::Identity;
+	}
+
+	// Ligne 1 = axe X local.
+	const double AxisX = Numbers[0];
+	const double AxisY = Numbers[1];
+	const double YawDegrees = FMath::RadiansToDegrees(FMath::Atan2(AxisY, AxisX));
+
+	FTransform Transform;
+	Transform.SetLocation(FVector(Numbers[9], -Numbers[10], Numbers[11]) / 1000.0);
+	Transform.SetRotation(FRotator(0.0, -YawDegrees, 0.0).Quaternion());
+	Transform.SetScale3D(FVector::OneVector);
+	return Transform;
+}
+
 static FTransform ParseMvrTransform(const FXmlNode* Node)
 {
+	if (const FXmlNode* Matrix = Node->FindChildNode(TEXT("Matrix")))
+	{
+		return ParseMvrMatrix(Matrix->GetContent());
+	}
+
 	FVector Loc = FVector::ZeroVector;
 	FVector Rot = FVector::ZeroVector;
 	FVector Scl = FVector::OneVector;
@@ -150,12 +195,67 @@ bool FMvrParser::Parse(const FXmlFile& Xml, FScenoMvrScene& OutScene, FString& O
 
 				FScenoFixtureInstance Inst;
 				Inst.Id = FGuid::NewGuid();
+
+				// Spec et mode : attributs dans les fichiers ecrits a la main, elements dans les
+				// exports reels (grandMA3, Vectorworks, Capture).
 				Inst.GdtfSpec = Child->GetAttribute(TEXT("gdtfSpec"));
-				Inst.DmxMode = FName(*Child->GetAttribute(TEXT("gdtfMode")));
-				Inst.Universe = FCString::Atoi(*Child->GetAttribute(TEXT("universe")));
-				if (Inst.Universe <= 0) { Inst.Universe = 1; }
-				Inst.Address = FCString::Atoi(*Child->GetAttribute(TEXT("address")));
-				if (Inst.Address <= 0) { Inst.Address = 1; }
+				if (Inst.GdtfSpec.IsEmpty())
+				{
+					if (const FXmlNode* Spec = Child->FindChildNode(TEXT("GDTFSpec")))
+					{
+						Inst.GdtfSpec = Spec->GetContent().TrimStartAndEnd();
+					}
+				}
+
+				FString Mode = Child->GetAttribute(TEXT("gdtfMode"));
+				if (Mode.IsEmpty())
+				{
+					if (const FXmlNode* ModeNode = Child->FindChildNode(TEXT("GDTFMode")))
+					{
+						Mode = ModeNode->GetContent().TrimStartAndEnd();
+					}
+				}
+				Inst.DmxMode = FName(*Mode);
+
+				const FString AddressAttr = Child->GetAttribute(TEXT("address"));
+				if (!AddressAttr.IsEmpty())
+				{
+					Inst.Universe = FCString::Atoi(*Child->GetAttribute(TEXT("universe")));
+					if (Inst.Universe <= 0) { Inst.Universe = 1; }
+					Inst.Address = FCString::Atoi(*AddressAttr);
+					if (Inst.Address <= 0) { Inst.Address = 1; }
+				}
+				else
+				{
+					// Format standard : une adresse DMX absolue, tous univers confondus
+					// (`<Address break="0">20993</Address>` = univers 42, adresse 1).
+					int32 Absolute = 0;
+					if (const FXmlNode* Addresses = Child->FindChildNode(TEXT("Addresses")))
+					{
+						if (const FXmlNode* Address = Addresses->FindChildNode(TEXT("Address")))
+						{
+							Absolute = FCString::Atoi(*Address->GetContent().TrimStartAndEnd());
+						}
+					}
+					if (Absolute <= 0)
+					{
+						if (const FXmlNode* Address = Child->FindChildNode(TEXT("Address")))
+						{
+							Absolute = FCString::Atoi(*Address->GetAttribute(TEXT("address")));
+						}
+					}
+
+					if (Absolute > 0)
+					{
+						Inst.Universe = (Absolute - 1) / 512 + 1;
+						Inst.Address = (Absolute - 1) % 512 + 1;
+					}
+					else
+					{
+						Inst.Universe = 1;
+						Inst.Address = 1;
+					}
+				}
 				Inst.Layer = Layer.Name;
 				Inst.Transform = ParseMvrTransform(Child);
 

@@ -37,10 +37,10 @@ bool FScenoFixtureActorStateTest::RunTest(const FString& Parameters)
 	State.Universe = 0;
 	TestFalse(TEXT("univers 0 refuse"), State.IsValidPatch(Error));
 	TestTrue(TEXT("erreur d'univers expliquee"), Error.Contains(TEXT("univers")));
-	State.Universe = 33;
-	TestFalse(TEXT("univers 33 refuse"), State.IsValidPatch(Error));
-	State.Universe = 32;
-	TestTrue(TEXT("univers 32 accepte"), State.IsValidPatch(Error));
+	State.Universe = 513;
+	TestFalse(TEXT("univers 513 refuse"), State.IsValidPatch(Error));
+	State.Universe = 512;
+	TestTrue(TEXT("univers 512 accepte"), State.IsValidPatch(Error));
 
 	State.Address = 0;
 	TestFalse(TEXT("adresse 0 refusee"), State.IsValidPatch(Error));
@@ -159,7 +159,7 @@ bool FScenoFixtureActorTest::RunTest(const FString& Parameters)
 
 		// Un etat invalide ne modifie rien et explique le refus.
 		FScenoFixtureActorState Broken = Target;
-		Broken.Universe = 99;
+		Broken.Universe = 600;
 		TestFalse(TEXT("etat invalide refuse"), Actor->ApplyState(Broken, Error));
 		TestTrue(TEXT("refus explique"), Error.Contains(TEXT("univers")));
 		TestEqual(TEXT("univers inchange apres refus"), Actor->Universe, 7);

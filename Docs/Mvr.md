@@ -55,18 +55,80 @@ Journal : `LogScenoImport`, `[ScenoImport] mvr fixtures=<n> ok=<n> unknown=<n> s
 | `Wide.mvr` (2 calques, 4 fixtures) | 4 lues, 4 écrites, 2 calques créés |
 | Ré-import de `Small.mvr` | 0 écrite, 2 reconnues, calques réutilisés |
 | Undo d'un import | une seule entrée ; 0 fixture et 0 calque après annulation, tout revient au redo |
-| Suite `Sceno` | **138 tests** |
+| Suite `Sceno` | **140 tests** |
 
-## 6. Limites
+## 7. Le fichier réel, et ce qu'il a révélé
 
-- **Fichiers de test synthétiques** : `Plugins/ScenoCAD/TestData/MVR/Small.mvr` et `Wide.mvr`
-  sont écrits ici (ZIP + XML minimal). Aucun export réel de grandMA3, Vectorworks ou Blender
-  n'a été importé : les 120 fixtures en moins de 5 s du plan ne sont **pas** mesurées,
-  seulement 6 fixtures en 8 ms.
-- **GDTF non embarqués** : l'import lit le XML de scène, pas les `.gdtf` de l'archive ; les
-  types sont rapprochés par nom. Sans GDTF en bibliothèque, la fixture tombe sur `type.inconnu`.
+`Plugins/ScenoCAD/TestData/MVR/FestivalGrandMA3.mvr` est un **export réel** (grandMA3 2.3,
+scène « Basic Festival », diffusée par gdtf.eu) : 146 fixtures, 25 calques, 8 specs GDTF,
+`verMajor=1 verMinor=5`. Le XML est repris tel quel ; seuls les payloads GDTF ont été retirés
+de l'archive (10 Mo → 15 Ko). Provenance et détails : `Plugins/ScenoCAD/TestData/MVR/README.md`.
+
+Ce fichier a cassé le lecteur écrit pour les fichiers synthétiques, sur quatre points :
+
+| Ce que le parseur attendait | Ce que l'export contient | Correction |
+|---|---|---|
+| `gdtfSpec` / `gdtfMode` en attributs | éléments `<GDTFSpec>` / `<GDTFMode>` | lecture des deux formes |
+| `universe` / `address` en attributs | `<Addresses><Address break="0">20993</Address></Addresses>`, **adresse absolue** | `univers = (abs-1)/512+1`, `adresse = (abs-1)%512+1` |
+| `<Position><Location x y z>` | élément `<Matrix>` à 12 nombres (mm) | lecture de la matrice, translation + lacet |
+| univers ≤ 32 | jusqu'à l'univers **62** | limite portée à **512** (`ScenoCommand.cpp`, `ScenoFixtureActorState`) |
+
+Le silence était le pire des cas : sans ces corrections, les 146 fixtures arrivaient toutes en
+univers 1 adresse 1, et l'écriture en lot refusait l'import entier pour chevauchement.
+
+### Mesures
+
+| Contrôle | Résultat |
+|---|---|
+| Fixtures lues / écrites | **146 / 146**, aucune perdue |
+| Calques créés | **25** |
+| Types résolus | 47 (Esprite + Spiider préchargés), **99 inconnus** listés |
+| Durée | **103 ms** pour 146 fixtures (critère du plan : < 5 s pour 120) |
+| Coordonnées | Esprite : matrice `{-1500,-1000,8524}` mm → `(-150, +100, 852,4)` cm, lacet 180° |
+| Rotation | Spiider : matrice `{0,1,0}{-1,0,0}` → lacet **-90°** |
+| Patch | adresse absolue 20993 → univers **42** adresse **1** |
+| Ré-import | 0 écrite, 146 reconnues, aucune entrée d'undo créée |
+| Undo | 146 fixtures et 25 calques retirés en une action |
+
+Convention de repère, choisie et documentée dans `MvrParser.cpp` : MVR est droitier, Z vers le
+haut ; Unreal est gauche. On garde X et Z, on inverse Y, ce qui inverse le lacet. Les rotations
+hors lacet (pitch/roll) ne sont pas extraites : les matrices du fichier réel sont un lacet plus
+un miroir.
+
+## 8. Export (E14)
+
+`FScenoMvrExporter` (`ScenoCAD/Public/MVR/ScenoMvrExporter.h`) lit la base du projet et écrit
+une archive MVR 1.5 :
+
+| Étape | Détail |
+|---|---|
+| Calques | un `<Layer>` par calque ; fixtures sans calque regroupées dans « (sans calque) » |
+| Matrices | `{cos,-sin,0}{sin,cos,0}{0,0,1}` + translation en millimètres (cm base → m scène → mm MVR) |
+| Spec GDTF | nom du type + `.gdtf`, caractères interdits remplacés |
+| Patch | adresse **absolue** `(univers-1)*512 + adresse` |
+| Divers | `FixtureID` à partir de 1001, `uuid` généré, `UnitNumber=0` |
+| Écriture | `FMvrWriter::WriteToFile` (ZIP, `GeneralSceneDescription.xml`) — éditeur uniquement |
+
+Avertissements **non bloquants** (un fichier incomplet mais lisible vaut mieux qu'un refus) :
+type absent de la bibliothèque, chevauchement de patch calculé avec le footprint du mode porté,
+fixtures sans calque.
+
+`Sceno.Catalog.MvrExport` fait l'aller-retour complet : 3 fixtures (univers 1, 42 et 62 ;
+adresses 1, 190 et 512 ; lacets 0°, 90°, -45°) exportées puis réimportées dans un autre
+projet. Résultat mesuré : 3/3 fixtures, **positions à moins de 0,1 cm** (1 mm), univers et
+adresses identiques, lacets conservés, types retrouvés par le nom de fiche.
+
+## 9. Limites
+
+- **Un seul export réel** : `FestivalGrandMA3.mvr` (grandMA3). Aucun fichier Vectorworks,
+  Blender ou Capture n'a été essayé ; les structures `Truss`, `Support`, `Video` et les
+  calques imbriqués ne sont pas lus.
+- **GDTF de l'archive ignorés** : l'import ne lit pas les `.gdtf` embarqués ; les types sont
+  rapprochés par nom. Sur le fichier réel, 99 des 146 fixtures tombent donc sur `type.inconnu`
+  faute de bibliothèque.
 - **Pas de `Symdef` ni de géométries** : ni truss, ni objets MVR, seules les fixtures sont lues.
 - **Matrices non lues** : rotations en degrés (`Rotation`), pas de `Matrix` MVR.
 - **Pas de dialogue d'aperçu** : le rapport existe, aucune UI ne le présente.
-- **Conflits de patch non arbitrés** : si deux fixtures se chevauchent, l'écriture en lot refuse,
-  sans proposer de re-patch.
+- **Conflits de patch non arbitrés** : à l'import, si deux fixtures se chevauchent, l'écriture
+  en lot refuse ; à l'export, le chevauchement n'est que signalé.
+- **Pas de menu** : aucune entrée `Fichier > Exporter > MVR…` ; l'export s'appelle depuis le code.

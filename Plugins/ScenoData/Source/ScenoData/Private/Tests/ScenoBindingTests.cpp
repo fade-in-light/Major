@@ -242,8 +242,8 @@ bool FScenoBindingValidationTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("aucune publication"), Bus.GetPublishedCount(), 0);
 
 	// Limites.
-	TestEqual(TEXT("univers 33 refuse"),
-		static_cast<int32>(Commands.SetAddress(Batch[1].Id, 33, 10, EScenoChangeOrigin::Patch, Error)),
+	TestEqual(TEXT("univers 513 refuse"),
+		static_cast<int32>(Commands.SetAddress(Batch[1].Id, 513, 10, EScenoChangeOrigin::Patch, Error)),
 		static_cast<int32>(EScenoCommandStatus::Rejected));
 	TestEqual(TEXT("adresse 0 refusee"),
 		static_cast<int32>(Commands.SetAddress(Batch[1].Id, 1, 0, EScenoChangeOrigin::Patch, Error)),
@@ -644,7 +644,7 @@ bool FScenoBindingImportTest::RunTest(const FString& Parameters)
 	// Import invalide : refus, aucune ecriture.
 	TArray<FScenoFixture> Invalid;
 	Invalid.Add(MakeBindingFixture(Project.Id, Layer.Id, 60));
-	Invalid[0].Universe = 40;
+	Invalid[0].Universe = 600;
 	TestEqual(TEXT("import hors limites refuse"),
 		static_cast<int32>(Commands.Import(Invalid, EScenoChangeOrigin::Import, Error)),
 		static_cast<int32>(EScenoCommandStatus::Rejected));

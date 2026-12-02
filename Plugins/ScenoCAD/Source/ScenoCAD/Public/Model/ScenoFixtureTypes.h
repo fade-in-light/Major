@@ -72,4 +72,10 @@ struct FScenoFixtureInstance
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FName Layer;
 	/** Attribut `gdtfSpec` du MVR : nom de fichier GDTF porte par la fixture. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString GdtfSpec;
+	/** Nom lisible de la fixture (ecrit par l'export, ignore par l'import). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Name;
+	/** Identifiant MVR (`uuid`) ; genere par l'export s'il est vide. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Uuid;
+	/** `<FixtureID>` de l'export. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 FixtureId = 0;
 };

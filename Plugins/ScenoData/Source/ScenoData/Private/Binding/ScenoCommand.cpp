@@ -12,7 +12,9 @@
 
 namespace
 {
-	constexpr int32 MaxUniverse = 32;
+	// Un vrai rig depasse vite l'univers 32 : l'export grandMA3 du jeu de test va jusqu'a
+	// l'univers 62. La limite est celle d'un show, pas celle d'un visualiseur.
+	constexpr int32 MaxUniverse = 512;
 	constexpr int32 MaxAddress = 512;
 }
 

@@ -14,7 +14,8 @@
 struct SCENOCORE_API FScenoFixtureActorState
 {
 	static constexpr int32 MinUniverse = 1;
-	static constexpr int32 MaxUniverse = 32;
+	/** Meme limite que les commandes (`ScenoCommand.cpp`) : montre reelle, pas visualiseur. */
+	static constexpr int32 MaxUniverse = 512;
 	static constexpr int32 MinAddress = 1;
 	static constexpr int32 MaxAddress = 512;
 
