@@ -134,9 +134,26 @@ struct SCENODATA_API FScenoFixture
 	int32 Address = 1;
 	FVector Location = FVector::ZeroVector;
 	FRotator Rotation = FRotator::ZeroRotator;
+	/** Circuit electrique (E16) ; vide = non affectee. */
+	FString CircuitId;
 	/** Champs extensibles (couleur, accessoires...) : jamais le coeur du modele. */
 	FString MetaJson;
 	/** Incrementee a chaque ecriture (migration 003). */
+	int32 Revision = 0;
+};
+
+struct SCENODATA_API FScenoCircuit
+{
+	FString Id;
+	FString ProjectId;
+	FString Name;
+	/** L1, L2 ou L3 : la phase porte le desequilibre d'un tableau triphase. */
+	FString Phase = TEXT("L1");
+	double Voltage = 230.0;
+	double BreakerAmps = 16.0;
+	/** Facteur de puissance : 1 pour du DMX/electronique, 0,9..0,95 pour des lampes. */
+	double CosPhi = 0.95;
+	/** Incrementee a chaque ecriture. */
 	int32 Revision = 0;
 };
 

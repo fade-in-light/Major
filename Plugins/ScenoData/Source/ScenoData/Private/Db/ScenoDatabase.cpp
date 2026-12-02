@@ -22,6 +22,7 @@ namespace
 		TEXT("006_add_layer_color_lock.sql"),
 		TEXT("007_add_groups.sql"),
 		TEXT("008_add_accessories.sql"),
+		TEXT("009_add_cabling.sql"),
 	};
 	constexpr int32 MigrationCount = UE_ARRAY_COUNT(MigrationFiles);
 

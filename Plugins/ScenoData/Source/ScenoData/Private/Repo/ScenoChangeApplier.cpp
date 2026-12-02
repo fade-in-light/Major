@@ -177,6 +177,9 @@ namespace
 		case EScenoEntityKind::Accessory:
 			OutInfo = { TEXT("accessory"), true };
 			return true;
+		case EScenoEntityKind::Circuit:
+			OutInfo = { TEXT("circuit"), true };
+			return true;
 		case EScenoEntityKind::FixtureAccessory:
 			// Cle (fixture_id, slot) : traite a part dans Apply.
 			return false;
@@ -215,6 +218,7 @@ namespace
 				{ TEXT("layer_id"), { TEXT("layer_id"), false } },
 				{ TEXT("type_id"), { TEXT("type_id"), false } },
 				{ TEXT("dmx_mode"), { TEXT("dmx_mode"), false } },
+				{ TEXT("circuit_id"), { TEXT("circuit_id"), false } },
 				{ TEXT("meta_json"), { TEXT("meta_json"), false } },
 			};
 			Found = Columns.Find(Field);
@@ -254,6 +258,19 @@ namespace
 				{ TEXT("mired_shift"), { TEXT("mired_shift"), true } },
 				{ TEXT("angle_degrees"), { TEXT("angle_degrees"), true } },
 				{ TEXT("image"), { TEXT("image"), false } },
+			};
+			Found = Columns.Find(Field);
+			break;
+		}
+		case EScenoEntityKind::Circuit:
+		{
+			static const TMap<FName, FColumn> Columns = {
+				{ TEXT("project_id"), { TEXT("project_id"), false } },
+				{ TEXT("name"), { TEXT("name"), false } },
+				{ TEXT("phase"), { TEXT("phase"), false } },
+				{ TEXT("voltage"), { TEXT("voltage"), true } },
+				{ TEXT("breaker_amps"), { TEXT("breaker_amps"), true } },
+				{ TEXT("cos_phi"), { TEXT("cos_phi"), true } },
 			};
 			Found = Columns.Find(Field);
 			break;

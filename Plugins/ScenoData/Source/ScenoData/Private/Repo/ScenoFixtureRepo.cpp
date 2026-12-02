@@ -11,25 +11,25 @@ namespace
 {
 	const TCHAR* InsertFixtureSql =
 		TEXT("INSERT INTO fixture (id, project_id, layer_id, type_id, dmx_mode, universe, address, ")
-		TEXT("pos_x, pos_y, pos_z, rot_pitch, rot_yaw, rot_roll, meta_json) ")
+		TEXT("pos_x, pos_y, pos_z, rot_pitch, rot_yaw, rot_roll, circuit_id, meta_json) ")
 		TEXT("VALUES (:id, :project, :layer, :type, :mode, :universe, :address, ")
-		TEXT(":px, :py, :pz, :pitch, :yaw, :roll, :meta);");
+		TEXT(":px, :py, :pz, :pitch, :yaw, :roll, :circuit, :meta);");
 
 	const TCHAR* UpdateFixtureSql =
 		TEXT("UPDATE fixture SET layer_id = :layer, type_id = :type, dmx_mode = :mode, ")
 		TEXT("universe = :universe, address = :address, pos_x = :px, pos_y = :py, pos_z = :pz, ")
-		TEXT("rot_pitch = :pitch, rot_yaw = :yaw, rot_roll = :roll, meta_json = :meta, ")
-		TEXT("revision = revision + 1 WHERE id = :id;");
+		TEXT("rot_pitch = :pitch, rot_yaw = :yaw, rot_roll = :roll, circuit_id = :circuit, ")
+		TEXT("meta_json = :meta, revision = revision + 1 WHERE id = :id;");
 
 	const TCHAR* UpdateFixtureOptimisticSql =
 		TEXT("UPDATE fixture SET layer_id = :layer, type_id = :type, dmx_mode = :mode, ")
 		TEXT("universe = :universe, address = :address, pos_x = :px, pos_y = :py, pos_z = :pz, ")
-		TEXT("rot_pitch = :pitch, rot_yaw = :yaw, rot_roll = :roll, meta_json = :meta, ")
-		TEXT("revision = revision + 1 WHERE id = :id AND revision = :revision;");
+		TEXT("rot_pitch = :pitch, rot_yaw = :yaw, rot_roll = :roll, circuit_id = :circuit, ")
+		TEXT("meta_json = :meta, revision = revision + 1 WHERE id = :id AND revision = :revision;");
 
 	const TCHAR* SelectFixtureColumns =
 		TEXT("SELECT id, project_id, layer_id, type_id, dmx_mode, universe, address, ")
-		TEXT("pos_x, pos_y, pos_z, rot_pitch, rot_yaw, rot_roll, meta_json, revision FROM fixture");
+		TEXT("pos_x, pos_y, pos_z, rot_pitch, rot_yaw, rot_roll, circuit_id, meta_json, revision FROM fixture");
 }
 
 void FScenoFixtureRepo::BindFixture(FSQLitePreparedStatement& Statement, const FScenoFixture& Fixture)
@@ -49,6 +49,7 @@ void FScenoFixtureRepo::BindFixture(FSQLitePreparedStatement& Statement, const F
 	Statement.SetBindingValueByName(TEXT(":pitch"), Fixture.Rotation.Pitch);
 	Statement.SetBindingValueByName(TEXT(":yaw"), Fixture.Rotation.Yaw);
 	Statement.SetBindingValueByName(TEXT(":roll"), Fixture.Rotation.Roll);
+	Statement.SetBindingValueByName(TEXT(":circuit"), Fixture.CircuitId);
 	Statement.SetBindingValueByName(TEXT(":meta"), Fixture.MetaJson);
 }
 
@@ -71,6 +72,7 @@ FScenoFixture FScenoFixtureRepo::ReadFixture(const FSQLitePreparedStatement& Sta
 		ScenoRepo::ReadFloat(Statement, TEXT("rot_pitch")),
 		ScenoRepo::ReadFloat(Statement, TEXT("rot_yaw")),
 		ScenoRepo::ReadFloat(Statement, TEXT("rot_roll")));
+	Fixture.CircuitId = ScenoRepo::ReadString(Statement, TEXT("circuit_id"));
 	Fixture.MetaJson = ScenoRepo::ReadString(Statement, TEXT("meta_json"));
 	Fixture.Revision = ScenoRepo::ReadInt(Statement, TEXT("revision"));
 	return Fixture;

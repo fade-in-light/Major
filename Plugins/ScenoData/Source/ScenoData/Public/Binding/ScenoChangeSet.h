@@ -23,6 +23,8 @@ enum class EScenoEntityKind : uint8
 	 * L'identifiant d'entite du change set s'ecrit `groupe|fixture`.
 	 */
 	GroupMember,
+	/** Circuit electrique (E16) : entite a identifiant propre. */
+	Circuit,
 	/** Fiche de bibliotheque d'accessoires (E15). */
 	Accessory,
 	/**
