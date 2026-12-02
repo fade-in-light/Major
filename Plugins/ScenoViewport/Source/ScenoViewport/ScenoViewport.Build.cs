@@ -12,7 +12,8 @@ public class ScenoViewport : ModuleRules
 		PublicDependencyModuleNames.AddRange(new string[]
 		{
 			"Core", "CoreUObject", "Engine", "InputCore", "Slate", "SlateCore",
-			"ApplicationCore", "ScenoData", "ScenoCAD", "ImageWrapper", "SQLiteCore"
+			"ApplicationCore", "ScenoData", "ScenoCAD", "ImageWrapper", "SQLiteCore",
+			"Json", "JsonUtilities"
 		});
 	}
 }
