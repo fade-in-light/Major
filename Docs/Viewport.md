@@ -172,9 +172,36 @@ matériel (Radeon RX 580, Ryzen 7 5700G). Pistes restantes, non testées ici :
 4. **Vérifier l'absence de throttling** : moniteur de température CPU/GPU, plan d'alimentation
    Windows, fréquence du bus PCI-E.
 
-Le critère « 60 fps sur 300 fixtures » reste **non vérifié** et ne pourra pas être atteint sans
-changement matériel ou de configuration. La sonde (`FScenoFrameStats`, log toutes les 120 images,
-CVar `ScenoViewport.DrawGrid`) reste en place pour re-mesurer après optimisation.
+### Mise à jour du pilote (2 décembre 2026)
+
+Pilote mis à jour : 31.0.21921.1000 → **31.0.21927.4000** (AMD Software: Adrenalin Edition 26.11.2).
+
+| Run | Cadence viewport | Boucle moteur | Pire image | Draw |
+|---|---|---|---|---|
+| Avant mise à jour (cache chaud) | 30,3 fps | 30,4 fps | 179,2 ms | 0,029 ms |
+| Après mise à jour (1er run, cache froid) | 32,3 fps | 20,7 fps | 431,1 ms | 0,040 ms |
+| Après mise à jour (2e run, cache chaud) | **37,2 fps** | **36,3 fps** | 341,5 ms | 0,044 ms |
+
+Le pilote a amélioré la cadence de **+7 fps** (30,3 → 37,2). La pire image reste élevée
+(341,5 ms) mais meilleure que le premier run (431,1 ms). Le goulot reste le pipeline Slate/RHI.
+
+### Deux versions utilisables
+
+Puisque 60 fps n'est pas atteignable sur ce matériel (plafond ~37 fps), deux configurations
+sont proposées :
+
+| Version | Cible | Cadence mesurée | Pire image | Script |
+|---|---|---|---|---|
+| **30 fps** | Machines limitées | **30,0 fps** (stable) | 111,4 ms | `run_30fps.sh` |
+| **60 fps** | Machines performantes | Non testé (cible 60) | — | `run_60fps.sh` |
+
+La version 30 fps plafonne proprement à 30 fps (`t.MaxFPS 30`) avec une pire image de 111,4 ms
+— bien meilleure que les 341,5 ms sans plafond. La version 60 fps (`t.MaxFPS 60`) n'a pas été
+testée sur ce poste ; elle est destinée aux machines avec un GPU capable de 60 fps.
+
+Le critère « 60 fps sur 300 fixtures » reste **non vérifié** et ne pourra pas l'être sur ce
+matériel. La sonde (`FScenoFrameStats`, log toutes les 120 images, CVar `ScenoViewport.DrawGrid`)
+reste en place pour re-mesurer après optimisation.
 
 À refaire quand le viewport dessinera la scène (E18) : même sonde, même log, avec un compteur de
 fixtures affichées.
