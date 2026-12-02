@@ -112,4 +112,96 @@ bool FScenoViewportClientTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// ---------------------------------------------------------------------------
+// Sceno.Viewport.Scene — donnees de scene (E18) : fixtures et cables.
+//
+// Couvre GenerateDemoScene, SetFixtures, SetCables et les compteurs associes.
+// Le dessin lui-meme (Draw) n'est pas couvert ici : il exige un FViewport et un
+// FCanvas, qui ne sont disponibles qu'avec une fenetre reelle.
+// ---------------------------------------------------------------------------
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FScenoViewportSceneTest, "Sceno.Viewport.Scene",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FScenoViewportSceneTest::RunTest(const FString& Parameters)
+{
+	FScenoViewportClient Client;
+	Client.SetViewportSize(FVector2D(1280.0, 720.0));
+
+	// --- Etat initial : aucune donnee de scene ------------------------------
+	TestEqual(TEXT("aucune fixture au depart"), Client.GetFixtureCount(), 0);
+	TestEqual(TEXT("aucun cable au depart"), Client.GetCableCount(), 0);
+	TestEqual(TEXT("aucune fixture dessinee"), Client.GetLastFixtureCount(), 0);
+	TestEqual(TEXT("aucun cable dessine"), Client.GetLastCableCount(), 0);
+
+	// --- GenerateDemoScene : 300 fixtures ------------------------------------
+	Client.GenerateDemoScene(300, 200.0);
+	TestEqual(TEXT("300 fixtures generees"), Client.GetFixtureCount(), 300);
+	// Cables : grille 18x17 -> 17*18 (horiz) + 18*17 (vert) = 612, mais borne par FixtureCount.
+	TestTrue(TEXT("cables generes"), Client.GetCableCount() > 0);
+
+	// --- SetFixtures : remplacer par un tableau vide -------------------------
+	TArray<FScenoViewportFixture> EmptyFixtures;
+	Client.SetFixtures(EmptyFixtures);
+	TestEqual(TEXT("fixtures videes"), Client.GetFixtureCount(), 0);
+
+	// --- SetFixtures : tableau personnalise ---------------------------------
+	TArray<FScenoViewportFixture> CustomFixtures;
+	FScenoViewportFixture F1;
+	F1.Position = FVector(100.0, 200.0, 0.0);
+	F1.Color = FLinearColor::Red;
+	F1.SizeCm = 30.0f;
+	CustomFixtures.Add(F1);
+
+	FScenoViewportFixture F2;
+	F2.Position = FVector(400.0, 500.0, 50.0);
+	F2.Color = FLinearColor::Green;
+	F2.SizeCm = 15.0f;
+	CustomFixtures.Add(F2);
+
+	Client.SetFixtures(CustomFixtures);
+	TestEqual(TEXT("2 fixtures personnalisees"), Client.GetFixtureCount(), 2);
+
+	// --- SetCables : tableau personnalise -----------------------------------
+	TArray<FScenoViewportCable> CustomCables;
+	FScenoViewportCable C1;
+	C1.Start = FVector(0.0, 0.0, 0.0);
+	C1.End = FVector(100.0, 0.0, 0.0);
+	C1.Color = FLinearColor::Blue;
+	CustomCables.Add(C1);
+
+	Client.SetCables(CustomCables);
+	TestEqual(TEXT("1 cable personnalise"), Client.GetCableCount(), 1);
+
+	// --- SetCables : vide ---------------------------------------------------
+	TArray<FScenoViewportCable> EmptyCables;
+	Client.SetCables(EmptyCables);
+	TestEqual(TEXT("cables vides"), Client.GetCableCount(), 0);
+
+	// --- GenerateDemoScene : petits nombres ---------------------------------
+	Client.GenerateDemoScene(1, 100.0);
+	TestEqual(TEXT("1 fixture"), Client.GetFixtureCount(), 1);
+	TestEqual(TEXT("0 cable pour 1 fixture"), Client.GetCableCount(), 0);
+
+	Client.GenerateDemoScene(4, 100.0);
+	TestEqual(TEXT("4 fixtures"), Client.GetFixtureCount(), 4);
+	// Grille 2x2 : 2 cables horiz + 2 cables vert = 4.
+	TestEqual(TEXT("4 cables pour 4 fixtures"), Client.GetCableCount(), 4);
+
+	Client.GenerateDemoScene(9, 50.0);
+	TestEqual(TEXT("9 fixtures"), Client.GetFixtureCount(), 9);
+	// Grille 3x3 : 3*2 horiz + 3*2 vert = 12.
+	TestEqual(TEXT("12 cables pour 9 fixtures"), Client.GetCableCount(), 12);
+
+	// --- GenerateDemoScene : 0 fixtures -------------------------------------
+	Client.GenerateDemoScene(0, 100.0);
+	TestEqual(TEXT("0 fixture"), Client.GetFixtureCount(), 0);
+	TestEqual(TEXT("0 cable"), Client.GetCableCount(), 0);
+
+	// --- Verifier que Draw ne plante pas avec un canvas null ----------------
+	Client.Draw(nullptr, nullptr);
+	TestEqual(TEXT("Draw(null,null) sans crash"), Client.GetLastFixtureCount(), 0);
+
+	return true;
+}
+
 #endif
