@@ -17,7 +17,8 @@ public class ScenoCore : ModuleRules
 		// RenderCore / RHI : mise a jour des textures video dynamiques (etape 10).
 		// LiveLinkInterface : publication des poses de trackers comme sujets Live Link (etape 10).
 		// LiveLinkComponents : banc de consommation par un ULiveLinkComponentController (etape 10).
-		PrivateDependencyModuleNames.AddRange(new string[] { "Sockets", "NetCore", "RenderCore", "RHI", "LiveLinkInterface", "LiveLinkComponents" });
+		// Json : preferences utilisateur (etape 08, `FScenoSettings`).
+		PrivateDependencyModuleNames.AddRange(new string[] { "Sockets", "NetCore", "RenderCore", "RHI", "LiveLinkInterface", "LiveLinkComponents", "Json" });
 
 		// Carte de test de l'etape 10 : ecrite par l'editeur uniquement.
 		if (Target.bBuildEditor)

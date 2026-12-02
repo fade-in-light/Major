@@ -4,6 +4,7 @@
 
 #include "Misc/Paths.h"
 #include "Binding/ScenoSelection.h"
+#include "ScenoSettings.h"
 #include "Project/ScenoProjectManager.h"
 #include "Project/ScenoUndoService.h"
 
@@ -50,6 +51,7 @@ void SScenoMainWindow::Construct(const FArguments& InArgs)
 	Projects = InArgs._ProjectManager.IsValid() ? InArgs._ProjectManager : MakeShared<FScenoProjectManager>();
 	Undo = InArgs._UndoService.IsValid() ? InArgs._UndoService : MakeShared<FScenoUndoService>();
 	Selection = InArgs._SelectionModel.IsValid() ? InArgs._SelectionModel : MakeShared<FScenoSelection>();
+	Settings = InArgs._SettingsModel.IsValid() ? InArgs._SettingsModel : MakeShared<FScenoSettings>();
 	SelectionChangedHandle = Selection->OnChanged().AddSP(this, &SScenoMainWindow::OnSelectionChanged);
 
 	CommandList = MakeShared<FUICommandList>();
@@ -475,10 +477,16 @@ bool SScenoMainWindow::PickArchive(FString& OutPath, bool bSave)
 	TArray<FString> Picked;
 	const uint32 Flags = static_cast<uint32>(EFileDialogFlags::None);
 
+	// Les dialogues s'ouvrent sur le dossier choisi dans les preferences, pas sur le dossier
+	// du moteur (E08) : un chemin vide retombe sur le dossier du projet.
+	const FString StartDirectory = Settings.IsValid() && !Settings->GetProjectsDirectory().IsEmpty()
+		? Settings->GetProjectsDirectory()
+		: FPaths::ProjectDir();
+
 	if (bSave)
 	{
 		if (!Desktop->SaveFileDialog(nullptr, TEXT("Enregistrer le projet ScenoSuite"),
-			FPaths::ProjectDir(), TEXT("projet.sceno"), FScenoProjectManager::GetFileDialogFilter(),
+			StartDirectory, TEXT("projet.sceno"), FScenoProjectManager::GetFileDialogFilter(),
 			Flags, Picked) || Picked.Num() == 0)
 		{
 			return false;
@@ -487,7 +495,7 @@ bool SScenoMainWindow::PickArchive(FString& OutPath, bool bSave)
 		return true;
 	}
 
-	if (!Desktop->OpenFileDialog(nullptr, TEXT("Ouvrir un projet ScenoSuite"), FPaths::ProjectDir(),
+	if (!Desktop->OpenFileDialog(nullptr, TEXT("Ouvrir un projet ScenoSuite"), StartDirectory,
 		TEXT(""), FScenoProjectManager::GetFileDialogFilter(), Flags, Picked) || Picked.Num() == 0)
 	{
 		return false;
@@ -500,7 +508,8 @@ bool SScenoMainWindow::PickArchive(FString& OutPath, bool bSave)
 }
 
 TSharedPtr<SWindow> SScenoMainWindow::OpenWindow(TSharedPtr<FScenoProjectManager> InProjectManager,
-	TSharedPtr<FScenoUndoService> InUndoService, TSharedPtr<FScenoSelection> InSelection)
+	TSharedPtr<FScenoUndoService> InUndoService, TSharedPtr<FScenoSelection> InSelection,
+	TSharedPtr<FScenoSettings> InSettings)
 {
 	TSharedRef<SWindow> Window = SNew(SWindow)
 		.Title(LOCTEXT("WindowTitle", "ScenoSuite"))
@@ -511,7 +520,8 @@ TSharedPtr<SWindow> SScenoMainWindow::OpenWindow(TSharedPtr<FScenoProjectManager
 	TSharedRef<SScenoMainWindow> Content = SNew(SScenoMainWindow)
 		.ProjectManager(InProjectManager)
 		.UndoService(InUndoService)
-		.SelectionModel(InSelection);
+		.SelectionModel(InSelection)
+		.SettingsModel(InSettings);
 	Window->SetContent(Content);
 	Content->SetOwnerWindow(Window);
 

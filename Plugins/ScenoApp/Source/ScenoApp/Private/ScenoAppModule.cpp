@@ -8,6 +8,7 @@
 #include "Misc/Paths.h"
 #include "Modules/ModuleManager.h"
 #include "Binding/ScenoSelection.h"
+#include "ScenoSettings.h"
 #include "Project/ScenoProjectManager.h"
 #include "Project/ScenoUndoService.h"
 #include "ScenoLogs.h"
@@ -37,6 +38,8 @@ public:
 		ProjectManager = MakeShared<FScenoProjectManager>();
 		UndoService = MakeShared<FScenoUndoService>();
 		Selection = MakeShared<FScenoSelection>();
+		Settings = MakeShared<FScenoSettings>();
+		Settings->Load();
 
 		OpenCommand = IConsoleManager::Get().RegisterConsoleCommand(
 			TEXT("Sceno.App.Open"),
@@ -84,6 +87,19 @@ public:
 		RegisterProjectCommand(TEXT("Sceno.Selection.Show"),
 			TEXT("Affiche la selection courante et son focus."),
 			FConsoleCommandWithArgsDelegate::CreateRaw(this, &FScenoAppModule::SelectionShow));
+
+		RegisterProjectCommand(TEXT("Sceno.Settings.Show"),
+			TEXT("Affiche les preferences applicatives et leur fichier."),
+			FConsoleCommandWithArgsDelegate::CreateRaw(this, &FScenoAppModule::SettingsShow));
+		RegisterProjectCommand(TEXT("Sceno.Settings.Set"),
+			TEXT("Sceno.Settings.Set <cle> <valeur> : projects, gdtf, captures, exports, language, units, quality, autosave, autosaveMinutes."),
+			FConsoleCommandWithArgsDelegate::CreateRaw(this, &FScenoAppModule::SettingsSet));
+		RegisterProjectCommand(TEXT("Sceno.Settings.Reset"),
+			TEXT("Remet les preferences par defaut et les enregistre."),
+			FConsoleCommandWithArgsDelegate::CreateRaw(this, &FScenoAppModule::SettingsReset));
+		RegisterProjectCommand(TEXT("Sceno.Settings.Save"),
+			TEXT("Enregistre les preferences courantes."),
+			FConsoleCommandWithArgsDelegate::CreateRaw(this, &FScenoAppModule::SettingsSave));
 
 		UE_LOG(LogScenoApp, Display,
 			TEXT("[ScenoApp] module demarre : commandes=%d panneaux=%d commandes_projet=%d"),
@@ -152,7 +168,7 @@ private:
 			Existing->BringToFront(true);
 			return;
 		}
-		MainWindow = SScenoMainWindow::OpenWindow(ProjectManager, UndoService, Selection);
+		MainWindow = SScenoMainWindow::OpenWindow(ProjectManager, UndoService, Selection, Settings);
 	}
 
 	/** Chemins de session d'un projet : base de travail et dossier d'assets. */
@@ -286,6 +302,135 @@ private:
 		LogSelection();
 	}
 
+	void SettingsShow(const TArray<FString>& Args) const
+	{
+		UE_LOG(LogScenoApp, Display, TEXT("[ScenoApp] reglages (%s) : %s"),
+			*FScenoSettings::GetDefaultFilePath(), *Settings->Describe());
+	}
+
+	void SettingsSet(const TArray<FString>& Args)
+	{
+		if (Args.Num() < 2)
+		{
+			UE_LOG(LogScenoApp, Warning, TEXT(
+				"[ScenoApp] usage : Sceno.Settings.Set <cle> <valeur> (projects gdtf captures exports language units quality autosave autosaveMinutes)"));
+			return;
+		}
+
+		FString Value;
+		for (int32 Index = 1; Index < Args.Num(); ++Index)
+		{
+			if (Index > 1)
+			{
+				Value += TEXT(" ");
+			}
+			Value += Args[Index];
+		}
+
+		const FString Key = Args[0].ToLower();
+		FString Error;
+		bool bOk = true;
+
+		if (Key == TEXT("projects"))
+		{
+			bOk = Settings->SetProjectsDirectory(Value, Error);
+		}
+		else if (Key == TEXT("gdtf"))
+		{
+			bOk = Settings->SetGdtfLibraryDirectory(Value, Error);
+		}
+		else if (Key == TEXT("captures"))
+		{
+			bOk = Settings->SetCapturesDirectory(Value, Error);
+		}
+		else if (Key == TEXT("exports"))
+		{
+			bOk = Settings->SetExportsDirectory(Value, Error);
+		}
+		else if (Key == TEXT("language"))
+		{
+			EScenoLanguage Parsed;
+			bOk = FScenoSettings::TryParseLanguage(Value, Parsed);
+			if (bOk)
+			{
+				Settings->SetLanguage(Parsed);
+			}
+			else
+			{
+				Error = TEXT("langue inconnue (fr|en)");
+			}
+		}
+		else if (Key == TEXT("units"))
+		{
+			EScenoDisplayUnit Parsed;
+			bOk = FScenoSettings::TryParseUnit(Value, Parsed);
+			if (bOk)
+			{
+				Settings->SetDisplayUnit(Parsed);
+			}
+			else
+			{
+				Error = TEXT("unite inconnue (m|cm|ft)");
+			}
+		}
+		else if (Key == TEXT("quality"))
+		{
+			EScenoRenderQuality Parsed;
+			bOk = FScenoSettings::TryParseQuality(Value, Parsed);
+			if (bOk)
+			{
+				Settings->SetRenderQuality(Parsed);
+			}
+			else
+			{
+				Error = TEXT("qualite inconnue (low|medium|high|ultra)");
+			}
+		}
+		else if (Key == TEXT("autosave"))
+		{
+			Settings->SetAutoSaveEnabled(Value.ToBool());
+		}
+		else if (Key == TEXT("autosaveminutes"))
+		{
+			bOk = Settings->SetAutoSaveMinutes(FCString::Atoi(*Value), Error);
+		}
+		else
+		{
+			bOk = false;
+			Error = FString::Printf(TEXT("cle inconnue : %s"), *Key);
+		}
+
+		if (!bOk)
+		{
+			UE_LOG(LogScenoApp, Warning, TEXT("[ScenoApp] reglage refuse : %s"), *Error);
+			return;
+		}
+
+		Settings->Save();
+		UE_LOG(LogScenoApp, Display, TEXT("[ScenoApp] reglages : %s"), *Settings->Describe());
+	}
+
+	void SettingsReset(const TArray<FString>& Args)
+	{
+		Settings->ResetToDefaults();
+		Settings->Save();
+		UE_LOG(LogScenoApp, Display, TEXT("[ScenoApp] reglages remis par defaut : %s"), *Settings->Describe());
+	}
+
+	void SettingsSave(const TArray<FString>& Args)
+	{
+		if (Settings->Save())
+		{
+			UE_LOG(LogScenoApp, Display, TEXT("[ScenoApp] reglages enregistres : %s"),
+				*FScenoSettings::GetDefaultFilePath());
+		}
+		else
+		{
+			UE_LOG(LogScenoApp, Warning, TEXT("[ScenoApp] enregistrement des reglages impossible : %s"),
+				*FScenoSettings::GetDefaultFilePath());
+		}
+	}
+
 	void RefreshTitle()
 	{
 		if (TSharedPtr<SWindow> Window = MainWindow.Pin())
@@ -362,6 +507,7 @@ private:
 	TSharedPtr<FScenoProjectManager> ProjectManager;
 	TSharedPtr<FScenoUndoService> UndoService;
 	TSharedPtr<FScenoSelection> Selection;
+	TSharedPtr<FScenoSettings> Settings;
 	TWeakPtr<SWindow> MainWindow;
 
 	/** Commandes declarees dans FScenoAppCommands::RegisterCommands (Fichier, Edition, Scene, Affichage, Aide). */

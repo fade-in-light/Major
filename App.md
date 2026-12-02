@@ -253,6 +253,8 @@ Convention de lecture de chaque étape :
 
 ### Phase B — Modèle de scène et données
 
+→ **Réalisée le 2 décembre 2026** : `FScenoSettings` (JSON dans `%LOCALAPPDATA%/ScenoSuite/Settings.json`, écriture par fichier temporaire puis renommage) : quatre dossiers, langue FR/EN, unités m/cm/ft, qualité de rendu, autosave et intervalle ; validation stricte des chemins et des bornes, fichier corrompu toléré sans crash. Les dialogues projet s ouvrent sur le dossier choisi, commandes `Sceno.Settings.Show/Set/Reset/Save`. `Sceno.Settings.Persist` et `Sceno.Settings.Validation` vérifient la relecture et les refus. Voir [`Docs/Settings.md`](Docs/Settings.md). Reste : panneau Slate (fenêtre jamais affichée), traduction des libellés, minuteur d autosave.
+
 #### E09 — `AScenoFixtureActor` : le vrai projecteur
 - **Objectif** : remplacer l'`AActor` nu par un objet de scène complet, sélectionnable, éditable, persistant.
 - **Dépend de** : E02, E07.

@@ -11,6 +11,7 @@
 class FMenuBuilder;
 class FScenoProjectManager;
 class FScenoSelection;
+class FScenoSettings;
 class FScenoUndoService;
 class FTabManager;
 class SDockTab;
@@ -41,6 +42,8 @@ public:
 		SLATE_ARGUMENT(TSharedPtr<FScenoUndoService>, UndoService)
 		/** Selection partagee ; une selection neuve est creee si absente. */
 		SLATE_ARGUMENT(TSharedPtr<FScenoSelection>, SelectionModel)
+		/** Preferences applicatives (dossiers des dialogues, langue). */
+		SLATE_ARGUMENT(TSharedPtr<FScenoSettings>, SettingsModel)
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& InArgs);
@@ -49,7 +52,8 @@ public:
 	/** Ouvre la fenetre dans l'application Slate et renvoie la fenetre creee. */
 	static TSharedPtr<SWindow> OpenWindow(TSharedPtr<FScenoProjectManager> InProjectManager = nullptr,
 		TSharedPtr<FScenoUndoService> InUndoService = nullptr,
-		TSharedPtr<FScenoSelection> InSelection = nullptr);
+		TSharedPtr<FScenoSelection> InSelection = nullptr,
+		TSharedPtr<FScenoSettings> InSettings = nullptr);
 
 	/** Renseigne la fenetre hote : sert au titre et aux dialogues. */
 	void SetOwnerWindow(const TSharedPtr<SWindow>& InWindow);
@@ -94,6 +98,7 @@ private:
 	TSharedPtr<FScenoProjectManager> Projects;
 	TSharedPtr<FScenoUndoService> Undo;
 	TSharedPtr<FScenoSelection> Selection;
+	TSharedPtr<FScenoSettings> Settings;
 	FDelegateHandle SelectionChangedHandle;
 	TWeakPtr<SWindow> OwnerWindow;
 
