@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "ScenoHazeSystemBuilder.h"
+#include "ScenoLogs.h"
 
 #if WITH_EDITOR
 
@@ -23,7 +24,6 @@
 #include "UObject/Package.h"
 #include "UObject/SavePackage.h"
 
-DEFINE_LOG_CATEGORY_STATIC(LogScenoHazeBuild, Log, All);
 
 namespace
 {
@@ -86,7 +86,7 @@ namespace
 	{
 		if (FunctionCall == nullptr)
 		{
-			UE_LOG(LogScenoHazeBuild, Warning, TEXT("[ScenoHaze] Module absent pour l'entree '%s'."), UnaliasedInputName);
+			UE_LOG(LogScenoRender, Warning, TEXT("[ScenoHaze] Module absent pour l'entree '%s'."), UnaliasedInputName);
 			return false;
 		}
 
@@ -100,7 +100,7 @@ namespace
 		FNiagaraStackGraphUtilities::SetLinkedValueHandleForFunctionInput(
 			OverridePin, FNiagaraParameterHandle(FName(UserParameterName)), KnownParameters);
 
-		UE_LOG(LogScenoHazeBuild, Log, TEXT("[ScenoHaze] %s.%s <- %s (pin %s, %d lien(s))."),
+		UE_LOG(LogScenoRender, Log, TEXT("[ScenoHaze] %s.%s <- %s (pin %s, %d lien(s))."),
 			*FunctionCall->GetFunctionName(), UnaliasedInputName, UserParameterName,
 			*OverridePin.PinName.ToString(), OverridePin.LinkedTo.Num());
 		return true;
@@ -118,7 +118,7 @@ namespace
 		const bool bSaved = UPackage::SavePackage(Package, Asset, *Filename, SaveArgs);
 		if (!bSaved)
 		{
-			UE_LOG(LogScenoHazeBuild, Warning, TEXT("[ScenoHaze] Echec de sauvegarde de %s."), LongPackageName);
+			UE_LOG(LogScenoRender, Warning, TEXT("[ScenoHaze] Echec de sauvegarde de %s."), LongPackageName);
 		}
 		return bSaved;
 	}
@@ -128,7 +128,7 @@ UNiagaraSystem* ScenoBuildHazeSystem()
 {
 	if (UNiagaraSystem* Existing = LoadObject<UNiagaraSystem>(nullptr, HazeSystemObjectPath))
 	{
-		UE_LOG(LogScenoHazeBuild, Log, TEXT("[ScenoHaze] Systeme deja present : %s."), HazeSystemObjectPath);
+		UE_LOG(LogScenoRender, Log, TEXT("[ScenoHaze] Systeme deja present : %s."), HazeSystemObjectPath);
 		return Existing;
 	}
 
@@ -141,16 +141,16 @@ UNiagaraSystem* ScenoBuildHazeSystem()
 
 	if (Emitter == nullptr)
 	{
-		UE_LOG(LogScenoHazeBuild, Error, TEXT("[ScenoHaze] Creation de l'emetteur impossible."));
+		UE_LOG(LogScenoRender, Error, TEXT("[ScenoHaze] Creation de l'emetteur impossible."));
 		return nullptr;
 	}
 
-	UE_LOG(LogScenoHazeBuild, Log, TEXT("[ScenoHaze] Etape 1 : emetteur cree (%s)."), *Emitter->GetName());
+	UE_LOG(LogScenoRender, Log, TEXT("[ScenoHaze] Etape 1 : emetteur cree (%s)."), *Emitter->GetName());
 
 	FVersionedNiagaraEmitterData* EmitterData = Emitter->GetEmitterData(Emitter->GetExposedVersion().VersionGuid);
 	if (EmitterData == nullptr)
 	{
-		UE_LOG(LogScenoHazeBuild, Error, TEXT("[ScenoHaze] Donnees de version de l'emetteur indisponibles."));
+		UE_LOG(LogScenoRender, Error, TEXT("[ScenoHaze] Donnees de version de l'emetteur indisponibles."));
 		return nullptr;
 	}
 
@@ -161,7 +161,7 @@ UNiagaraSystem* ScenoBuildHazeSystem()
 	UNiagaraGraph* Graph = Source ? Source->NodeGraph : nullptr;
 	if (Graph == nullptr)
 	{
-		UE_LOG(LogScenoHazeBuild, Error, TEXT("[ScenoHaze] Graphe de l'emetteur indisponible."));
+		UE_LOG(LogScenoRender, Error, TEXT("[ScenoHaze] Graphe de l'emetteur indisponible."));
 		return nullptr;
 	}
 
@@ -173,25 +173,25 @@ UNiagaraSystem* ScenoBuildHazeSystem()
 		UNiagaraScript* ModuleScript = LoadObject<UNiagaraScript>(nullptr, Spec.AssetPath);
 		if (ModuleScript == nullptr)
 		{
-			UE_LOG(LogScenoHazeBuild, Warning, TEXT("[ScenoHaze] Module introuvable : %s."), Spec.AssetPath);
+			UE_LOG(LogScenoRender, Warning, TEXT("[ScenoHaze] Module introuvable : %s."), Spec.AssetPath);
 			continue;
 		}
 
 		UNiagaraNodeOutput* Output = FindOutputNode(Graph, Spec.Usage);
 		if (Output == nullptr)
 		{
-			UE_LOG(LogScenoHazeBuild, Warning, TEXT("[ScenoHaze] Sortie de script %d introuvable."), static_cast<int32>(Spec.Usage));
+			UE_LOG(LogScenoRender, Warning, TEXT("[ScenoHaze] Sortie de script %d introuvable."), static_cast<int32>(Spec.Usage));
 			continue;
 		}
 
 		UNiagaraNodeFunctionCall* Call = FNiagaraStackGraphUtilities::AddScriptModuleToStack(ModuleScript, *Output);
 		if (Call == nullptr)
 		{
-			UE_LOG(LogScenoHazeBuild, Warning, TEXT("[ScenoHaze] Ajout du module %s echoue."), Spec.AssetPath);
+			UE_LOG(LogScenoRender, Warning, TEXT("[ScenoHaze] Ajout du module %s echoue."), Spec.AssetPath);
 			continue;
 		}
 
-		UE_LOG(LogScenoHazeBuild, Log, TEXT("[ScenoHaze] Etape 2 : module %s ajoute."), *ModuleScript->GetName());
+		UE_LOG(LogScenoRender, Log, TEXT("[ScenoHaze] Etape 2 : module %s ajoute."), *ModuleScript->GetName());
 		ModuleCalls.Add(ModuleScript->GetName(), Call);
 	}
 
@@ -203,7 +203,7 @@ UNiagaraSystem* ScenoBuildHazeSystem()
 		SystemPackage, TEXT("NS_ScenoHaze"), RF_Public | RF_Standalone | RF_Transactional);
 	UNiagaraSystemFactoryNew::InitializeSystem(System, true);
 	System->AddEmitterHandle(*Emitter, FName("HazeSmoke"), Emitter->GetExposedVersion().VersionGuid);
-	UE_LOG(LogScenoHazeBuild, Log, TEXT("[ScenoHaze] Etape 3 : systeme cree avec emetteur (%d edition(s))."), System->GetEmitterHandles().Num());
+	UE_LOG(LogScenoRender, Log, TEXT("[ScenoHaze] Etape 3 : systeme cree avec emetteur (%d edition(s))."), System->GetEmitterHandles().Num());
 
 	FNiagaraUserRedirectionParameterStore& UserStore = System->GetExposedParameters();
 	UserStore.AddParameter(FNiagaraVariable(FNiagaraTypeDefinition::GetFloatDef(), TEXT("User.SpawnRate")), true);
@@ -267,19 +267,19 @@ UNiagaraSystem* ScenoBuildHazeSystem()
 			}
 		}
 	}
-	UE_LOG(LogScenoHazeBuild, Log, TEXT("[ScenoHaze] Etape 5 : renderer sprite configure."));
+	UE_LOG(LogScenoRender, Log, TEXT("[ScenoHaze] Etape 5 : renderer sprite configure."));
 
 	// --- Compilation & sauvegarde ----------------------------------------
 	Emitter->PostEditChange();
-	UE_LOG(LogScenoHazeBuild, Log, TEXT("[ScenoHaze] Etape 6 : compilation du systeme."));
+	UE_LOG(LogScenoRender, Log, TEXT("[ScenoHaze] Etape 6 : compilation du systeme."));
 	System->RequestCompile(false);
 	System->WaitForCompilationComplete();
-	UE_LOG(LogScenoHazeBuild, Log, TEXT("[ScenoHaze] Etape 7 : compilation terminee."));
+	UE_LOG(LogScenoRender, Log, TEXT("[ScenoHaze] Etape 7 : compilation terminee."));
 
 	SaveAsset(Emitter, HazeEmitterPackageName);
 	SaveAsset(System, HazeSystemPackageName);
 
-	UE_LOG(LogScenoHazeBuild, Log, TEXT("[ScenoHaze] NS_ScenoHaze construit (emetteur + %d modules)."),
+	UE_LOG(LogScenoRender, Log, TEXT("[ScenoHaze] NS_ScenoHaze construit (emetteur + %d modules)."),
 		ModuleCalls.Num());
 	return System;
 }

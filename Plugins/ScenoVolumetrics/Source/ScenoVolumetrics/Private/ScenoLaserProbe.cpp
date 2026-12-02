@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "CoreMinimal.h"
+#include "ScenoLogs.h"
 
 #include "UScenoLaserComponent.h"
 #include "Laser/IldaParser.h"
@@ -29,7 +30,6 @@
 #include "PlayInEditorDataTypes.h"
 #endif
 
-DEFINE_LOG_CATEGORY_STATIC(LogScenoLaserPerf, Log, All);
 
 namespace
 {
@@ -177,7 +177,7 @@ namespace
 		const int32 ExpectedPoints = Frames * PointsPerFrame;
 		const double Ratio = ExpectedPoints > 0 ? 100.0 * (double)ReadPoints / (double)ExpectedPoints : 0.0;
 
-		UE_LOG(LogScenoLaserPerf, Display,
+		UE_LOG(LogScenoRender, Display,
 			TEXT("[ScenoLaserPerf] ILDA parse=%s frames_lues=%d points_lus=%d points_attendus=%d conservation=%.2f%%%s"),
 			bOk ? TEXT("ok") : TEXT("echec"), Show.Frames.Num(), ReadPoints, ExpectedPoints, Ratio,
 			Error.IsEmpty() ? TEXT("") : *FString::Printf(TEXT(" erreur=%s"), *Error));
@@ -204,14 +204,14 @@ namespace
 		const double P99Fps = P99Ms > 0.0 ? 1000.0 / P99Ms : 0.0;
 		const double GpuMs = GGPUFrameTime > 0 ? FPlatformTime::ToMilliseconds(GGPUFrameTime) : 0.0;
 
-		UE_LOG(LogScenoLaserPerf, Display,
+		UE_LOG(LogScenoRender, Display,
 			TEXT("[ScenoLaserPerf] RESULTAT frames=%d lasers=%d mode=%d resolution=%s gpu=%s ms_moyen=%.2f ms_p99=%.2f "
 				 "fps_moyen=%.2f fps_1pct=%.2f gpu_ms=%.2f"),
 			Count, Probe.Lasers.Num(), Probe.Mode, *LaserResolution(),
 			GRHIAdapterName.IsEmpty() ? TEXT("inconnu") : *GRHIAdapterName,
 			AverageMs, P99Ms, AverageFps, P99Fps, GpuMs);
 
-		UE_LOG(LogScenoLaserPerf, Display,
+		UE_LOG(LogScenoRender, Display,
 			TEXT("[ScenoLaserPerf] SYNC ecart_max_ms=%.3f ecart_max_frames=%d dispersion_max_ms=%.3f "
 				 "maj_observees=%llu maj_attendues=%llu"),
 			Probe.MaxDriftMs, Probe.MaxDriftFrames, Probe.MaxSpreadMs,
@@ -253,7 +253,7 @@ namespace
 			{
 				if (++Probe.FrameCount > 3600)
 				{
-					UE_LOG(LogScenoLaserPerf, Error, TEXT("[ScenoLaserPerf] Aucun monde de jeu : mesure annulee."));
+					UE_LOG(LogScenoRender, Error, TEXT("[ScenoLaserPerf] Aucun monde de jeu : mesure annulee."));
 					return false;
 				}
 				return true;
@@ -272,7 +272,7 @@ namespace
 			{
 				if (++Probe.FrameCount > 3600)
 				{
-					UE_LOG(LogScenoLaserPerf, Error, TEXT("[ScenoLaserPerf] Aucun UScenoLaserComponent : mesure annulee."));
+					UE_LOG(LogScenoRender, Error, TEXT("[ScenoLaserPerf] Aucun UScenoLaserComponent : mesure annulee."));
 					return false;
 				}
 				return true;
@@ -289,7 +289,7 @@ namespace
 				const UScenoLaserComponent* Laser = LaserPtr.Get();
 				if (Laser == nullptr) continue;
 				const UStaticMeshComponent* Mesh = Laser->GetBeamMesh();
-				UE_LOG(LogScenoLaserPerf, Display,
+				UE_LOG(LogScenoRender, Display,
 					TEXT("[ScenoLaserPerf] Laser %s : visible=%d mesh=%s points_frame=%d puissance=%.1f"),
 					*Laser->GetName(), Laser->IsVisible() ? 1 : 0,
 					Mesh != nullptr ? *Mesh->GetName() : TEXT("aucun"),
@@ -306,7 +306,7 @@ namespace
 					return Store.GetParameterValueOrDefault<float>(
 						FNiagaraVariable(FNiagaraTypeDefinition::GetFloatDef(), Name), -1.f);
 				};
-				UE_LOG(LogScenoLaserPerf, Display,
+				UE_LOG(LogScenoRender, Display,
 					TEXT("[ScenoLaserPerf] Pyro %s : systeme=%s actif=%d instance=%d rate_lu=%.0f hauteur_lue=%.0f"),
 					*It->GetActorLabel(), *AssetName, Niagara->IsActive() ? 1 : 0,
 					Niagara->GetSystemInstanceController().IsValid() ? 1 : 0,
@@ -319,11 +319,11 @@ namespace
 			{
 				if (APlayerController* PC = World->GetFirstPlayerController())
 				{
-					UE_LOG(LogScenoLaserPerf, Display, TEXT("[ScenoLaserPerf] PC=%p, ViewTarget avant=%p"), (void*)PC, (void*)PC->GetViewTarget());
+					UE_LOG(LogScenoRender, Display, TEXT("[ScenoLaserPerf] PC=%p, ViewTarget avant=%p"), (void*)PC, (void*)PC->GetViewTarget());
 					APawn* Pawn = PC->GetPawn();
 					if (Pawn == nullptr)
 					{
-						UE_LOG(LogScenoLaserPerf, Warning, TEXT("[ScenoLaserPerf] Aucun pawn : spawn manuel."));
+						UE_LOG(LogScenoRender, Warning, TEXT("[ScenoLaserPerf] Aucun pawn : spawn manuel."));
 						Pawn = World->SpawnActor<APawn>(APawn::StaticClass(), FVector(0.f, -4500.f, 3000.f), FRotator(-34.f, 90.f, 0.f));
 						if (Pawn) PC->Possess(Pawn);
 					}
@@ -336,7 +336,7 @@ namespace
 						Pawn->SetActorLocationAndRotation(ViewLocation, ViewRotation, false, nullptr, ETeleportType::TeleportPhysics);
 						PC->SetControlRotation(ViewRotation);
 						PC->SetViewTarget(Pawn);
-						UE_LOG(LogScenoLaserPerf, Display, TEXT("[ScenoLaserPerf] Pawn=%p a %s rot %s ; ViewTarget apres=%p"),
+						UE_LOG(LogScenoRender, Display, TEXT("[ScenoLaserPerf] Pawn=%p a %s rot %s ; ViewTarget apres=%p"),
 							(void*)Pawn, *Pawn->GetActorLocation().ToString(), *Pawn->GetActorRotation().ToString(), (void*)PC->GetViewTarget());
 					}
 				}
@@ -364,7 +364,7 @@ namespace
 						++MaskedPyro;
 					}
 				}
-				UE_LOG(LogScenoLaserPerf, Display,
+				UE_LOG(LogScenoRender, Display,
 					TEXT("[ScenoLaserPerf] Masquage : %d laser(s) et %d effet(s) pyro desactives."),
 					Probe.Lasers.Num(), MaskedPyro);
 			}
@@ -379,7 +379,7 @@ namespace
 				}
 			}
 
-			UE_LOG(LogScenoLaserPerf, Display,
+			UE_LOG(LogScenoRender, Display,
 				TEXT("[ScenoLaserPerf] Scene prete : %d lasers, show %d frames @ %.0f i/s, mode=%d, warmup %d puis %d images."),
 				Probe.Lasers.Num(), Show.Frames.Num(), Show.Fps, Probe.Mode, Probe.WarmupFrames, Probe.TargetFrames);
 
@@ -446,7 +446,7 @@ namespace
 				{
 					UNiagaraSystem* System = Niagara->GetAsset();
 					UNiagaraScript* SystemSpawn = System != nullptr ? System->GetSystemSpawnScript() : nullptr;
-					UE_LOG(LogScenoLaserPerf, Display,
+					UE_LOG(LogScenoRender, Display,
 						TEXT("[ScenoLaserPerf] Activation pyro %s : systeme=%s ready=%d spawn_script=%d."),
 						*It->GetActorLabel(), System != nullptr ? *System->GetName() : TEXT("aucun"),
 						System != nullptr && System->IsReadyToRun() ? 1 : 0,
@@ -467,7 +467,7 @@ namespace
 				{
 					const FVector RingCenter = Laser->GetComponentTransform().TransformPosition(
 						UScenoLaserComponent::GalvoToWorld(FVector2D::ZeroVector, Laser->ProjectionDistanceCm));
-					UE_LOG(LogScenoLaserPerf, Display,
+					UE_LOG(LogScenoRender, Display,
 						TEXT("[ScenoLaserPerf] Capture laser %s : points_dessines=%d pos=%s anneau=%s"),
 						*Laser->GetName(), Laser->GetRenderedPointCount(),
 						*Laser->GetComponentLocation().ToString(), *RingCenter.ToString());
@@ -479,7 +479,7 @@ namespace
 			{
 				if (UNiagaraComponent* Niagara = It->FindComponentByClass<UNiagaraComponent>())
 				{
-					UE_LOG(LogScenoLaserPerf, Display,
+					UE_LOG(LogScenoRender, Display,
 						TEXT("[ScenoLaserPerf] Capture pyro %s : actif=%d instance=%d ready=%d"),
 						*It->GetActorLabel(), Niagara->IsActive() ? 1 : 0,
 						Niagara->GetSystemInstanceController().IsValid() ? 1 : 0,
@@ -488,7 +488,7 @@ namespace
 			}
 			FScreenshotRequest::RequestScreenshot(FString(TEXT("ScenoLaserTest")), false, false);
 			Probe.bScreenshotRequested = true;
-			UE_LOG(LogScenoLaserPerf, Display, TEXT("[ScenoLaserPerf] Screenshot demande : Saved/Screenshots/ScenoLaserTest.png"));
+			UE_LOG(LogScenoRender, Display, TEXT("[ScenoLaserPerf] Screenshot demande : Saved/Screenshots/ScenoLaserTest.png"));
 		}
 
 		// Vue rapprochee du pyro : la camera de scene est a ~70 m, une particule de quelques
@@ -521,7 +521,7 @@ namespace
 				Pawn->SetActorLocation(CamPos, false, nullptr, ETeleportType::TeleportPhysics);
 				Pawn->SetActorRotation(Look);
 				PC->SetControlRotation(Look);
-				UE_LOG(LogScenoLaserPerf, Display, TEXT("[ScenoLaserPerf] Vue rapprochee %s depuis %s (cible %s)."),
+				UE_LOG(LogScenoRender, Display, TEXT("[ScenoLaserPerf] Vue rapprochee %s depuis %s (cible %s)."),
 					*PyroActor->GetActorLabel(), *CamPos.ToString(), *Target.ToString());
 			}
 			FScreenshotRequest::RequestScreenshot(FString(TEXT("ScenoPyroCloseUp")), false, false);
@@ -564,7 +564,7 @@ namespace
 	{
 		if (GLaserProbe.IsValid())
 		{
-			UE_LOG(LogScenoLaserPerf, Warning, TEXT("[ScenoLaserPerf] Mesure deja en cours."));
+			UE_LOG(LogScenoRender, Warning, TEXT("[ScenoLaserPerf] Mesure deja en cours."));
 			return;
 		}
 

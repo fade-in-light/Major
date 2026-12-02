@@ -5,8 +5,15 @@
 #include "FScenoExtensionManager.h"
 #include "Misc/CoreDelegates.h"
 #include "ScenoCoreLog.h"
+#include "ScenoLogs.h"
 
+// Une seule definition par catégorie dans tout le projet (etape E03).
 DEFINE_LOG_CATEGORY(LogScenoCore);
+DEFINE_LOG_CATEGORY(LogScenoScene);
+DEFINE_LOG_CATEGORY(LogScenoPatch);
+DEFINE_LOG_CATEGORY(LogScenoRender);
+DEFINE_LOG_CATEGORY(LogScenoImport);
+DEFINE_LOG_CATEGORY(LogScenoApp);
 
 /**
  * Module du noyau Sceno.

@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "CoreMinimal.h"
+#include "ScenoLogs.h"
 
 #if WITH_EDITOR
 #include "Misc/CommandLine.h"
@@ -99,7 +100,7 @@ namespace
 		const FString Filename = FPaths::ProjectContentDir() / TEXT("Materials/M_ScenoFalseColor.uasset");
 		UPackage::SavePackage(Package, Material, *Filename, SaveArgs);
 
-		UE_LOG(LogTemp, Display, TEXT("[ScenoPhotometry] M_ScenoFalseColor : lux=%.1f max=%.1f -> %s"),
+		UE_LOG(LogScenoRender, Display, TEXT("[ScenoPhotometry] M_ScenoFalseColor : lux=%.1f max=%.1f -> %s"),
 			100.f, 1000.f, *Filename);
 		return Material;
 	}
@@ -107,7 +108,7 @@ namespace
 	void CreateFalseColorMaterialOnly()
 	{
 		UMaterial* Material = EnsureFalseColorMaterial();
-		UE_LOG(LogTemp, Display, TEXT("[ScenoPhotometry] materiau fausses couleurs : %s"),
+		UE_LOG(LogScenoRender, Display, TEXT("[ScenoPhotometry] materiau fausses couleurs : %s"),
 			Material != nullptr ? TEXT("cree") : TEXT("ECHEC"));
 
 		if (FParse::Param(FCommandLine::Get(), TEXT("ScenoExitWhenDone")))

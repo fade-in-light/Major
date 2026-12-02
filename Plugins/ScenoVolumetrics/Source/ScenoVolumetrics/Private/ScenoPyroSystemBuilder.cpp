@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "ScenoPyroSystemBuilder.h"
+#include "ScenoLogs.h"
 
 #if WITH_EDITOR
 
@@ -26,7 +27,6 @@
 #include "UObject/Package.h"
 #include "UObject/SavePackage.h"
 
-DEFINE_LOG_CATEGORY_STATIC(LogScenoPyroBuild, Log, All);
 
 namespace
 {
@@ -110,7 +110,7 @@ namespace
 		const bool bSaved = UPackage::SavePackage(Package, Asset, *Filename, SaveArgs);
 		if (!bSaved)
 		{
-			UE_LOG(LogScenoPyroBuild, Warning, TEXT("[ScenoPyro] Echec de sauvegarde de %s."), LongPackageName);
+			UE_LOG(LogScenoRender, Warning, TEXT("[ScenoPyro] Echec de sauvegarde de %s."), LongPackageName);
 		}
 		return bSaved;
 	}
@@ -127,7 +127,7 @@ namespace
 	{
 		if (FunctionCall == nullptr)
 		{
-			UE_LOG(LogScenoPyroBuild, Warning, TEXT("[ScenoPyro] Module absent pour l'entree '%s'."), UnaliasedInputName);
+			UE_LOG(LogScenoRender, Warning, TEXT("[ScenoPyro] Module absent pour l'entree '%s'."), UnaliasedInputName);
 			return false;
 		}
 
@@ -141,7 +141,7 @@ namespace
 		FNiagaraStackGraphUtilities::SetLinkedValueHandleForFunctionInput(
 			OverridePin, FNiagaraParameterHandle(FName(UserParameterName)), KnownParameters);
 
-		UE_LOG(LogScenoPyroBuild, Log, TEXT("[ScenoPyro] %s.%s <- %s (pin %s, %d lien(s))."),
+		UE_LOG(LogScenoRender, Log, TEXT("[ScenoPyro] %s.%s <- %s (pin %s, %d lien(s))."),
 			*FunctionCall->GetFunctionName(), UnaliasedInputName, UserParameterName,
 			*OverridePin.PinName.ToString(), OverridePin.LinkedTo.Num());
 		return true;
@@ -197,7 +197,7 @@ namespace
 		UNiagaraNodeOutput* Output = FindParticleOutput(Graph, bSpawnStack);
 		if (ModuleScript == nullptr || Output == nullptr)
 		{
-			UE_LOG(LogScenoPyroBuild, Warning,
+			UE_LOG(LogScenoRender, Warning,
 				TEXT("[ScenoPyro] Module %s indisponible (script=%d sortie=%d)."),
 				FunctionName, ModuleScript != nullptr ? 1 : 0, Output != nullptr ? 1 : 0);
 			return nullptr;
@@ -205,7 +205,7 @@ namespace
 
 		UNiagaraNodeFunctionCall* Call = FNiagaraStackGraphUtilities::AddScriptModuleToStack(
 			ModuleScript, *Output, TargetIndex);
-		UE_LOG(LogScenoPyroBuild, Log, TEXT("[ScenoPyro] Module %s insere (index=%d, spawn=%d)."),
+		UE_LOG(LogScenoRender, Log, TEXT("[ScenoPyro] Module %s insere (index=%d, spawn=%d)."),
 			FunctionName, TargetIndex, bSpawnStack ? 1 : 0);
 		return Call;
 	}
@@ -216,24 +216,24 @@ namespace
 		UNiagaraScript* ModuleScript = LoadObject<UNiagaraScript>(nullptr, AssetPath);
 		if (ModuleScript == nullptr)
 		{
-			UE_LOG(LogScenoPyroBuild, Warning, TEXT("[ScenoPyro] Module introuvable : %s."), AssetPath);
+			UE_LOG(LogScenoRender, Warning, TEXT("[ScenoPyro] Module introuvable : %s."), AssetPath);
 			return nullptr;
 		}
 
 		UNiagaraNodeOutput* Output = FindOutputNode_Pyro(Graph, Usage);
 		if (Output == nullptr)
 		{
-			UE_LOG(LogScenoPyroBuild, Warning, TEXT("[ScenoPyro] Sortie de script %d introuvable."), static_cast<int32>(Usage));
+			UE_LOG(LogScenoRender, Warning, TEXT("[ScenoPyro] Sortie de script %d introuvable."), static_cast<int32>(Usage));
 			return nullptr;
 		}
 
 		UNiagaraNodeFunctionCall* Call = FNiagaraStackGraphUtilities::AddScriptModuleToStack(ModuleScript, *Output);
 		if (Call == nullptr)
 		{
-			UE_LOG(LogScenoPyroBuild, Warning, TEXT("[ScenoPyro] Ajout du module %s echoue."), AssetPath);
+			UE_LOG(LogScenoRender, Warning, TEXT("[ScenoPyro] Ajout du module %s echoue."), AssetPath);
 			return nullptr;
 		}
-		UE_LOG(LogScenoPyroBuild, Log, TEXT("[ScenoPyro] Module %s ajoute."), *ModuleScript->GetName());
+		UE_LOG(LogScenoRender, Log, TEXT("[ScenoPyro] Module %s ajoute."), *ModuleScript->GetName());
 		return Call;
 	}
 
@@ -248,7 +248,7 @@ namespace
 		{
 			if (UNiagaraSystem* Existing = LoadObject<UNiagaraSystem>(nullptr, *SystemObjectPath))
 			{
-				UE_LOG(LogScenoPyroBuild, Log, TEXT("[ScenoPyro] %s deja present (utiliser Sceno.CreatePyroAssets pour reconstruire)."), *SystemObjectPath);
+				UE_LOG(LogScenoRender, Log, TEXT("[ScenoPyro] %s deja present (utiliser Sceno.CreatePyroAssets pour reconstruire)."), *SystemObjectPath);
 				return Existing;
 			}
 		}
@@ -275,7 +275,7 @@ namespace
 			UNiagaraEmitter::StaticClass(), *EmitterName, RF_Public | RF_Standalone | RF_Transactional);
 		if (Emitter == nullptr)
 		{
-			UE_LOG(LogScenoPyroBuild, Error, TEXT("[ScenoPyro] Creation de l'emetteur %s impossible."), *EmitterName);
+			UE_LOG(LogScenoRender, Error, TEXT("[ScenoPyro] Creation de l'emetteur %s impossible."), *EmitterName);
 			return nullptr;
 		}
 		UNiagaraEmitterFactoryNew::InitializeEmitter(Emitter, true);
@@ -285,7 +285,7 @@ namespace
 		FVersionedNiagaraEmitterData* EmitterData = Emitter->GetEmitterData(Emitter->GetExposedVersion().VersionGuid);
 		if (EmitterData == nullptr)
 		{
-			UE_LOG(LogScenoPyroBuild, Error, TEXT("[ScenoPyro] Donnees de version indisponibles (%s)."), Spec.Name);
+			UE_LOG(LogScenoRender, Error, TEXT("[ScenoPyro] Donnees de version indisponibles (%s)."), Spec.Name);
 			return nullptr;
 		}
 		EmitterData->SimTarget = ENiagaraSimTarget::CPUSim;
@@ -297,7 +297,7 @@ namespace
 		UNiagaraGraph* Graph = Source ? Source->NodeGraph : nullptr;
 		if (Graph == nullptr)
 		{
-			UE_LOG(LogScenoPyroBuild, Error, TEXT("[ScenoPyro] Graphe indisponible (%s)."), Spec.Name);
+			UE_LOG(LogScenoRender, Error, TEXT("[ScenoPyro] Graphe indisponible (%s)."), Spec.Name);
 			return nullptr;
 		}
 
@@ -330,7 +330,7 @@ namespace
 			TEXT("/Niagara/Modules/Spawn/Initialization/InitializeParticle.InitializeParticle"), true, 0);
 		UNiagaraNodeFunctionCall* ScaleSizeCall = EnsureModule(Graph, TEXT("ScaleSpriteSize"),
 			TEXT("/Niagara/Modules/Update/Size/ScaleSpriteSize.ScaleSpriteSize"), false, INDEX_NONE);
-		UE_LOG(LogScenoPyroBuild, Log,
+		UE_LOG(LogScenoRender, Log,
 			TEXT("[ScenoPyro] Emetteur neuf : spawn=%d init=%d vitesse=%d gravite=%d couleur=%d taille=%d."),
 			SpawnRateCall != nullptr, InitCall != nullptr, VelocityCall != nullptr,
 			GravityCall != nullptr, ColorCall != nullptr, ScaleSizeCall != nullptr);
@@ -346,14 +346,14 @@ namespace
 						Inputs += Pin->PinName.ToString() + TEXT(" ");
 					}
 				}
-				UE_LOG(LogScenoPyroBuild, Log, TEXT("[ScenoPyro] Module %s : %s"),
+				UE_LOG(LogScenoRender, Log, TEXT("[ScenoPyro] Module %s : %s"),
 					*Call->GetFunctionName(), *Inputs);
 			}
 		}
 
 		if (SpawnRateCall == nullptr || VelocityCall == nullptr)
 		{
-			UE_LOG(LogScenoPyroBuild, Error,
+			UE_LOG(LogScenoRender, Error,
 				TEXT("[ScenoPyro] L'emetteur neuf n'expose pas les modules d'emission attendus."));
 			return nullptr;
 		}
@@ -373,7 +373,7 @@ namespace
 		// Un handle d'emetteur desactive n'est pas simule : le systeme etait muet.
 		for (FNiagaraEmitterHandle& Handle : System->GetEmitterHandles())
 		{
-			UE_LOG(LogScenoPyroBuild, Log, TEXT("[ScenoPyro] Emetteur %s : actif=%d (avant)."),
+			UE_LOG(LogScenoRender, Log, TEXT("[ScenoPyro] Emetteur %s : actif=%d (avant)."),
 				*Handle.GetName().ToString(), Handle.GetIsEnabled() ? 1 : 0);
 			if (!Handle.GetIsEnabled())
 			{
@@ -456,7 +456,7 @@ namespace
 		{
 			UNiagaraSpriteRendererProperties* SpriteRenderer = NewObject<UNiagaraSpriteRendererProperties>(Emitter);
 			Emitter->AddRenderer(SpriteRenderer, Emitter->GetExposedVersion().VersionGuid);
-			UE_LOG(LogScenoPyroBuild, Log, TEXT("[ScenoPyro] Renderer sprite cree pour %s."), Spec.Name);
+			UE_LOG(LogScenoRender, Log, TEXT("[ScenoPyro] Renderer sprite cree pour %s."), Spec.Name);
 		}
 
 		if (UMaterialInterface* SpriteMaterial = LoadObject<UMaterialInterface>(nullptr, SpriteMaterialPath_Builder))
@@ -497,7 +497,7 @@ namespace
 					}
 				}
 			}
-			UE_LOG(LogScenoPyroBuild, Log,
+			UE_LOG(LogScenoRender, Log,
 				TEXT("[ScenoPyro] Instance %s : renderers=%d modules=%d sim=%d ready=%d [%s]"),
 				InstEmitter != nullptr ? *InstEmitter->GetName() : TEXT("aucune"),
 				InstData != nullptr ? InstData->GetRenderers().Num() : -1, ModuleCount,
@@ -520,21 +520,21 @@ namespace
 				{
 					continue;
 				}
-				UE_LOG(LogScenoPyroBuild, Log,
+				UE_LOG(LogScenoRender, Log,
 					TEXT("[ScenoPyro] Script %s [%s] : usage=%d etat=%d octets=%d erreur='%s'"),
 					*Script->GetName(), *Script->GetPathName(), static_cast<int32>(Script->GetUsage()),
 					static_cast<int32>(Script->GetLastCompileStatus()),
 					Script->GetVMExecutableData().ByteCode.GetLength(),
 					*Script->GetVMExecutableData().ErrorMsg.Left(300));
 			}
-			UE_LOG(LogScenoPyroBuild, Log, TEXT("[ScenoPyro] Systeme pret apres compilation : %d"),
+			UE_LOG(LogScenoRender, Log, TEXT("[ScenoPyro] Systeme pret apres compilation : %d"),
 				System->IsReadyToRun() ? 1 : 0);
 		}
 
 		SaveAsset_Builder(Emitter, *EmitterPackageName);
 		SaveAsset_Builder(System, *SystemPackageName);
 
-		UE_LOG(LogScenoPyroBuild, Log,
+		UE_LOG(LogScenoRender, Log,
 			TEXT("[ScenoPyro] %s construit (vitesse=%.0f cm/s, inclinaison=%.0f deg, gravite=%.0f, securite=%.0f m)."),
 			Spec.Name, Spec.InitialSpeed, Spec.TiltDeg, Spec.Gravity, Spec.SafetyRadiusM);
 		return System;
@@ -551,7 +551,7 @@ TArray<UNiagaraSystem*> ScenoBuildPyroSystems(bool bRebuild)
 			Systems.Add(System);
 		}
 	}
-	UE_LOG(LogScenoPyroBuild, Log, TEXT("[ScenoPyro] %d/%d systemes disponibles."),
+	UE_LOG(LogScenoRender, Log, TEXT("[ScenoPyro] %d/%d systemes disponibles."),
 		Systems.Num(), UE_ARRAY_COUNT(PyroSpecs));
 	return Systems;
 }

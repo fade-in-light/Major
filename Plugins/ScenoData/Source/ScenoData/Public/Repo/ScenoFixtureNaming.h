@@ -54,10 +54,22 @@ namespace ScenoFixtureNaming
 	SCENODATA_API bool IsWellFormed(const FString& Label);
 
 	/**
+	 * Jeton de type tel qu'il figure dans un label : normalise (espaces, `/`, `\` et `_`
+	 * remplaces par `-` ; vide -> `fixture`). Sert de cle d'index aux appelants.
+	 */
+	SCENODATA_API FString TypeToken(const FString& TypeId);
+
+	/**
 	 * Vrai si le label suit l'ancienne convention (`Fixture_<type>_<compteur>` :
 	 * exactement 2 chiffres apres le dernier `_`).
 	 */
 	SCENODATA_API bool IsLegacyLabel(const FString& Label);
+
+	/**
+	 * Type porte par un ancien label, ou chaine vide si le label n'en est pas un.
+	 * Permet d'indexer les anciens acteurs par type en un seul parcours du monde.
+	 */
+	SCENODATA_API FString LegacyTypeToken(const FString& Label);
 
 	/**
 	 * Cet ancien label designe-t-il cette fixture ? Meme type et position a la

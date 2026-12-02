@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "Modules/ModuleManager.h"
+#include "ScenoLogs.h"
 
 #include "Framework/Docking/TabManager.h"
 #include "HAL/IConsoleManager.h"
@@ -10,7 +11,6 @@
 
 #define LOCTEXT_NAMESPACE "ScenoUI"
 
-DEFINE_LOG_CATEGORY_STATIC(LogScenoUI, Log, All);
 
 namespace
 {
@@ -21,7 +21,7 @@ namespace
 
 	TSharedRef<SDockTab> SpawnWorkspaceTab(const FSpawnTabArgs& Args)
 	{
-		UE_LOG(LogScenoUI, Log, TEXT("[ScenoUI] Onglet ScenoSuite construit."));
+		UE_LOG(LogScenoApp, Log, TEXT("[ScenoUI] Onglet ScenoSuite construit."));
 		const TSharedRef<SScenoWorkspace> Workspace = SNew(SScenoWorkspace);
 		GWorkspace = Workspace;
 		return SNew(SDockTab)
@@ -36,7 +36,7 @@ namespace
 	{
 		if (!GWorkspace.IsValid())
 		{
-			UE_LOG(LogScenoUI, Warning, TEXT("[ScenoUI] Depot demande sans fenetre ouverte."));
+			UE_LOG(LogScenoApp, Warning, TEXT("[ScenoUI] Depot demande sans fenetre ouverte."));
 			return;
 		}
 		GWorkspace.Pin()->DropFixture(Args.Num() > 0 ? Args[0] : TEXT("moving-head"));
@@ -46,7 +46,7 @@ namespace
 void SScenoWorkspace::OpenTab()
 {
 	const TSharedPtr<SDockTab> Tab = FGlobalTabmanager::Get()->TryInvokeTab(ScenoWorkspaceTabName);
-	UE_LOG(LogScenoUI, Log, TEXT("[ScenoUI] Ouverture demandee : onglet=%s."),
+	UE_LOG(LogScenoApp, Log, TEXT("[ScenoUI] Ouverture demandee : onglet=%s."),
 		Tab.IsValid() ? TEXT("cree") : TEXT("indisponible"));
 }
 

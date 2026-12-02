@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "AScenoHazeActor.h"
+#include "ScenoLogs.h"
 
 #include "Components/ExponentialHeightFogComponent.h"
 #include "NiagaraComponent.h"
@@ -8,7 +9,6 @@
 #include "UScenoHazeComponent.h"
 #include "HAL/IConsoleManager.h"
 
-DEFINE_LOG_CATEGORY_STATIC(LogScenoHazeActor, Log, All);
 
 namespace
 {
@@ -93,13 +93,13 @@ void AScenoHazeActor::ResolveHazeSystem()
 	{
 		HazeParticles->SetAsset(System);
 		HazeParticles->Activate(true);
-		UE_LOG(LogScenoHazeActor, Log, TEXT("[ScenoHaze] systeme %s charge, instance=%d."),
+		UE_LOG(LogScenoRender, Log, TEXT("[ScenoHaze] systeme %s charge, instance=%d."),
 			*System->GetName(), HazeParticles->GetSystemInstanceController().IsValid() ? 1 : 0);
 	}
 	else
 	{
 		HazeParticles->Deactivate();
-		UE_LOG(LogScenoHazeActor, Warning,
+		UE_LOG(LogScenoRender, Warning,
 			TEXT("[ScenoHaze] NS_ScenoHaze introuvable : brouillard volumetrique seul actif."));
 	}
 }

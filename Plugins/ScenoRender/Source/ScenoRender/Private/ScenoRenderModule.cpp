@@ -1,12 +1,12 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "Modules/ModuleManager.h"
+#include "ScenoLogs.h"
 #include "Logging/LogMacros.h"
 #include "Interfaces/IPluginManager.h"
 #include "ShaderCore.h"
 #include "Misc/Paths.h"
 
-DEFINE_LOG_CATEGORY_STATIC(LogScenoRender, Log, All);
 
 class FScenoRenderModule : public IModuleInterface
 {

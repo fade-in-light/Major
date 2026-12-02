@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "ScenoUI/ScenoWorkspace.h"
+#include "ScenoLogs.h"
 
 #include "Binding/ScenoChangeBus.h"
 #include "Binding/ScenoChangeSet.h"
@@ -34,7 +35,6 @@
 
 #define LOCTEXT_NAMESPACE "ScenoUI"
 
-DEFINE_LOG_CATEGORY_STATIC(LogScenoUIWorkspace, Log, All);
 
 namespace
 {
@@ -524,7 +524,7 @@ bool SScenoWorkspace::EnsureDataSession()
 	FString Error;
 	if (!Database->Open(Path, Error))
 	{
-		UE_LOG(LogScenoUIWorkspace, Warning, TEXT("[ScenoUI] Base indisponible (%s) : %s"), *Path, *Error);
+		UE_LOG(LogScenoApp, Warning, TEXT("[ScenoUI] Base indisponible (%s) : %s"), *Path, *Error);
 		SetStatus(FString::Printf(TEXT("Base indisponible : %s"), *Error));
 		Database.Reset();
 		bDataSessionOpen = false;
@@ -541,7 +541,7 @@ bool SScenoWorkspace::EnsureDataSession()
 		Project.Name = DataProjectId;
 		if (!Projects.Create(Project))
 		{
-			UE_LOG(LogScenoUIWorkspace, Warning, TEXT("[ScenoUI] Creation du projet %s refusee."), *DataProjectId);
+			UE_LOG(LogScenoApp, Warning, TEXT("[ScenoUI] Creation du projet %s refusee."), *DataProjectId);
 		}
 	}
 
@@ -586,7 +586,7 @@ bool SScenoWorkspace::EnsureDataSession()
 
 	SyncSceneFromCache();
 
-	UE_LOG(LogScenoUIWorkspace, Display,
+	UE_LOG(LogScenoApp, Display,
 		TEXT("[ScenoUI] Session donnees : base=%s projet=%s calque=%s fixtures_en_cache=%d acteurs=%d base_fixtures=%d"),
 		*Path, *DataProjectId, *DataLayerId, Loaded, SceneFixtureIds.Num(),
 		Repository.CountByProject(DataProjectId));
@@ -642,6 +642,31 @@ void SScenoWorkspace::SyncSceneFromCache()
 	}
 
 	UWorld* World = GEditor != nullptr ? GEditor->GetEditorWorldContext().World() : nullptr;
+
+	// Index du monde construit une seule fois : sans lui, chaque fixture parcourait tous
+	// les acteurs (O(fixtures x acteurs)) deux fois, une pour le label neuf et une pour
+	// l'ancien. Les anciens labels sont classes par type pour la reprise E02.
+	TMap<FString, AActor*> ActorsByLabel;
+	TMap<FString, TArray<AActor*>> LegacyActorsByType;
+	if (World != nullptr)
+	{
+		for (TActorIterator<AActor> It(World); It; ++It)
+		{
+			const FString ActorLabel = It->GetActorLabel();
+			if (ActorLabel.IsEmpty())
+			{
+				continue;
+			}
+			ActorsByLabel.Add(ActorLabel, *It);
+
+			const FString LegacyType = ScenoFixtureNaming::LegacyTypeToken(ActorLabel);
+			if (!LegacyType.IsEmpty())
+			{
+				LegacyActorsByType.FindOrAdd(LegacyType).Add(*It);
+			}
+		}
+	}
+
 	for (const TPair<FString, FScenoFixture>& Pair : FixtureCache->GetAll())
 	{
 		if (SceneFixtureIds.Contains(Pair.Key))
@@ -653,34 +678,26 @@ void SScenoWorkspace::SyncSceneFromCache()
 		// au cache au lieu d'en empiler un second. Le label vient de la convention E02, la meme
 		// que celle utilisee au depot, sans quoi la recherche echouerait.
 		const FString Label = ScenoFixtureNaming::MakeLabel(Pair.Value.TypeId, Pair.Key);
-		AActor* Actor = nullptr;
-		if (World != nullptr)
-		{
-			for (TActorIterator<AActor> It(World); It; ++It)
-			{
-				if (It->GetActorLabel() == Label)
-				{
-					Actor = *It;
-					break;
-				}
-			}
-		}
-		if (Actor == nullptr && World != nullptr)
+		AActor* Actor = ActorsByLabel.FindRef(Label);
+		if (Actor == nullptr)
 		{
 			// Reprise des scenes enregistrees avant la convention (E02) : leurs acteurs
-			// portent Fixture_<type>_<compteur>. On les reconnait au meme type et a la
-			// meme position (centiemetres des deux cotes), puis on les renomme : la scene
-			// rouverte les reprend au lieu d'ajouter des acteurs en double.
-			for (TActorIterator<AActor> It(World); It; ++It)
+			// portent Fixture_<type>_<compteur>. Seul le seau du type de la fixture est
+			// parcouru ; on renomme l'acteur trouve au lieu d'en ajouter un second.
+			if (const TArray<AActor*>* Candidates =
+				LegacyActorsByType.Find(ScenoFixtureNaming::TypeToken(Pair.Value.TypeId)))
 			{
-				if (!ScenoFixtureNaming::IsLegacyLabelFor(It->GetActorLabel(),
-					Pair.Value.TypeId, It->GetActorLocation(), Pair.Value.Location))
+				for (AActor* Candidate : *Candidates)
 				{
-					continue;
+					if (!ScenoFixtureNaming::IsLegacyLabelFor(Candidate->GetActorLabel(),
+						Pair.Value.TypeId, Candidate->GetActorLocation(), Pair.Value.Location))
+					{
+						continue;
+					}
+					Candidate->SetActorLabel(Label);
+					Actor = Candidate;
+					break;
 				}
-				Actor = *It;
-				Actor->SetActorLabel(Label);
-				break;
 			}
 		}
 		if (Actor == nullptr)
@@ -694,6 +711,8 @@ void SScenoWorkspace::SyncSceneFromCache()
 		}
 		SceneFixtureIds.Add(Pair.Key);
 		FixtureCache->BindActor(Pair.Key, Actor);
+		// L'index reste vrai pour les fixtures suivantes de la meme passe.
+		ActorsByLabel.Add(Label, Actor);
 	}
 }
 
@@ -759,7 +778,7 @@ void SScenoWorkspace::DropFixture(const FString& TypeId)
 	if (!Repository.Insert(Fixture))
 	{
 		const FString Error = Database->GetLastError();
-		UE_LOG(LogScenoUIWorkspace, Warning, TEXT("[ScenoUI] Ecriture fixture %s refusee : %s"), *TypeId, *Error);
+		UE_LOG(LogScenoApp, Warning, TEXT("[ScenoUI] Ecriture fixture %s refusee : %s"), *TypeId, *Error);
 		SetStatus(FString::Printf(TEXT("Ecriture en base refusee : %s"), *Error));
 		return;
 	}
@@ -790,7 +809,7 @@ void SScenoWorkspace::DropFixture(const FString& TypeId)
 
 	const int32 InCache = FixtureCache->Num();
 	const int32 InBase = Repository.CountByProject(DataProjectId);
-	UE_LOG(LogScenoUIWorkspace, Display,
+	UE_LOG(LogScenoApp, Display,
 		TEXT("[ScenoUI] Fixture deposee %s : id=%s patch=%d.%d-%d cache=%d base=%d acteur=%d"),
 		*TypeId, *Fixture.Id, Fixture.Universe, Fixture.Address, Fixture.Address + Footprint - 1,
 		InCache, InBase, SceneFixtureIds.Num());

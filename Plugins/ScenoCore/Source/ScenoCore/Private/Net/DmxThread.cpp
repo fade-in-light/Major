@@ -1,13 +1,13 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "Net/DmxThread.h"
+#include "ScenoLogs.h"
 
 #include "HAL/RunnableThread.h"
 #include "Interfaces/IPv4/IPv4Address.h"
 #include "Sockets.h"
 #include "SocketSubsystem.h"
 
-DEFINE_LOG_CATEGORY(LogScenoDmx);
 
 namespace
 {
@@ -54,7 +54,7 @@ bool FScenoDmxReceiver::Start(const TArray<FIPv4Address>& MulticastGroups, FStri
 	if (Socket == nullptr)
 	{
 		OutError = TEXT("creation du socket UDP impossible");
-		UE_LOG(LogScenoDmx, Error, TEXT("[ScenoDmx] %s : %s"), ScenoDmx::ProtocolName(Protocol), *OutError);
+		UE_LOG(LogScenoPatch, Error, TEXT("[ScenoDmx] %s : %s"), ScenoDmx::ProtocolName(Protocol), *OutError);
 		return false;
 	}
 
@@ -67,7 +67,7 @@ bool FScenoDmxReceiver::Start(const TArray<FIPv4Address>& MulticastGroups, FStri
 	{
 		OutError = FString::Printf(
 			TEXT("port UDP %d indisponible (deja utilise par un autre processus ou droits insuffisants)"), Port);
-		UE_LOG(LogScenoDmx, Error, TEXT("[ScenoDmx] %s : %s"), ScenoDmx::ProtocolName(Protocol), *OutError);
+		UE_LOG(LogScenoPatch, Error, TEXT("[ScenoDmx] %s : %s"), ScenoDmx::ProtocolName(Protocol), *OutError);
 		SocketSubsystem->DestroySocket(Socket);
 		Socket = nullptr;
 		return false;
@@ -107,7 +107,7 @@ bool FScenoDmxReceiver::Start(const TArray<FIPv4Address>& MulticastGroups, FStri
 		return false;
 	}
 
-	UE_LOG(LogScenoDmx, Log, TEXT("[ScenoDmx] %s : socket UDP %d ouvert (%d groupe(s) multicast, SO_RCVBUF demande %d, obtenu %d)."),
+	UE_LOG(LogScenoPatch, Log, TEXT("[ScenoDmx] %s : socket UDP %d ouvert (%d groupe(s) multicast, SO_RCVBUF demande %d, obtenu %d)."),
 		ScenoDmx::ProtocolName(Protocol), Port, JoinedGroupCount,
 		SocketReceiveBufferBytes, ActualBufferSize);
 	return true;

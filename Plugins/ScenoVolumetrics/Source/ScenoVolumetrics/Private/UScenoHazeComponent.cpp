@@ -1,12 +1,12 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "UScenoHazeComponent.h"
+#include "ScenoLogs.h"
 
 #include "Components/ExponentialHeightFogComponent.h"
 #include "NiagaraComponent.h"
 #include "UScenoBeamComponent.h"
 
-DEFINE_LOG_CATEGORY_STATIC(LogScenoHaze, Log, All);
 
 UScenoHazeComponent::UScenoHazeComponent()
 {
@@ -90,6 +90,6 @@ void UScenoHazeComponent::ApplyToBeams(const TArray<UScenoBeamComponent*>& Beams
 		}
 	}
 
-	UE_LOG(LogScenoHaze, Verbose, TEXT("Haze applique a %d faisceaux (opacite %.3f)."),
+	UE_LOG(LogScenoRender, Verbose, TEXT("Haze applique a %d faisceaux (opacite %.3f)."),
 		Beams.Num(), Opacity);
 }

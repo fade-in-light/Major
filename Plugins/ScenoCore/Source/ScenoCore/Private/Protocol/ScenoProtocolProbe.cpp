@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "CoreMinimal.h"
+#include "ScenoLogs.h"
 
 #include "Containers/Ticker.h"
 #include "Engine/Engine.h"
@@ -150,7 +151,7 @@ namespace
 		const float P99 = Driver != nullptr ? Driver->GetP99DispatchLatencyMs() : 0.f;
 		const float Last = Driver != nullptr ? Driver->GetLastDispatchLatencyMs() : 0.f;
 
-		UE_LOG(LogScenoProtocol, Display,
+		UE_LOG(LogScenoPatch, Display,
 			TEXT("[ScenoProtocol] OSC RESULTAT envoyes=%llu recus=%llu rejetes=%llu perte=%.3f%% latence_dispatch_derniere=%.3fms p99=%.3fms"),
 			Sent, Received, Rejected,
 			Sent > 0 ? (100.0 * static_cast<double>(Sent - FMath::Min(Sent, Received)) / static_cast<double>(Sent)) : 0.0,
@@ -168,14 +169,14 @@ namespace
 	{
 		if (FindGameWorldForProtocols() == nullptr)
 		{
-			UE_LOG(LogScenoProtocol, Warning, TEXT("[ScenoProtocol] Mesure OSC : lancer en mode jeu (-game)."));
+			UE_LOG(LogScenoPatch, Warning, TEXT("[ScenoProtocol] Mesure OSC : lancer en mode jeu (-game)."));
 			return;
 		}
 
 		TUniquePtr<FScenoOscMeasurement>& Holder = FScenoOscMeasurement::Get();
 		if (Holder.IsValid() && Holder->bActive)
 		{
-			UE_LOG(LogScenoProtocol, Warning, TEXT("[ScenoProtocol] Mesure OSC deja en cours."));
+			UE_LOG(LogScenoPatch, Warning, TEXT("[ScenoProtocol] Mesure OSC deja en cours."));
 			return;
 		}
 
@@ -192,7 +193,7 @@ namespace
 		FString Error;
 		if (!Holder->Driver->Start(Config, Error))
 		{
-			UE_LOG(LogScenoProtocol, Error, TEXT("[ScenoProtocol] Mesure OSC : demarrage impossible (%s)."), *Error);
+			UE_LOG(LogScenoPatch, Error, TEXT("[ScenoProtocol] Mesure OSC : demarrage impossible (%s)."), *Error);
 			Holder.Reset();
 			return;
 		}
@@ -206,7 +207,7 @@ namespace
 		// Duree = envoi (1 ms par message) + marge de drainage.
 		Holder->Duration = Count * 0.001f + 1.0f;
 
-		UE_LOG(LogScenoProtocol, Display,
+		UE_LOG(LogScenoPatch, Display,
 			TEXT("[ScenoProtocol] Mesure OSC demarree : %d messages vers UDP %d."), Count, Port);
 
 		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([](float) -> bool
@@ -231,13 +232,13 @@ namespace
 		if (Registry != nullptr)
 		{
 			const TArray<FName> Ids = Registry->GetDriverIds();
-			UE_LOG(LogScenoProtocol, Display, TEXT("[ScenoProtocol] Registre : %d driver(s)."), Ids.Num());
+			UE_LOG(LogScenoPatch, Display, TEXT("[ScenoProtocol] Registre : %d driver(s)."), Ids.Num());
 			for (const FName& Id : Ids)
 			{
 				const TSharedPtr<IScenoProtocolDriver> Driver = Registry->GetCore().FindDriver(Id);
 				const FString State = Driver.IsValid() ? ScenoDriverStateName(Driver->GetState()) : TEXT("?");
 				const int32 Capabilities = Registry->GetCore().GetCapabilitiesOf(Id).Num();
-				UE_LOG(LogScenoProtocol, Display, TEXT("[ScenoProtocol]   %s etat=%s capacites=%d"),
+				UE_LOG(LogScenoPatch, Display, TEXT("[ScenoProtocol]   %s etat=%s capacites=%d"),
 					*Id.ToString(), *State, Capabilities);
 			}
 			return;
@@ -245,10 +246,10 @@ namespace
 
 		// Pas de partie en cours : on liste les fabriques disponibles (plugins charges).
 		const TArray<FName> Factories = ScenoProtocols::GetFactoryIds();
-		UE_LOG(LogScenoProtocol, Display, TEXT("[ScenoProtocol] Aucune partie : %d fabrique(s) de plugin disponible(s)."), Factories.Num());
+		UE_LOG(LogScenoPatch, Display, TEXT("[ScenoProtocol] Aucune partie : %d fabrique(s) de plugin disponible(s)."), Factories.Num());
 		for (const FName& Id : Factories)
 		{
-			UE_LOG(LogScenoProtocol, Display, TEXT("[ScenoProtocol]   fabrique %s"), *Id.ToString());
+			UE_LOG(LogScenoPatch, Display, TEXT("[ScenoProtocol]   fabrique %s"), *Id.ToString());
 		}
 	}
 
@@ -262,19 +263,19 @@ namespace
 		FScenoCitpMessage Message;
 		if (!FScenoCitpParser::Parse(Packet, Size, Message))
 		{
-			UE_LOG(LogScenoProtocol, Error, TEXT("[ScenoProtocol] CITP : paquet de test invalide."));
+			UE_LOG(LogScenoPatch, Error, TEXT("[ScenoProtocol] CITP : paquet de test invalide."));
 			return;
 		}
 
 		Driver.HandleMessage(Message, TEXT("127.0.0.1"), FPlatformTime::Seconds());
 		const TArray<FScenoCitpServer> Servers = Driver.GetServers();
 
-		UE_LOG(LogScenoProtocol, Display,
+		UE_LOG(LogScenoPatch, Display,
 			TEXT("[ScenoProtocol] CITP AUTO-TEST serveurs=%d messages=%llu capacites=%d"),
 			Servers.Num(), Driver.GetMessageCount(), Driver.GetCapabilities().Num());
 		for (const FScenoCitpServer& Server : Servers)
 		{
-			UE_LOG(LogScenoProtocol, Display, TEXT("[ScenoProtocol]   serveur '%s' couche=%d adresse=%s"),
+			UE_LOG(LogScenoPatch, Display, TEXT("[ScenoProtocol]   serveur '%s' couche=%d adresse=%s"),
 				*Server.Name, Server.LayerId, *Server.Address);
 		}
 

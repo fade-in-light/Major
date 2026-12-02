@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "GDTF/GdtfParser.h"
+#include "ScenoLogs.h"
 
 #include "XmlFile.h"
 #include "Model/ScenoFixtureTypes.h"
@@ -220,6 +221,10 @@ bool FGdtfParser::ImportFromFile(const FString& FilePath, FScenoFixtureType& Out
 	if (!bOk)
 	{
 		OutReport.AddError(FilePath, ExtractLineNumber(Error), TEXT("GDTF"), Error);
+		UE_LOG(LogScenoImport, Warning, TEXT("[ScenoImport] GDTF refuse : file=%s error=%s"),
+			*FilePath, *Error);
+		return false;
 	}
-	return bOk;
+	UE_LOG(LogScenoImport, Display, TEXT("[ScenoImport] GDTF importe : file=%s"), *FilePath);
+	return true;
 }

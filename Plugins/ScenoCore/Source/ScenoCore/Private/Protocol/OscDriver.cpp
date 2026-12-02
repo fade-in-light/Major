@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "Protocol/OscDriver.h"
+#include "ScenoLogs.h"
 
 #include "HAL/RunnableThread.h"
 #include "HAL/Runnable.h"
@@ -471,7 +472,7 @@ bool FScenoOscDriver::Start(const FScenoDriverConfig& Config, FString& OutError)
 	}
 
 	State = EScenoDriverState::Started;
-	UE_LOG(LogScenoProtocol, Log, TEXT("[ScenoProtocol] OSC demarre sur UDP %d (%d mapping(s))."), Port, Mapping.Num());
+	UE_LOG(LogScenoPatch, Log, TEXT("[ScenoProtocol] OSC demarre sur UDP %d (%d mapping(s))."), Port, Mapping.Num());
 	return true;
 }
 

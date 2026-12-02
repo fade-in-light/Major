@@ -272,6 +272,9 @@ ScenoCore, ScenoPhotometry, ScenoVolumetrics, ScenoRigging, ScenoLayout et Sceno
 Elles ont été corrigées en renommant le symbole dans le fichier fautif, sans
 toucher aux signatures.
 
+La même règle vaut pour les catégories de journalisation : **une seule définition par
+catégorie dans tout le projet**, dans le module propriétaire. Voir [`Logs.md`](Logs.md).
+
 Règles de versionnage :
 
 - Un commit = une étape du plan, message en français décrivant le *pourquoi*.

@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "MVR/MvrParser.h"
+#include "ScenoLogs.h"
 
 #include "XmlFile.h"
 #include "Model/ScenoFixtureTypes.h"
@@ -188,6 +189,10 @@ bool FMvrParser::ImportFromFile(const FString& FilePath, FScenoMvrScene& OutScen
 	if (!bOk)
 	{
 		OutReport.AddError(FilePath, ExtractLineNumberMvr(Error), TEXT("MVR"), Error);
+		UE_LOG(LogScenoImport, Warning, TEXT("[ScenoImport] MVR refuse : file=%s error=%s"),
+			*FilePath, *Error);
+		return false;
 	}
-	return bOk;
+	UE_LOG(LogScenoImport, Display, TEXT("[ScenoImport] MVR importe : file=%s"), *FilePath);
+	return true;
 }

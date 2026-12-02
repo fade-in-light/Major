@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "Protocol/CitpDriver.h"
+#include "ScenoLogs.h"
 
 #include "HAL/Runnable.h"
 #include "HAL/RunnableThread.h"
@@ -271,7 +272,7 @@ bool FScenoCitpDriver::Start(const FScenoDriverConfig& Config, FString& OutError
 		Group->SetPort(Port);
 		if (!Socket->JoinMulticastGroup(*Group))
 		{
-			UE_LOG(LogScenoProtocol, Warning,
+			UE_LOG(LogScenoPatch, Warning,
 				TEXT("[ScenoProtocol] CITP : abonnement multicast 224.0.0.180 echoue, reception unicast seulement."));
 		}
 	}
@@ -292,7 +293,7 @@ bool FScenoCitpDriver::Start(const FScenoDriverConfig& Config, FString& OutError
 	State = EScenoDriverState::Started;
 	SendDiscovery();
 
-	UE_LOG(LogScenoProtocol, Log, TEXT("[ScenoProtocol] CITP demarre sur UDP %d (multicast %s)."),
+	UE_LOG(LogScenoPatch, Log, TEXT("[ScenoProtocol] CITP demarre sur UDP %d (multicast %s)."),
 		Port, Config.bMulticast ? TEXT("oui") : TEXT("non"));
 	return true;
 }
@@ -363,7 +364,7 @@ void FScenoCitpDriver::MergeServer(const FString& Name, const FString& Address, 
 	Server.LastSeenSeconds = ReceiveSeconds;
 	Servers.Add(Server);
 
-	UE_LOG(LogScenoProtocol, Log, TEXT("[ScenoProtocol] CITP : serveur media decouvert '%s' (%s, couche %d)."),
+	UE_LOG(LogScenoPatch, Log, TEXT("[ScenoProtocol] CITP : serveur media decouvert '%s' (%s, couche %d)."),
 		*Name, *Address, LayerId);
 }
 

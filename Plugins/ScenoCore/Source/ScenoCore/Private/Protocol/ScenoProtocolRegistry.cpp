@@ -1,8 +1,8 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "Protocol/ScenoProtocolRegistry.h"
+#include "ScenoLogs.h"
 
-DEFINE_LOG_CATEGORY(LogScenoProtocol);
 
 namespace
 {
@@ -30,14 +30,14 @@ void ScenoProtocols::RegisterFactory(FName ProtocolId, const FString& ModuleName
 {
 	if (ProtocolId.IsNone() || !Factory)
 	{
-		UE_LOG(LogScenoProtocol, Error, TEXT("[ScenoProtocol] Fabrique invalide pour '%s'."), *ProtocolId.ToString());
+		UE_LOG(LogScenoPatch, Error, TEXT("[ScenoProtocol] Fabrique invalide pour '%s'."), *ProtocolId.ToString());
 		return;
 	}
 
 	FScopeLock Lock(&GetFactoriesLock());
 	if (GetFactories().Contains(ProtocolId))
 	{
-		UE_LOG(LogScenoProtocol, Error, TEXT("[ScenoProtocol] Fabrique '%s' deja enregistree par %s."),
+		UE_LOG(LogScenoPatch, Error, TEXT("[ScenoProtocol] Fabrique '%s' deja enregistree par %s."),
 			*ProtocolId.ToString(), *GetFactories()[ProtocolId].ModuleName);
 		return;
 	}
@@ -47,7 +47,7 @@ void ScenoProtocols::RegisterFactory(FName ProtocolId, const FString& ModuleName
 	Entry.Factory = MoveTemp(Factory);
 	GetFactories().Add(ProtocolId, MoveTemp(Entry));
 
-	UE_LOG(LogScenoProtocol, Log, TEXT("[ScenoProtocol] Fabrique '%s' enregistree par %s."),
+	UE_LOG(LogScenoPatch, Log, TEXT("[ScenoProtocol] Fabrique '%s' enregistree par %s."),
 		*ProtocolId.ToString(), *ModuleName);
 }
 
@@ -56,7 +56,7 @@ void ScenoProtocols::UnregisterFactory(FName ProtocolId)
 	FScopeLock Lock(&GetFactoriesLock());
 	if (GetFactories().Remove(ProtocolId) > 0)
 	{
-		UE_LOG(LogScenoProtocol, Log, TEXT("[ScenoProtocol] Fabrique '%s' retiree."), *ProtocolId.ToString());
+		UE_LOG(LogScenoPatch, Log, TEXT("[ScenoProtocol] Fabrique '%s' retiree."), *ProtocolId.ToString());
 	}
 }
 
@@ -79,7 +79,7 @@ TArray<TSharedPtr<IScenoProtocolDriver>> ScenoProtocols::CreateAllDrivers()
 		}
 		else
 		{
-			UE_LOG(LogScenoProtocol, Error, TEXT("[ScenoProtocol] La fabrique '%s' n'a retourne aucun driver."),
+			UE_LOG(LogScenoPatch, Error, TEXT("[ScenoProtocol] La fabrique '%s' n'a retourne aucun driver."),
 				*Pair.Key.ToString());
 		}
 	}
@@ -100,7 +100,7 @@ bool FScenoProtocolRegistryCore::RegisterDriver(const TSharedPtr<IScenoProtocolD
 	if (!Driver.IsValid())
 	{
 		OutError = TEXT("driver nul");
-		UE_LOG(LogScenoProtocol, Warning, TEXT("[ScenoProtocol] Inscription refusee : %s."), *OutError);
+		UE_LOG(LogScenoPatch, Warning, TEXT("[ScenoProtocol] Inscription refusee : %s."), *OutError);
 		return false;
 	}
 
@@ -108,7 +108,7 @@ bool FScenoProtocolRegistryCore::RegisterDriver(const TSharedPtr<IScenoProtocolD
 	if (ProtocolId.IsNone())
 	{
 		OutError = TEXT("ProtocolId vide");
-		UE_LOG(LogScenoProtocol, Warning, TEXT("[ScenoProtocol] Inscription refusee : %s."), *OutError);
+		UE_LOG(LogScenoPatch, Warning, TEXT("[ScenoProtocol] Inscription refusee : %s."), *OutError);
 		return false;
 	}
 
@@ -116,7 +116,7 @@ bool FScenoProtocolRegistryCore::RegisterDriver(const TSharedPtr<IScenoProtocolD
 	{
 		OutError = FString::Printf(TEXT("API %d incompatible (attendu %d)"),
 			Driver->GetApiVersion(), IScenoProtocolDriver::ApiVersion);
-		UE_LOG(LogScenoProtocol, Warning, TEXT("[ScenoProtocol] Inscription refusee pour '%s' : %s."),
+		UE_LOG(LogScenoPatch, Warning, TEXT("[ScenoProtocol] Inscription refusee pour '%s' : %s."),
 			*ProtocolId.ToString(), *OutError);
 		return false;
 	}
@@ -124,7 +124,7 @@ bool FScenoProtocolRegistryCore::RegisterDriver(const TSharedPtr<IScenoProtocolD
 	if (Drivers.Contains(ProtocolId))
 	{
 		OutError = FString::Printf(TEXT("ProtocolId deja enregistre : %s"), *ProtocolId.ToString());
-		UE_LOG(LogScenoProtocol, Warning, TEXT("[ScenoProtocol] Inscription refusee : %s (module %s)."),
+		UE_LOG(LogScenoPatch, Warning, TEXT("[ScenoProtocol] Inscription refusee : %s (module %s)."),
 			*OutError, *SourceModule.ToString());
 		return false;
 	}
@@ -134,7 +134,7 @@ bool FScenoProtocolRegistryCore::RegisterDriver(const TSharedPtr<IScenoProtocolD
 	Entry.SourceModule = SourceModule;
 	Drivers.Add(ProtocolId, Entry);
 
-	UE_LOG(LogScenoProtocol, Log, TEXT("[ScenoProtocol] Driver '%s' v%s enregistre (module %s, %d capacite(s))."),
+	UE_LOG(LogScenoPatch, Log, TEXT("[ScenoProtocol] Driver '%s' v%s enregistre (module %s, %d capacite(s))."),
 		*ProtocolId.ToString(), *Driver->GetVersion(), *SourceModule.ToString(),
 		Driver->GetCapabilities().Num());
 	return true;
@@ -155,7 +155,7 @@ bool FScenoProtocolRegistryCore::UnregisterDriver(FName ProtocolId)
 		LogTransition(Entry, Before, Entry.Driver->GetState());
 	}
 
-	UE_LOG(LogScenoProtocol, Log, TEXT("[ScenoProtocol] Driver '%s' retire du registre."), *ProtocolId.ToString());
+	UE_LOG(LogScenoPatch, Log, TEXT("[ScenoProtocol] Driver '%s' retire du registre."), *ProtocolId.ToString());
 	return true;
 }
 
@@ -192,7 +192,7 @@ bool FScenoProtocolRegistryCore::StartDriver(FName ProtocolId, const FScenoDrive
 	{
 		Entry->Driver->Stop();
 		LogTransition(*Entry, Before, Entry->Driver->GetState());
-		UE_LOG(LogScenoProtocol, Warning, TEXT("[ScenoProtocol] Driver '%s' en erreur : %s (les autres drivers continuent)."),
+		UE_LOG(LogScenoPatch, Warning, TEXT("[ScenoProtocol] Driver '%s' en erreur : %s (les autres drivers continuent)."),
 			*ProtocolId.ToString(), *OutError);
 		return false;
 	}
@@ -264,7 +264,7 @@ EScenoDriverState FScenoProtocolRegistryCore::GetState(FName ProtocolId) const
 void FScenoProtocolRegistryCore::LogTransition(const FScenoRegisteredDriver& Entry, EScenoDriverState From, EScenoDriverState To) const
 {
 	const FString ProtocolId = Entry.Driver.IsValid() ? Entry.Driver->GetProtocolId().ToString() : TEXT("?");
-	UE_LOG(LogScenoProtocol, Log, TEXT("[ScenoProtocol] %s : %s -> %s."),
+	UE_LOG(LogScenoPatch, Log, TEXT("[ScenoProtocol] %s : %s -> %s."),
 		*ProtocolId, ScenoDriverStateName(From), ScenoDriverStateName(To));
 }
 
@@ -272,7 +272,7 @@ void UScenoProtocolRegistry::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
 	const int32 Loaded = LoadPluginDrivers();
-	UE_LOG(LogScenoProtocol, Log, TEXT("[ScenoProtocol] Sous-systeme initialise : %d driver(s) de plugin charge(s)."), Loaded);
+	UE_LOG(LogScenoPatch, Log, TEXT("[ScenoProtocol] Sous-systeme initialise : %d driver(s) de plugin charge(s)."), Loaded);
 }
 
 void UScenoProtocolRegistry::Deinitialize()

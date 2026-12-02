@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "CoreMinimal.h"
+#include "ScenoLogs.h"
 
 #include "Containers/Ticker.h"
 #include "Components/StaticMeshComponent.h"
@@ -412,7 +413,7 @@ namespace
 
 		if (Subsystem == nullptr)
 		{
-			UE_LOG(LogScenoDmx, Error, TEXT("[ScenoDmx] Mesure terminee sans sous-systeme DMX."));
+			UE_LOG(LogScenoPatch, Error, TEXT("[ScenoDmx] Mesure terminee sans sous-systeme DMX."));
 			return;
 		}
 
@@ -420,7 +421,7 @@ namespace
 		const uint64 Received = Stats.ReceivedPackets;
 		const double LossPercent = Sent > 0 ? (100.0 * static_cast<double>(Sent - FMath::Min(Sent, Received)) / static_cast<double>(Sent)) : 0.0;
 
-		UE_LOG(LogScenoDmx, Display,
+		UE_LOG(LogScenoPatch, Display,
 			TEXT("[ScenoDmx] RESULTAT protocole=%s duree=%.1fs univers=%d hz=%.0f envoyes=%llu octets_envoyes=%llu recus=%llu ")
 			TEXT("perte=%.3f%% pertes_seq=%u malformes=%llu lectures_dechirees=%llu appliquees_modele=%llu appliquees_scene=%llu ")
 			TEXT("univers_servis=%d latence_modele_moy=%.3fms p99=%.3fms max=%.3fms ")
@@ -442,7 +443,7 @@ namespace
 	{
 		if (FScenoDmxMeasurement::Get().IsValid() && FScenoDmxMeasurement::Get()->bActive)
 		{
-			UE_LOG(LogScenoDmx, Warning, TEXT("[ScenoDmx] Mesure deja en cours."));
+			UE_LOG(LogScenoPatch, Warning, TEXT("[ScenoDmx] Mesure deja en cours."));
 			return;
 		}
 
@@ -456,14 +457,14 @@ namespace
 		UScenoDmxSubsystem* Subsystem = World != nullptr ? World->GetSubsystem<UScenoDmxSubsystem>() : nullptr;
 		if (Subsystem == nullptr)
 		{
-			UE_LOG(LogScenoDmx, Error, TEXT("[ScenoDmx] Aucun monde de jeu (lancer avec -game) : mesure impossible."));
+			UE_LOG(LogScenoPatch, Error, TEXT("[ScenoDmx] Aucun monde de jeu (lancer avec -game) : mesure impossible."));
 			return;
 		}
 
 		Subsystem->ResetStats();
 		if (!Subsystem->StartReceivers())
 		{
-			UE_LOG(LogScenoDmx, Error, TEXT("[ScenoDmx] Recepteurs non demarres : mesure annulee."));
+			UE_LOG(LogScenoPatch, Error, TEXT("[ScenoDmx] Recepteurs non demarres : mesure annulee."));
 			return;
 		}
 
@@ -478,7 +479,7 @@ namespace
 		Holder->Sender = MakeUnique<FScenoDmxSenderThread>(Protocol, 1, Holder->Universes, Holder->Hz, Duration);
 		Holder->Sender->StartThread();
 
-		UE_LOG(LogScenoDmx, Display,
+		UE_LOG(LogScenoPatch, Display,
 			TEXT("[ScenoDmx] Mesure demarree : %s, %d univers, %.0f Hz, %.1f s (boucle locale)."),
 			ScenoDmx::ProtocolName(Protocol), Holder->Universes, Holder->Hz, Duration);
 
@@ -505,12 +506,12 @@ namespace
 		UScenoDmxSubsystem* Subsystem = World != nullptr ? World->GetSubsystem<UScenoDmxSubsystem>() : nullptr;
 		if (Subsystem == nullptr)
 		{
-			UE_LOG(LogScenoDmx, Warning, TEXT("[ScenoDmx] Aucun sous-systeme DMX dans ce monde."));
+			UE_LOG(LogScenoPatch, Warning, TEXT("[ScenoDmx] Aucun sous-systeme DMX dans ce monde."));
 			return;
 		}
 
 		const FScenoDmxStats Stats = Subsystem->GetStats();
-		UE_LOG(LogScenoDmx, Display,
+		UE_LOG(LogScenoPatch, Display,
 			TEXT("[ScenoDmx] Etat : reception=%s univers=%d cibles=%d appliquees_modele=%llu appliquees_scene=%llu recus=%llu ")
 			TEXT("pertes_seq=%u malformes=%llu latence_modele moy=%.3fms p99=%.3fms max=%.3fms ")
 			TEXT("latence_scene dernier=%.2fms moy=%.2fms p99=%.2fms max=%.2fms"),
@@ -558,7 +559,7 @@ namespace
 			const FString Path = FPaths::Combine(Directory, TEXT("sceno_sacn_32univers_60hz.pcap"));
 			if (Writer.Save(Path))
 			{
-				UE_LOG(LogScenoDmx, Display, TEXT("[ScenoDmx] Capture sACN ecrite : %s (%d paquets, %d octets)."),
+				UE_LOG(LogScenoPatch, Display, TEXT("[ScenoDmx] Capture sACN ecrite : %s (%d paquets, %d octets)."),
 					*Path, Frames * Universes, Writer.Bytes.Num());
 			}
 		}
@@ -585,7 +586,7 @@ namespace
 			const FString Path = FPaths::Combine(Directory, TEXT("sceno_artnet_32univers_60hz.pcap"));
 			if (Writer.Save(Path))
 			{
-				UE_LOG(LogScenoDmx, Display, TEXT("[ScenoDmx] Capture Art-Net ecrite : %s (%d paquets, %d octets)."),
+				UE_LOG(LogScenoPatch, Display, TEXT("[ScenoDmx] Capture Art-Net ecrite : %s (%d paquets, %d octets)."),
 					*Path, Frames * Universes, Writer.Bytes.Num());
 			}
 		}
@@ -601,7 +602,7 @@ namespace
 	{
 		if (Args.Num() < 1)
 		{
-			UE_LOG(LogScenoDmx, Warning, TEXT("[ScenoDmx] Usage : Sceno.ReplayDmxCapture <fichier.pcap>."));
+			UE_LOG(LogScenoPatch, Warning, TEXT("[ScenoDmx] Usage : Sceno.ReplayDmxCapture <fichier.pcap>."));
 			return;
 		}
 
@@ -618,11 +619,11 @@ namespace
 		const FScenoReplayResult Result = ReplayCapture(Path, Protocol, Error);
 		if (!Error.IsEmpty())
 		{
-			UE_LOG(LogScenoDmx, Error, TEXT("[ScenoDmx] %s"), *Error);
+			UE_LOG(LogScenoPatch, Error, TEXT("[ScenoDmx] %s"), *Error);
 			return;
 		}
 
-		UE_LOG(LogScenoDmx, Display,
+		UE_LOG(LogScenoPatch, Display,
 			TEXT("[ScenoDmx] REJEU %s : paquets=%d acceptes=%d rejetes=%d univers=%d pertes_seq=%u."),
 			ScenoDmx::ProtocolName(Protocol), Result.Packets, Result.Accepted, Result.Rejected,
 			Result.Universes, Result.LostSequences);
@@ -704,7 +705,7 @@ namespace
 		TUniquePtr<FScenoDmxDemo>& Holder = FScenoDmxDemo::Get();
 		if (Holder.IsValid() && Holder->bActive)
 		{
-			UE_LOG(LogScenoDmx, Warning, TEXT("[ScenoDmx] Demonstration deja en cours."));
+			UE_LOG(LogScenoPatch, Warning, TEXT("[ScenoDmx] Demonstration deja en cours."));
 			return;
 		}
 
@@ -712,7 +713,7 @@ namespace
 		UScenoDmxSubsystem* Subsystem = World != nullptr ? World->GetSubsystem<UScenoDmxSubsystem>() : nullptr;
 		if (Subsystem == nullptr)
 		{
-			UE_LOG(LogScenoDmx, Error, TEXT("[ScenoDmx] Aucun monde de jeu : demonstration impossible."));
+			UE_LOG(LogScenoPatch, Error, TEXT("[ScenoDmx] Aucun monde de jeu : demonstration impossible."));
 			return;
 		}
 
@@ -734,7 +735,7 @@ namespace
 
 		if (Lasers.Num() == 0)
 		{
-			UE_LOG(LogScenoDmx, Error, TEXT("[ScenoDmx] Aucun UScenoLaserComponent dans la carte : rien a piloter."));
+			UE_LOG(LogScenoPatch, Error, TEXT("[ScenoDmx] Aucun UScenoLaserComponent dans la carte : rien a piloter."));
 			return;
 		}
 
@@ -898,7 +899,7 @@ namespace
 
 		if (!Subsystem->StartReceivers())
 		{
-			UE_LOG(LogScenoDmx, Error, TEXT("[ScenoDmx] Recepteurs non demarres : demonstration annulee."));
+			UE_LOG(LogScenoPatch, Error, TEXT("[ScenoDmx] Recepteurs non demarres : demonstration annulee."));
 			Holder.Reset();
 			return;
 		}
@@ -906,7 +907,7 @@ namespace
 		Holder->Sender = MakeUnique<FScenoDmxSenderThread>(EScenoDmxProtocol::Sacn, 1, 1, 60.f, Holder->Duration, true);
 		Holder->Sender->StartThread();
 
-		UE_LOG(LogScenoDmx, Display,
+		UE_LOG(LogScenoPatch, Display,
 			TEXT("[ScenoDmx] Demonstration demarree : %d laser(s), %d canaux patches (univers 1), %.1f s."),
 			BoundLasers, Holder->Targets.Num(), Holder->Duration);
 
@@ -924,14 +925,14 @@ namespace
 			{
 				FScreenshotRequest::RequestScreenshot(FString(TEXT("ScenoDmxDemoA")), false, false);
 				Current->bCapturedLow = true;
-				UE_LOG(LogScenoDmx, Display, TEXT("[ScenoDmx] Capture A demandee (t=%.1fs)."), Elapsed);
+				UE_LOG(LogScenoPatch, Display, TEXT("[ScenoDmx] Capture A demandee (t=%.1fs)."), Elapsed);
 			}
 
 			if (!Current->bCapturedHigh && Elapsed >= Current->Duration * 0.4)
 			{
 				FScreenshotRequest::RequestScreenshot(FString(TEXT("ScenoDmxDemoB")), false, false);
 				Current->bCapturedHigh = true;
-				UE_LOG(LogScenoDmx, Display, TEXT("[ScenoDmx] Capture B demandee (t=%.1fs)."), Elapsed);
+				UE_LOG(LogScenoPatch, Display, TEXT("[ScenoDmx] Capture B demandee (t=%.1fs)."), Elapsed);
 				UWorld* CaptureWorld = FindGameWorld();
 				UScenoDmxSubsystem* CaptureSubsystem = CaptureWorld != nullptr
 					? CaptureWorld->GetSubsystem<UScenoDmxSubsystem>() : nullptr;
@@ -939,7 +940,7 @@ namespace
 				{
 					for (const FName& Target : Current->Targets)
 					{
-						UE_LOG(LogScenoDmx, Display, TEXT("[ScenoDmx] Etat cible %s = %d"),
+						UE_LOG(LogScenoPatch, Display, TEXT("[ScenoDmx] Etat cible %s = %d"),
 							*Target.ToString(), CaptureSubsystem->GetTargetValue(Target));
 					}
 				}
@@ -949,7 +950,7 @@ namespace
 				{
 					if (Actor.IsValid())
 					{
-						UE_LOG(LogScenoDmx, Display, TEXT("[ScenoDmx] Rotation %s = %s"),
+						UE_LOG(LogScenoPatch, Display, TEXT("[ScenoDmx] Rotation %s = %s"),
 							*Actor->GetActorNameOrLabel(), *Actor->GetActorRotation().ToString());
 					}
 				}
@@ -968,7 +969,7 @@ namespace
 			if (TickSubsystem != nullptr)
 			{
 				const FScenoDmxStats Stats = TickSubsystem->GetStats();
-				UE_LOG(LogScenoDmx, Display,
+				UE_LOG(LogScenoPatch, Display,
 					TEXT("[ScenoDmx] DEMO RESULTAT duree=%.1fs cibles=%d appliquees_modele=%llu appliquees_scene=%llu ")
 					TEXT("latence_modele_moy=%.3fms p99=%.3fms max=%.3fms latence_scene_moy=%.2fms p99=%.2fms max=%.2fms"),
 					Current->Duration, Stats.BoundTargets, Stats.ModelAppliedFrames, Stats.SceneAppliedFrames,
@@ -977,7 +978,7 @@ namespace
 
 				for (const FName& Target : Current->Targets)
 				{
-					UE_LOG(LogScenoDmx, Display, TEXT("[ScenoDmx] DEMO cible=%s valeur_finale=%d"),
+					UE_LOG(LogScenoPatch, Display, TEXT("[ScenoDmx] DEMO cible=%s valeur_finale=%d"),
 						*Target.ToString(), TickSubsystem->GetTargetValue(Target));
 				}
 			}

@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "UScenoDmxSubsystem.h"
+#include "ScenoLogs.h"
 
 #include "Engine/World.h"
 #include "Net/ArtNetReceiver.h"
@@ -30,7 +31,7 @@ void UScenoDmxSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	}
 	ResetStats();
 
-	UE_LOG(LogScenoDmx, Log, TEXT("[ScenoDmx] Sous-systeme initialise (%d univers max, %d cibles)."),
+	UE_LOG(LogScenoPatch, Log, TEXT("[ScenoDmx] Sous-systeme initialise (%d univers max, %d cibles)."),
 		FScenoDmxBuffer::MaxUniverses, MaxTargets);
 }
 
@@ -78,7 +79,7 @@ bool UScenoDmxSubsystem::StartReceivers()
 	}
 	else
 	{
-		UE_LOG(LogScenoDmx, Error, TEXT("[ScenoDmx] sACN non demarre : %s"), *Error);
+		UE_LOG(LogScenoPatch, Error, TEXT("[ScenoDmx] sACN non demarre : %s"), *Error);
 	}
 
 	Error.Reset();
@@ -88,7 +89,7 @@ bool UScenoDmxSubsystem::StartReceivers()
 	}
 	else
 	{
-		UE_LOG(LogScenoDmx, Error, TEXT("[ScenoDmx] Art-Net non demarre : %s"), *Error);
+		UE_LOG(LogScenoPatch, Error, TEXT("[ScenoDmx] Art-Net non demarre : %s"), *Error);
 	}
 
 	bReceiversStarted = bAnyStarted;
@@ -97,7 +98,7 @@ bool UScenoDmxSubsystem::StartReceivers()
 		return false;
 	}
 
-	UE_LOG(LogScenoDmx, Log,
+	UE_LOG(LogScenoPatch, Log,
 		TEXT("[ScenoDmx] Reception active : sACN 5568 (%d groupe(s) multicast), Art-Net 6454."),
 		SacnReceiver->GetJoinedGroupCount());
 	return true;
@@ -127,7 +128,7 @@ int32 UScenoDmxSubsystem::EnsureTarget(FName Target, int32 Universe, int32 Addre
 
 	if (Targets.Num() >= MaxTargets)
 	{
-		UE_LOG(LogScenoDmx, Error, TEXT("[ScenoDmx] Plus de cible disponible (%d max)."), MaxTargets);
+		UE_LOG(LogScenoPatch, Error, TEXT("[ScenoDmx] Plus de cible disponible (%d max)."), MaxTargets);
 		return INDEX_NONE;
 	}
 

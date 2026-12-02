@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "CoreMinimal.h"
+#include "ScenoLogs.h"
 
 #include "AScenoHazeActor.h"
 #include "UScenoHazeComponent.h"
@@ -22,7 +23,6 @@
 #include "RHIGlobals.h"
 #include "UnrealClient.h"
 
-DEFINE_LOG_CATEGORY_STATIC(LogScenoPerf, Log, All);
 
 namespace
 {
@@ -94,7 +94,7 @@ namespace
 		const double MinFps = WorstMs > 0.0 ? 1000.0 / WorstMs : 0.0;
 		const double GpuMs = GGPUFrameTime > 0 ? FPlatformTime::ToMilliseconds(GGPUFrameTime) : 0.0;
 
-		UE_LOG(LogScenoPerf, Display,
+		UE_LOG(LogScenoRender, Display,
 			TEXT("[ScenoPerf] RESULTAT frames=%d densite=%.2f qualite=%s faisceaux=%s resolution=%s gpu=%s ms_moyen=%.2f ms_p99=%.2f "
 				 "fps_moyen=%.2f fps_1pct=%.2f fps_min=%.2f gpu_ms=%.2f"),
 			Count, Probe.Density, *QualityToString(Probe.Quality),
@@ -160,7 +160,7 @@ namespace
 			{
 				if (++Probe.FrameCount > 3600)
 				{
-					UE_LOG(LogScenoPerf, Error,
+					UE_LOG(LogScenoRender, Error,
 						TEXT("[ScenoPerf] Aucun AScenoHazeActor trouve : mesure annulee."));
 					return false;
 				}
@@ -184,7 +184,7 @@ namespace
 						++DestroyedBeams;
 					}
 				}
-				UE_LOG(LogScenoPerf, Display, TEXT("[ScenoPerf] Masquage : %d faisceau(x) detruit(s)."), DestroyedBeams);
+				UE_LOG(LogScenoRender, Display, TEXT("[ScenoPerf] Masquage : %d faisceau(x) detruit(s)."), DestroyedBeams);
 			}
 
 			HazeActor->ApplyQuality(Probe.Quality);
@@ -206,7 +206,7 @@ namespace
 						FNiagaraVariable(FNiagaraTypeDefinition::GetFloatDef(), Name), -1.f);
 				};
 
-				UE_LOG(LogScenoPerf, Display,
+				UE_LOG(LogScenoRender, Display,
 					TEXT("[ScenoPerf] Haze : systeme=%s instance=%d debit_lu=%.1f densite_lue=%.2f turbulence_lue=%.2f"),
 					*AssetName,
 					HazeActor->HazeParticles->GetSystemInstanceController().IsValid() ? 1 : 0,
@@ -214,7 +214,7 @@ namespace
 					ReadFloat(TEXT("User.Turbulence")));
 			}
 
-			UE_LOG(LogScenoPerf, Display,
+			UE_LOG(LogScenoRender, Display,
 				TEXT("[ScenoPerf] Scene prete : densite=%.2f qualite=%s faisceaux=%s, warmup %d images puis %d images mesurees."),
 				Probe.Density, *QualityToString(Probe.Quality),
 				Probe.bHideBeams ? TEXT("masques") : TEXT("actifs"),
@@ -249,7 +249,7 @@ namespace
 	{
 		if (GProbe.IsValid())
 		{
-			UE_LOG(LogScenoPerf, Warning, TEXT("[ScenoPerf] Mesure deja en cours."));
+			UE_LOG(LogScenoRender, Warning, TEXT("[ScenoPerf] Mesure deja en cours."));
 			return;
 		}
 

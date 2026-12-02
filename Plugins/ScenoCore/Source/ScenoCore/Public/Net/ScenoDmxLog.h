@@ -2,8 +2,6 @@
 
 #pragma once
 
-#include "CoreMinimal.h"
-#include "Logging/LogMacros.h"
-
-/** Journal du stack reseau DMX (sACN / Art-Net). */
-SCENOCORE_API DECLARE_LOG_CATEGORY_EXTERN(LogScenoDmx, Log, All);
+// Les categories de logs sont desormais declarees par sous-système (etape E03).
+// Conserve pour les inclusions existantes : LogScenoPatch vient de ScenoLogs.h.
+#include "ScenoLogs.h"

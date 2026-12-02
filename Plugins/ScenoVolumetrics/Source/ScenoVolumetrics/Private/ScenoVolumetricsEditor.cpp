@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "CoreMinimal.h"
+#include "ScenoLogs.h"
 
 #if WITH_EDITOR
 
@@ -47,7 +48,6 @@
 #include "NiagaraComponent.h"
 #include "NiagaraSystem.h"
 
-DEFINE_LOG_CATEGORY_STATIC(LogScenoVolumetricsEd, Log, All);
 
 namespace
 {
@@ -57,7 +57,7 @@ namespace
 		UNiagaraSystem* System = ScenoBuildHazeSystem();
 		if (System != nullptr)
 		{
-			UE_LOG(LogScenoVolumetricsEd, Log, TEXT("[ScenoVolumetrics] NS_ScenoHaze disponible."));
+			UE_LOG(LogScenoRender, Log, TEXT("[ScenoVolumetrics] NS_ScenoHaze disponible."));
 		}
 		return System;
 	}
@@ -84,10 +84,10 @@ namespace
 
 		if (Material == nullptr)
 		{
-			UE_LOG(LogScenoVolumetricsEd, Error, TEXT("[ScenoVolumetrics] Material non cree."));
+			UE_LOG(LogScenoRender, Error, TEXT("[ScenoVolumetrics] Material non cree."));
 			return nullptr;
 		}
-		UE_LOG(LogScenoVolumetricsEd, Log, TEXT("[ScenoVolumetrics] M1 : materiau cree (graph=%s)."),
+		UE_LOG(LogScenoRender, Log, TEXT("[ScenoVolumetrics] M1 : materiau cree (graph=%s)."),
 			Material->MaterialGraph != nullptr ? TEXT("oui") : TEXT("non"));
 
 		Material->PreEditChange(nullptr);
@@ -95,7 +95,7 @@ namespace
 		// Exigence du domaine Volume : fusion additive obligatoire.
 		Material->BlendMode = BLEND_Additive;
 		Material->PostEditChange();
-		UE_LOG(LogScenoVolumetricsEd, Log, TEXT("[ScenoVolumetrics] M2 : domaine Volume applique."));
+		UE_LOG(LogScenoRender, Log, TEXT("[ScenoVolumetrics] M2 : domaine Volume applique."));
 
 		// Albedo du milieu diffusant, pilote par parametre.
 		if (UMaterialExpressionVectorParameter* Albedo = Cast<UMaterialExpressionVectorParameter>(
@@ -116,11 +116,11 @@ namespace
 			Extinction->DefaultValue = 0.05f;
 			UMaterialEditingLibrary::ConnectMaterialProperty(Extinction, TEXT(""), MP_Opacity);
 		}
-		UE_LOG(LogScenoVolumetricsEd, Log, TEXT("[ScenoVolumetrics] M3 : expressions albedo/extinction liees."));
+		UE_LOG(LogScenoRender, Log, TEXT("[ScenoVolumetrics] M3 : expressions albedo/extinction liees."));
 
 		UMaterialEditingLibrary::LayoutMaterialExpressions(Material);
 		UMaterialEditingLibrary::RecompileMaterial(Material);
-		UE_LOG(LogScenoVolumetricsEd, Log, TEXT("[ScenoVolumetrics] M4 : recompilation demandee."));
+		UE_LOG(LogScenoRender, Log, TEXT("[ScenoVolumetrics] M4 : recompilation demandee."));
 
 		const FString Filename = FPackageName::LongPackageNameToFilename(
 			PackageName, FPackageName::GetAssetPackageExtension());
@@ -128,7 +128,7 @@ namespace
 		SaveArgs.TopLevelFlags = RF_Public | RF_Standalone;
 		SaveArgs.SaveFlags = SAVE_NoError;
 		UPackage::SavePackage(Package, Material, *Filename, SaveArgs);
-		UE_LOG(LogScenoVolumetricsEd, Log, TEXT("[ScenoVolumetrics] M5 : materiau sauvegarde."));
+		UE_LOG(LogScenoRender, Log, TEXT("[ScenoVolumetrics] M5 : materiau sauvegarde."));
 
 		return Material;
 	}
@@ -153,13 +153,13 @@ namespace
 		ULevelEditorSubsystem* LevelEditor = GEditor ? GEditor->GetEditorSubsystem<ULevelEditorSubsystem>() : nullptr;
 		if (LevelEditor == nullptr)
 		{
-			UE_LOG(LogScenoVolumetricsEd, Error, TEXT("[ScenoVolumetrics] LevelEditorSubsystem indisponible."));
+			UE_LOG(LogScenoRender, Error, TEXT("[ScenoVolumetrics] LevelEditorSubsystem indisponible."));
 			return;
 		}
 
 		if (!LevelEditor->NewLevel(TEXT("/Game/Maps/L_ScenoVolumetricTest")))
 		{
-			UE_LOG(LogScenoVolumetricsEd, Error, TEXT("[ScenoVolumetrics] Creation du niveau impossible."));
+			UE_LOG(LogScenoRender, Error, TEXT("[ScenoVolumetrics] Creation du niveau impossible."));
 			return;
 		}
 
@@ -232,7 +232,7 @@ namespace
 		}
 
 		LevelEditor->SaveCurrentLevel();
-		UE_LOG(LogScenoVolumetricsEd, Log, TEXT("[ScenoVolumetrics] L_ScenoVolumetricTest genere (20 faisceaux, point de vue mesure)."));
+		UE_LOG(LogScenoRender, Log, TEXT("[ScenoVolumetrics] L_ScenoVolumetricTest genere (20 faisceaux, point de vue mesure)."));
 	}
 
 	FAutoConsoleCommand BuildVolumetricTestCommand(
@@ -266,13 +266,13 @@ namespace
 		ULevelEditorSubsystem* LevelEditor = GEditor ? GEditor->GetEditorSubsystem<ULevelEditorSubsystem>() : nullptr;
 		if (LevelEditor == nullptr)
 		{
-			UE_LOG(LogScenoVolumetricsEd, Error, TEXT("[ScenoVolumetrics] LevelEditorSubsystem indisponible."));
+			UE_LOG(LogScenoRender, Error, TEXT("[ScenoVolumetrics] LevelEditorSubsystem indisponible."));
 			return;
 		}
 
 		if (!LevelEditor->NewLevel(TEXT("/Game/Maps/L_ScenoLaserTest")))
 		{
-			UE_LOG(LogScenoVolumetricsEd, Error, TEXT("[ScenoVolumetrics] Creation du niveau impossible."));
+			UE_LOG(LogScenoRender, Error, TEXT("[ScenoVolumetrics] Creation du niveau impossible."));
 			return;
 		}
 
@@ -413,7 +413,7 @@ namespace
 		}
 
 		LevelEditor->SaveCurrentLevel();
-		UE_LOG(LogScenoVolumetricsEd, Log, TEXT("[ScenoVolumetrics] L_ScenoLaserTest genere (4 lasers + 4 pyro)."));
+		UE_LOG(LogScenoRender, Log, TEXT("[ScenoVolumetrics] L_ScenoLaserTest genere (4 lasers + 4 pyro)."));
 	}
 
 	FAutoConsoleCommand BuildLaserTestCommand(
@@ -428,10 +428,10 @@ namespace
 		{
 			if (Sys == nullptr)
 			{
-				UE_LOG(LogScenoVolumetricsEd, Log, TEXT("[DiagNiagara] %s : introuvable."), Label);
+				UE_LOG(LogScenoRender, Log, TEXT("[DiagNiagara] %s : introuvable."), Label);
 				return;
 			}
-			UE_LOG(LogScenoVolumetricsEd, Log, TEXT("[DiagNiagara] %s : ready=%d handles=%d."),
+			UE_LOG(LogScenoRender, Log, TEXT("[DiagNiagara] %s : ready=%d handles=%d."),
 				Label, Sys->IsReadyToRun() ? 1 : 0, Sys->GetEmitterHandles().Num());
 			for (FNiagaraEmitterHandle& Handle : Sys->GetEmitterHandles())
 			{
@@ -443,7 +443,7 @@ namespace
 				{
 					if (Script != nullptr)
 					{
-						UE_LOG(LogScenoVolumetricsEd, Log, TEXT("[DiagNiagara]   %s : etat=%d octets=%d."),
+						UE_LOG(LogScenoRender, Log, TEXT("[DiagNiagara]   %s : etat=%d octets=%d."),
 							*Script->GetName(), (int32)Script->GetLastCompileStatus(),
 							Script->GetVMExecutableData().ByteCode.GetLength());
 					}

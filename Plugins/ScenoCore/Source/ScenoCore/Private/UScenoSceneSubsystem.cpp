@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "UScenoSceneSubsystem.h"
+#include "ScenoLogs.h"
 
 #include "ScenoCoreLog.h"
 
@@ -24,6 +25,8 @@ FScenoEntityId UScenoSceneSubsystem::SpawnEntity(const FScenoTransform& LocalTra
 	const FTransform World = Registry.GetWorldTransform(Id);
 	Octree->Insert(Id, World.GetLocation());
 	OnSceneChanged.Broadcast();
+	UE_LOG(LogScenoScene, Verbose, TEXT("[ScenoScene] entite creee : id=%lld parent=%lld"),
+		Id.Value, Parent.Value);
 	return Id;
 }
 
@@ -50,6 +53,8 @@ void UScenoSceneSubsystem::RemoveEntity(FScenoEntityId Id)
 	}
 	Registry.Destroy(Id);
 	OnSceneChanged.Broadcast();
+	UE_LOG(LogScenoScene, Verbose, TEXT("[ScenoScene] entites retirees : id=%lld nombre=%d"),
+		Id.Value, ToRemove.Num());
 }
 
 bool UScenoSceneSubsystem::AttachEntity(FScenoEntityId Child, FScenoEntityId Parent)

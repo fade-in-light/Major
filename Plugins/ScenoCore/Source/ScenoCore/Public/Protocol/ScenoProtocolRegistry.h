@@ -3,12 +3,12 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "ScenoLogs.h"
 #include "Protocol/IScenoProtocolDriver.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 
 #include "ScenoProtocolRegistry.generated.h"
 
-DECLARE_LOG_CATEGORY_EXTERN(LogScenoProtocol, Log, All);
 
 /** Entree du registre : driver + module d'origine (diagnostic / dechargement). */
 struct FScenoRegisteredDriver

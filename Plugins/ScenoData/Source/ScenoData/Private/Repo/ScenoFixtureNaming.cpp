@@ -127,33 +127,45 @@ bool ScenoFixtureNaming::IsWellFormed(const FString& Label)
 	return true;
 }
 
+FString ScenoFixtureNaming::TypeToken(const FString& TypeId)
+{
+	return NormalizeTypeToken(TypeId);
+}
+
 bool ScenoFixtureNaming::IsLegacyLabel(const FString& Label)
 {
-	FString TypeToken;
+	FString Token;
 	FString Suffix;
-	if (!SplitLabel(Label, TypeToken, Suffix))
+	if (!SplitLabel(Label, Token, Suffix))
 	{
 		return false;
 	}
 	return Suffix.Len() == LegacySuffixLength && IsDigits(Suffix);
 }
 
-bool ScenoFixtureNaming::IsLegacyLabelFor(const FString& Label, const FString& TypeId,
-	const FVector& ActorLocationCm, const FVector& FixtureLocationCm, double ToleranceCm)
+FString ScenoFixtureNaming::LegacyTypeToken(const FString& Label)
 {
-	FString TypeToken;
+	FString Token;
 	FString Suffix;
-	if (!SplitLabel(Label, TypeToken, Suffix))
+	if (!SplitLabel(Label, Token, Suffix))
 	{
-		return false;
+		return FString();
 	}
 	if (Suffix.Len() != LegacySuffixLength || !IsDigits(Suffix))
 	{
-		return false;
+		return FString();
 	}
-	if (TypeToken != NormalizeTypeToken(TypeId))
+	return Token;
+}
+
+bool ScenoFixtureNaming::IsLegacyLabelFor(const FString& Label, const FString& TypeId,
+	const FVector& ActorLocationCm, const FVector& FixtureLocationCm, double ToleranceCm)
+{
+	if (LegacyTypeToken(Label) != NormalizeTypeToken(TypeId))
 	{
 		return false;
 	}
-	return ActorLocationCm.Equals(FixtureLocationCm, ToleranceCm);
+	return LegacyTypeToken(Label).IsEmpty()
+		? false
+		: ActorLocationCm.Equals(FixtureLocationCm, ToleranceCm);
 }
