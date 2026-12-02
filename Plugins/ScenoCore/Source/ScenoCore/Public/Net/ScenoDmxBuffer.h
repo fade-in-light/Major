@@ -44,7 +44,7 @@ struct FScenoDmxUniverse
 };
 
 /**
- * Double buffer a 32 univers.
+ * Double buffer a 512 univers (meme limite que le patch : un vrai show depasse 32).
  *
  * Chaque univers possede DEUX trames completes : le thread recepteur ecrit toujours dans la
  * trame inactive, puis bascule l'index actif par un echange atomique. Le thread de rendu copie
@@ -57,7 +57,7 @@ struct FScenoDmxUniverse
 class SCENOCORE_API FScenoDmxBuffer
 {
 public:
-	static constexpr int32 MaxUniverses = 32;
+	static constexpr int32 MaxUniverses = 512;
 
 	FScenoDmxBuffer() = default;
 	FScenoDmxBuffer(const FScenoDmxBuffer&) = delete;

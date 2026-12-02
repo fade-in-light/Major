@@ -31,6 +31,15 @@ Le parseur divise les millimètres du MVR par 1000 ; le modèle mémoire travail
 centimètres, l'import multiplie donc par 100. Une `Location` de `1000, 2000, 3000` mm arrive à
 `100, 200, 300` cm, soit `1, 2, 3` m une fois converti par `ScenoChangeApplier`.
 
+**Repère : le fichier porte le repère du modèle, sans miroir.** X, Y et Z gardent leur signe,
+le lacet restant `atan2` de l'axe X local. La tentation d'inverser Y à la frontière (parce
+qu'Unreal est gauche et MVR droitier) rendait les deux bouts incohérents : l'export écrivait
+`-Y` là où l'import relisait `-Y`, donc un aller-retour se validait tout seul pendant qu'un
+fichier ouvert dans un autre outil montrait la scène mirroirée. La règle est écrite une fois
+dans `ParseMvrMatrix` et une fois dans `FMvrWriter`, et vérifiée par
+`Sceno.Catalog.MvrFrame` sur des valeurs fixes (100/200/300 cm → `1000,2000,3000` mm et lacet
+90° → axe local `(0, 1, 0)`).
+
 ## 3. Identifiants et ré-import
 
 Le MVR ne porte pas d'identifiant stable lisible (le parseur en fabrique un à chaque lecture).
@@ -55,7 +64,7 @@ Journal : `LogScenoImport`, `[ScenoImport] mvr fixtures=<n> ok=<n> unknown=<n> s
 | `Wide.mvr` (2 calques, 4 fixtures) | 4 lues, 4 écrites, 2 calques créés |
 | Ré-import de `Small.mvr` | 0 écrite, 2 reconnues, calques réutilisés |
 | Undo d'un import | une seule entrée ; 0 fixture et 0 calque après annulation, tout revient au redo |
-| Suite `Sceno` | **140 tests** |
+| Suite `Sceno` | **141 tests** |
 
 ## 7. Le fichier réel, et ce qu'il a révélé
 
@@ -84,16 +93,14 @@ univers 1 adresse 1, et l'écriture en lot refusait l'import entier pour chevauc
 | Calques créés | **25** |
 | Types résolus | 47 (Esprite + Spiider préchargés), **99 inconnus** listés |
 | Durée | **103 ms** pour 146 fixtures (critère du plan : < 5 s pour 120) |
-| Coordonnées | Esprite : matrice `{-1500,-1000,8524}` mm → `(-150, +100, 852,4)` cm, lacet 180° |
-| Rotation | Spiider : matrice `{0,1,0}{-1,0,0}` → lacet **-90°** |
+| Coordonnées | Esprite : matrice `{-1500,-1000,8524}` mm → `(-150, -100, 852,4)` cm, lacet 180° |
+| Rotation | Spiider : matrice `{0,1,0}{-1,0,0}` → lacet **+90°** |
 | Patch | adresse absolue 20993 → univers **42** adresse **1** |
 | Ré-import | 0 écrite, 146 reconnues, aucune entrée d'undo créée |
 | Undo | 146 fixtures et 25 calques retirés en une action |
 
-Convention de repère, choisie et documentée dans `MvrParser.cpp` : MVR est droitier, Z vers le
-haut ; Unreal est gauche. On garde X et Z, on inverse Y, ce qui inverse le lacet. Les rotations
-hors lacet (pitch/roll) ne sont pas extraites : les matrices du fichier réel sont un lacet plus
-un miroir.
+Les rotations hors lacet (pitch/roll) ne sont pas extraites : les matrices du fichier réel
+sont un lacet, éventuellement avec un miroir interne que le calcul de lacet absorbe.
 
 ## 8. Export (E14)
 
@@ -108,6 +115,7 @@ une archive MVR 1.5 :
 | Patch | adresse **absolue** `(univers-1)*512 + adresse` |
 | Divers | `FixtureID` à partir de 1001, `uuid` généré, `UnitNumber=0` |
 | Écriture | `FMvrWriter::WriteToFile` (ZIP, `GeneralSceneDescription.xml`) — éditeur uniquement |
+| Repère | coordonnées et lacet du modèle, sans miroir (voir §2) |
 
 Avertissements **non bloquants** (un fichier incomplet mais lisible vaut mieux qu'un refus) :
 type absent de la bibliothèque, chevauchement de patch calculé avec le footprint du mode porté,

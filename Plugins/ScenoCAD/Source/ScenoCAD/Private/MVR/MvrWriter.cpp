@@ -60,11 +60,10 @@ FString FMvrWriter::WriteToString(const FScenoMvrScene& Scene)
 
 		for (const FScenoFixtureInstance& Fixture : Layer.Fixtures)
 		{
-			// Metres memoire -> millimetres MVR ; Y inverse par le miroir du repere (cf. parseur).
-			const FVector LocationMm = FVector(Fixture.Transform.GetLocation().X,
-				-Fixture.Transform.GetLocation().Y,
-				Fixture.Transform.GetLocation().Z) * 1000.0;
-			const double YawDegrees = -Fixture.Transform.Rotator().Yaw;
+			// Metres memoire -> millimetres MVR, sans miroir : le fichier porte le repere du
+			// modele tel quel (regle unique, cf. `ParseMvrMatrix`).
+			const FVector LocationMm = Fixture.Transform.GetLocation() * 1000.0;
+			const double YawDegrees = Fixture.Transform.Rotator().Yaw;
 			const double Yaw = FMath::DegreesToRadians(YawDegrees);
 			const double Cos = FMath::Cos(Yaw);
 			const double Sin = FMath::Sin(Yaw);

@@ -61,11 +61,14 @@ static bool ReadXmlContentMvr(const FString& FilePath, FString& OutXml, FScenoIm
  * Matrice MVR : quatre lignes de trois nombres `{a,b,c}{d,e,f}{g,h,i}{tx,ty,tz}`.
  * Lignes 1 a 3 = axes locaux (millimetres), ligne 4 = translation en millimetres.
  *
- * Passage vers Unreal : MVR est droitier, Z vers le haut ; Unreal est gauche
- * mais Z vers le haut aussi. On garde X et Z et on inverse Y, ce qui impose
- * d'inverser le lacet (`atan2` de l'axe X local, pris en sens contraire). Les
- * rotations hors lacet ne sont pas extraites : les matrices des fichiers reels
- * sont des lacets plus un miroir.
+ * Repere : le fichier porte le repere du modele, sans miroir. X, Y et Z gardent
+ * leur signe et le lacet reste `atan2` de l'axe X local. Une scene MVR est
+ * techniquement droitiere alors qu'Unreal est gauche, mais retourner un axe a la
+ * frontiere fait apparaitre des scenes mirror aux deux bouts sans que personne ne
+ * sache plus quel fichier de reference dit vrai. On garde donc une regle unique,
+ * ecrite ici et dans `MvrWriter`, verifiee par `Sceno.Catalog.MvrFrame` sur des
+ * coordonnees fixes.
+ * Les rotations hors lacet ne sont pas extraites.
  */
 static FTransform ParseMvrMatrix(const FString& Text)
 {
@@ -91,8 +94,8 @@ static FTransform ParseMvrMatrix(const FString& Text)
 	const double YawDegrees = FMath::RadiansToDegrees(FMath::Atan2(AxisY, AxisX));
 
 	FTransform Transform;
-	Transform.SetLocation(FVector(Numbers[9], -Numbers[10], Numbers[11]) / 1000.0);
-	Transform.SetRotation(FRotator(0.0, -YawDegrees, 0.0).Quaternion());
+	Transform.SetLocation(FVector(Numbers[9], Numbers[10], Numbers[11]) / 1000.0);
+	Transform.SetRotation(FRotator(0.0, YawDegrees, 0.0).Quaternion());
 	Transform.SetScale3D(FVector::OneVector);
 	return Transform;
 }

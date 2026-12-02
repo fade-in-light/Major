@@ -326,6 +326,7 @@ Convention de lecture de chaque étape :
 - **Preuve** : deux fichiers comparés + test d'aller-retour.
 - **Risques** : si les GDTF ne sont pas embarqués, l'export est incomplet pour un tiers → décider de la politique (embarquer ou référencer).
 → **Réalisée le 2 décembre 2026** : `FScenoMvrExporter` lit la base du projet (calques, fixtures, types) et `FMvrWriter` écrit une archive MVR 1.5 : matrices millimétriques, `GDTFSpec`/`GDTFMode` en éléments, adresse DMX absolue, `FixtureID`, `uuid`. Les problèmes non bloquants (type absent, chevauchement de patch calculé avec le footprint du mode, fixture sans calque) sont signalés sans empêcher l'écriture. `Sceno.Catalog.MvrExport` vérifie l'aller-retour complet : univers 1/42/62, adresses 1/190/512, lacets 0°/90°/-45°, positions à 0,1 cm, types retrouvés par nom de fiche. Voir [`Docs/Mvr.md`](Docs/Mvr.md) §8. Reste : GDTF embarqués, noms de fixtures, menu d'export, lecture des truss.
+- **Correction du 2 décembre 2026** : l'export inversait Y (`-Y` en position et en matrice) ; il écrit désormais le repère du modèle tel quel, et `Sceno.Catalog.MvrFrame` le vérifie sur des valeurs fixes (`100,200,300` cm → `1000,2000,3000` mm, lacet 90° → axe local `(0,1,0)`) au lieu du seul aller-retour. `FScenoDmxBuffer::MaxUniverses` passe de 32 à 512, comme le patch.
 
 #### E15 — Accessoires et bibliothèque (gobos, gélatines, diffuseurs)
 - **Objectif** : que le rendu ressemble à la réalité (un gobo, une gélatine, un diffuseur changent tout).

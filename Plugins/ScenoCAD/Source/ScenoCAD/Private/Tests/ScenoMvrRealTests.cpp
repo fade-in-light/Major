@@ -139,9 +139,9 @@ bool FScenoMvrRealTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("adresse absolue 20993 -> univers"), Esprite->Universe, 42);
 		TestEqual(TEXT("adresse absolue 20993 -> adresse"), Esprite->Address, 1);
 		TestEqual(TEXT("mode lu"), Esprite->DmxMode, FString(TEXT("Mode 1 - Standard 16 bit")));
-		// Matrice {-1500,-1000,8524} mm ; Y miroir -> +100 cm.
+		// Matrice {-1500,-1000,8524} mm, sans miroir : le fichier porte le repere du modele.
 		TestEqual(TEXT("X (cm)"), static_cast<float>(Esprite->Location.X), -150.0f, 0.5f);
-		TestEqual(TEXT("Y (cm)"), static_cast<float>(Esprite->Location.Y), 100.0f, 0.5f);
+		TestEqual(TEXT("Y (cm)"), static_cast<float>(Esprite->Location.Y), -100.0f, 0.5f);
 		TestEqual(TEXT("Z (cm)"), static_cast<float>(Esprite->Location.Z), 852.4f, 0.5f);
 		// Matrice {-1,0,0}{0,-1,0} : demi-tour.
 		TestEqual(TEXT("lacet"), static_cast<float>(FMath::Abs(Esprite->Rotation.Yaw)), 180.0f, 0.5f);
@@ -154,10 +154,10 @@ bool FScenoMvrRealTest::RunTest(const FString& Parameters)
 	});
 	if (TestNotNull(TEXT("Spiider univers 41 adresse 190"), Spiider))
 	{
-		// Matrice {0,1,0}{-1,0,0} : 90 degres, inverses par le miroir Y.
-		TestEqual(TEXT("lacet -90"), static_cast<float>(Spiider->Rotation.Yaw), -90.0f, 0.5f);
+		// Matrice {0,1,0}{-1,0,0} : 90 degres, signe conserve.
+		TestEqual(TEXT("lacet 90"), static_cast<float>(Spiider->Rotation.Yaw), 90.0f, 0.5f);
 		TestEqual(TEXT("X (cm)"), static_cast<float>(Spiider->Location.X), 482.3f, 0.5f);
-		TestEqual(TEXT("Y (cm)"), static_cast<float>(Spiider->Location.Y), 200.0f, 0.5f);
+		TestEqual(TEXT("Y (cm)"), static_cast<float>(Spiider->Location.Y), -200.0f, 0.5f);
 	}
 
 	// --- duree --------------------------------------------------------------
