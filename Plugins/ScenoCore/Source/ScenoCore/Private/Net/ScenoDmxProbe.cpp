@@ -843,7 +843,10 @@ namespace
 
 			if (DemoCube != nullptr)
 			{
+#if WITH_EDITOR
+				// Label d'editeur : l'API n'existe pas en runtime (WITH_EDITOR=0).
 				DemoCube->SetActorLabel(TEXT("DMXTestCube"));
+#endif
 				if (UStaticMeshComponent* MeshComponent = DemoCube->GetStaticMeshComponent())
 				{
 					MeshComponent->SetMobility(EComponentMobility::Movable);

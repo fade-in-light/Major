@@ -92,6 +92,27 @@ Ces décisions conditionnent toutes les étapes suivantes. Elles doivent être p
 - *Option B* : rester dans l'éditeur Unreal (rapide, mais ce n'est pas « une application » ; interdit de redistribution commerciale en éditeur).
 - *Option C* : hybride — module `ScenoUI` scindé en `ScenoUI` (runtime, panneaux) + `ScenoUIEditor` (onglet, commandes éditeur). C'est le chemin le moins coûteux pour arriver à A.
 
+→ **Décision (2 décembre 2026) : option C, avec A comme livrable.** L'application visée est `ScenoSuite.exe` (cible `ScenoSuite`, modules `Runtime`) ; l'onglet d'éditeur reste l'atelier de production interne. La règle qui découle de ce choix :
+
+> Aucun module `Runtime` ne dépend de `UnrealEd`, `LevelEditor`, `ToolMenus`, `EditorStyle`, ne lit `GEditor` ni `GEditorLayoutIni`. Ce qui a besoin de l'éditeur est derrière `#if WITH_EDITOR` ou vit dans un module `Editor`.
+
+**Inventaire de la scission (mesuré le 2 décembre 2026)** — 12 fichiers sur ~196 touchaient une API éditeur ; après classement, 8 seulement en dépendent réellement (`IConsoleManager` est une API runtime, pas éditeur) :
+
+| Fichier | API éditeur en cause | Module | Traitement |
+|---|---|---|---|
+| `ScenoApp/…/SScenoMainWindow.cpp` | `GEditorLayoutIni`, `Editor.h` | ScenoApp (Runtime) | ini propre `Saved/Config/ScenoAppLayout.ini` |
+| `ScenoApp/…/ScenoAppCommands.cpp` | `FAppStyle` | ScenoApp (Runtime) | style propre `FScenoAppStyle` |
+| `ScenoApp/…/ScenoAppModule.cpp` | `SlateApplication`, console | ScenoApp (Runtime) | aucune dépendance éditeur |
+| `ScenoUI/…/ScenoWorkspace.cpp` | `FAppStyle`, `GEditor`, labels d'acteur | ScenoUI (Editor) | reste côté éditeur ; les panneaux runtime iront dans `ScenoUIEditor`/`ScenoUIRuntime` (E09) |
+| `ScenoUI/…/ScenoUIModule.cpp` | `ToolMenus` | ScenoUI (Editor) | idem |
+| `ScenoVolumetrics/…/ScenoLaserProbe.cpp` | `GEditor`, `GetActorLabel`, `GetLastCompileStatus` | ScenoVolumetrics (Runtime) | `#if WITH_EDITOR` + `ScenoActorLabel::Of` |
+| `ScenoVolumetrics/…/ScenoVolumetricsEditor.cpp` | `GEditor`, `ULevelEditorSubsystem` | ScenoVolumetrics (Runtime) | déjà entièrement sous `#if WITH_EDITOR` |
+| `ScenoCore/…/ScenoDmxProbe.cpp`, `…/ScenoTrackingMapBuilder.cpp` | `SetActorLabel` | ScenoCore (Runtime) | `#if WITH_EDITOR` |
+| `ScenoMarket/…/MarketTests.cpp` | chaîne de chemin seulement | ScenoMarket (Runtime) | faux positif |
+| `ScenoCore/…` 5 fichiers avec `IConsoleManager` | — | Runtime | faux positif : `IConsoleManager` est dans `Core` |
+
+**Preuve que la frontière tient** : `Build.bat ScenoSuite Win64 Development` (cible Game, sans éditeur) passe à **exit 0** après correction de 5 fichiers ; la cible éditeur et les 113 tests restent verts. Ce build fait partie du contrôle de chaque étape à partir de maintenant.
+
 **D2 — Source de vérité**
 Aujourd'hui : la base SQLite (`Saved/ScenoData/sceno.db`) stocke les fixtures, mais le niveau Unreal stocke les acteurs. Deux sources = désynchronisation garantie (le niveau n'est pas sauvegardé par le dépôt de fixtures).
 → Décision à prendre : **la base est la source de vérité** ; le niveau Unreal est une *projection* reconstruite à l'ouverture (`SyncSceneFromCache`). Corollaire : les acteurs ne doivent jamais être édités directement dans le niveau sans repasser par la base.
@@ -147,6 +168,8 @@ Convention de lecture de chaque étape :
 - **Critères d'acceptation** : décision écrite en §3 ; aucun fichier de `ScenoUI` non classé ; budget de temps estimé.
 - **Preuve** : ce document mis à jour + tableau de scission.
 - **Risques** : choisir B puis découvrir qu'il faut A pour livrer → refonte. C'est pourquoi cette étape est bloquante.
+
+→ **Réalisée le 2 décembre 2026** : décision D1 écrite en §3 (option C, livrable A) avec le tableau fichier → module cible ; 5 fichiers corrigés pour sortir l'API éditeur des modules `Runtime` ; `Build.bat ScenoSuite Win64 Development` = **exit 0**, cible éditeur = **exit 0**, **113/113 tests**. Reste hors E01 : scinder `ScenoUI` en panneaux runtime + commandes éditeur, prévu avec E09.
 
 #### E02 — Conventions : unités, repère, nommage, versionnage
 - **Objectif** : éliminer les ambiguïtés d'unités (cm UE vs m métier) et poser un dépôt git.

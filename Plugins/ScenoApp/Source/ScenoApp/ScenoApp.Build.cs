@@ -13,14 +13,12 @@ public class ScenoApp : ModuleRules
 			"Core", "CoreUObject", "Engine"
 		});
 
-		// Slate : fenetre, docking (FTabManager), style, commandes.
-		// EditorStyle : FAppStyle, utilise comme jeu de style parent des commandes.
-		// UnrealEd : hebergement de la fenetre dans l'editeur tant que E01 (scission
-		// runtime/editeur) n'est pas faite.
+		// Module Runtime (decision D1) : aucune dependance editeur. Slate suffit pour
+		// la fenetre, le docking (FTabManager) et les commandes ; FLayoutSaveRestore
+		// vient de Slate et prend un fichier ini quelconque, pas celui de l'editeur.
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
-			"Slate", "SlateCore", "InputCore", "EditorStyle", "ToolMenus", "UnrealEd",
-			"Projects", "ScenoCore"
+			"Slate", "SlateCore", "InputCore", "Projects", "ScenoCore"
 		});
 	}
 }

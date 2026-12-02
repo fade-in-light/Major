@@ -275,6 +275,33 @@ toucher aux signatures.
 La même règle vaut pour les catégories de journalisation : **une seule définition par
 catégorie dans tout le projet**, dans le module propriétaire. Voir [`Logs.md`](Logs.md).
 
+### 9.2 Frontière runtime / éditeur
+
+Décision D1 (`App.md` §3) : l'application livrée est la cible `ScenoSuite` (modules
+`Runtime`) ; l'éditeur est l'atelier de production.
+
+> Aucun module `Runtime` ne dépend de `UnrealEd`, `LevelEditor`, `ToolMenus`,
+> `EditorStyle`, ne lit `GEditor` ni `GEditorLayoutIni`.
+
+Ce qui a besoin de l'éditeur passe par un `#if WITH_EDITOR` local, ou vit dans un
+module de type `Editor`. Trois API piègent parce qu'elles ont l'air ordinaires :
+
+| API | Statut réel |
+|---|---|
+| `IConsoleManager`, `FActorSpawnParameters` | **runtime** (Core / Engine) — pas un problème |
+| `AActor::GetActorLabel` / `SetActorLabel` | éditeur seulement → `ScenoActorLabel::Of(Actor)` pour les messages, `#if WITH_EDITOR` pour les labels posés |
+| `GEditor`, `ULevelEditorSubsystem`, `UNiagaraScript::GetLastCompileStatus`, `FAppStyle` | éditeur seulement |
+
+Le contrôle qui empêche la dette de revenir, à lancer avec le build éditeur :
+
+```
+Build.bat ScenoSuite Win64 Development -Project="<projet>/ScenoSuite.uproject"
+```
+
+Il doit rester à `exit 0`. Les erreurs qu'il révèle ne sont pas théoriques : le premier
+passage a trouvé 5 fichiers (labels d'acteur, état de compilation Niagara), corrigés en
+`#if WITH_EDITOR` ou via `ScenoActorLabel`.
+
 Règles de versionnage :
 
 - Un commit = une étape du plan, message en français décrivant le *pourquoi*.

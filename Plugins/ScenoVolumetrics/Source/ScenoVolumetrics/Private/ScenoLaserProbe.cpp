@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "CoreMinimal.h"
+#include "ScenoActorLabel.h"
 #include "ScenoLogs.h"
 
 #include "UScenoLaserComponent.h"
@@ -308,7 +309,7 @@ namespace
 				};
 				UE_LOG(LogScenoRender, Display,
 					TEXT("[ScenoLaserPerf] Pyro %s : systeme=%s actif=%d instance=%d rate_lu=%.0f hauteur_lue=%.0f"),
-					*It->GetActorLabel(), *AssetName, Niagara->IsActive() ? 1 : 0,
+					*ScenoActorLabel::Of(*It), *AssetName, Niagara->IsActive() ? 1 : 0,
 					Niagara->GetSystemInstanceController().IsValid() ? 1 : 0,
 					ReadFloat(TEXT("User.Rate")), ReadFloat(TEXT("User.Height")));
 			}
@@ -445,12 +446,19 @@ namespace
 				if (UNiagaraComponent* Niagara = It->FindComponentByClass<UNiagaraComponent>())
 				{
 					UNiagaraSystem* System = Niagara->GetAsset();
-					UNiagaraScript* SystemSpawn = System != nullptr ? System->GetSystemSpawnScript() : nullptr;
+					// Etat de compilation du script de spawn : API d'editeur uniquement.
+					int32 SpawnCompileStatus = -1;
+#if WITH_EDITOR
+					if (UNiagaraScript* SystemSpawn = System != nullptr ? System->GetSystemSpawnScript() : nullptr)
+					{
+						SpawnCompileStatus = static_cast<int32>(SystemSpawn->GetLastCompileStatus());
+					}
+#endif
 					UE_LOG(LogScenoRender, Display,
 						TEXT("[ScenoLaserPerf] Activation pyro %s : systeme=%s ready=%d spawn_script=%d."),
-						*It->GetActorLabel(), System != nullptr ? *System->GetName() : TEXT("aucun"),
+						*ScenoActorLabel::Of(*It), System != nullptr ? *System->GetName() : TEXT("aucun"),
 						System != nullptr && System->IsReadyToRun() ? 1 : 0,
-						SystemSpawn != nullptr ? (int32)SystemSpawn->GetLastCompileStatus() : -1);
+						SpawnCompileStatus);
 					Niagara->Activate(true);
 					Niagara->SetPaused(false);
 				}
@@ -481,7 +489,7 @@ namespace
 				{
 					UE_LOG(LogScenoRender, Display,
 						TEXT("[ScenoLaserPerf] Capture pyro %s : actif=%d instance=%d ready=%d"),
-						*It->GetActorLabel(), Niagara->IsActive() ? 1 : 0,
+						*ScenoActorLabel::Of(*It), Niagara->IsActive() ? 1 : 0,
 						Niagara->GetSystemInstanceController().IsValid() ? 1 : 0,
 						Niagara->GetAsset() != nullptr && Niagara->GetAsset()->IsReadyToRun() ? 1 : 0);
 				}
@@ -522,7 +530,7 @@ namespace
 				Pawn->SetActorRotation(Look);
 				PC->SetControlRotation(Look);
 				UE_LOG(LogScenoRender, Display, TEXT("[ScenoLaserPerf] Vue rapprochee %s depuis %s (cible %s)."),
-					*PyroActor->GetActorLabel(), *CamPos.ToString(), *Target.ToString());
+					*ScenoActorLabel::Of(PyroActor), *CamPos.ToString(), *Target.ToString());
 			}
 			FScreenshotRequest::RequestScreenshot(FString(TEXT("ScenoPyroCloseUp")), false, false);
 		}

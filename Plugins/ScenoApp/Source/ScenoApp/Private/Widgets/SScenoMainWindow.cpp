@@ -2,8 +2,9 @@
 
 #include "Widgets/SScenoMainWindow.h"
 
+#include "Misc/Paths.h"
+
 #include "Commands/ScenoAppCommands.h"
-#include "Editor.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Framework/Docking/LayoutService.h"
 #include "Framework/Docking/TabManager.h"
@@ -21,6 +22,18 @@
 #include "Widgets/Text/STextBlock.h"
 
 #define LOCTEXT_NAMESPACE "ScenoApp"
+
+namespace
+{
+	/**
+	 * Fichier de disposition propre a l'application, dans Saved/Config.
+	 * Il ne depend pas de l'editeur : la fenetre doit pouvoir tourner en runtime.
+	 */
+	FString ScenoLayoutIniFile()
+	{
+		return FPaths::ProjectSavedDir() / TEXT("Config/ScenoAppLayout.ini");
+	}
+}
 
 void SScenoMainWindow::Construct(const FArguments& InArgs)
 {
@@ -61,13 +74,13 @@ void SScenoMainWindow::Construct(const FArguments& InArgs)
 
 	// Disposition enregistree si elle existe, sinon la disposition de reference.
 	const TSharedRef<FTabManager::FLayout> Layout =
-		FLayoutSaveRestore::LoadFromConfig(GEditorLayoutIni, LayoutManager->BuildLayout());
+		FLayoutSaveRestore::LoadFromConfig(ScenoLayoutIniFile(), LayoutManager->BuildLayout());
 
 	// La geometrie du dock est persistee par le mecanisme standard de l'editeur.
 	TabManager->SetOnPersistLayout(FTabManager::FOnPersistLayout::CreateLambda(
 		[](const TSharedRef<FTabManager::FLayout>& InLayout)
 		{
-			FLayoutSaveRestore::SaveToConfig(GEditorLayoutIni, InLayout);
+			FLayoutSaveRestore::SaveToConfig(ScenoLayoutIniFile(), InLayout);
 		}));
 
 	OwnerTab->SetContent(

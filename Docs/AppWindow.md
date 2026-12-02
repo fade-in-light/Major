@@ -4,8 +4,10 @@
 fenêtre d'application avec menus, barre d'outils, panneaux dockables, barre de statut
 et raccourcis.
 
-Module : `Plugins/ScenoApp` (type **Editor**), widgets dans
-`Source/ScenoApp/Public/Widgets`.
+Module : `Plugins/ScenoApp` (type **Runtime** depuis la décision D1 d'E01), widgets
+dans `Source/ScenoApp/Public/Widgets`. Aucune dépendance éditeur : le style est le
+nôtre, et la disposition est enregistrée dans `Saved/Config/ScenoAppLayout.ini` et non
+dans le fichier de disposition de l'éditeur.
 
 ---
 
@@ -91,6 +93,7 @@ n'ouvre **rien** au démarrage : charger le plugin ne doit pas faire surgir une 
 | Contrôle | Résultat |
 |---|---|
 | Build `ScenoSuiteEditor Win64 Development` | **exit 0**, `UnrealEditor-ScenoApp.dll` produite |
+| Build `ScenoSuite Win64 Development` (cible **Game**, sans éditeur) | **exit 0** depuis E01 |
 | Suite `Sceno` | **113 tests, 113 Success, 0 échec**, éditeur exit 0 |
 | dont `Sceno.App.Style` | clés de brosses présentes, accent chaud, texte plus clair que le texte atténué |
 | dont `Sceno.App.Commands` | 10 commandes valides, raccourcis `Ctrl+Z` / `Ctrl+S` / `Suppr`, grisage correct dans les deux états |
@@ -109,10 +112,11 @@ Les 109 tests antérieurs passent toujours : E04 n'a rien cassé.
 - **L'ouverture en moins de 3 s** (critère d'acceptation) n'est pas mesurée.
 - **La restauration de la disposition après redémarrage** n'est pas constatée : elle
   repose sur `FLayoutSaveRestore`, non exercé par les tests.
-- **E01 (scission runtime/éditeur) n'est pas faite.** Le module est de type `Editor` et
-  dépend de `UnrealEd` (`GEditorLayoutIni`), donc la fenêtre ne peut pas encore
-  fonctionner hors éditeur. E04 est livrée « hébergée par l'éditeur » ; le passage en
-  application autonome appartient à E01.
+- **E01 est faite (2 décembre 2026)** : décision D1 écrite dans `App.md` (option C,
+  livrable A), module `ScenoApp` passé en `Runtime` sans aucune dépendance éditeur,
+  cible `ScenoSuite Win64 Development` verte. Il reste, avant un `.exe` utilisable :
+  le contenu (E05–E09), le packaging, et la scission de `ScenoUI` en panneaux runtime
+  + commandes éditeur.
 - Les quatre panneaux affichent un contenu d'attente : les vrais widgets arrivent avec
   E05/E06.
 

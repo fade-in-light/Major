@@ -64,7 +64,9 @@ namespace
 			const FVector Location(FMath::Cos(Angle) * 600.0, FMath::Sin(Angle) * 600.0, 100.0);
 			if (AStaticMeshActor* Target = SpawnCube(World, Location, FVector(0.4)))
 			{
+#if WITH_EDITOR
 				Target->SetActorLabel(FString::Printf(TEXT("TrackingTarget%d"), Index + 1));
+#endif
 				Target->Tags.Add(FName(*FString::Printf(TEXT("PSN.%d"), Index + 1)));
 			}
 		}
@@ -77,7 +79,9 @@ namespace
 			FTransform(FVector(0.0, 0.0, 300.0)), SpawnParameters);
 		if (WallActor != nullptr)
 		{
+#if WITH_EDITOR
 			WallActor->SetActorLabel(TEXT("LedWall"));
+#endif
 			USceneComponent* Root = NewObject<USceneComponent>(WallActor, TEXT("Root"));
 			WallActor->SetRootComponent(Root);
 			Root->RegisterComponent();

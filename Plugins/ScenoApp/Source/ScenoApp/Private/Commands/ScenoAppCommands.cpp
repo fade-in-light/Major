@@ -2,7 +2,7 @@
 
 #include "Commands/ScenoAppCommands.h"
 
-#include "Styling/AppStyle.h"
+#include "Style/ScenoAppStyle.h"
 
 #define LOCTEXT_NAMESPACE "ScenoApp"
 
@@ -11,7 +11,7 @@ FScenoAppCommands::FScenoAppCommands()
 		TEXT("ScenoApp"),
 		NSLOCTEXT("ScenoApp", "ScenoAppCommands", "Application ScenoSuite"),
 		NAME_None,
-		FAppStyle::GetAppStyleSetName())
+		FScenoAppStyle::GetStyleSetId())
 {
 }
 

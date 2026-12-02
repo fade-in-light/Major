@@ -13,8 +13,8 @@
 	"Modules": [
 		{
 			"Name": "ScenoApp",
-			"Type": "Editor",
-			"LoadingPhase": "PostEngineInit"
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
 		}
 	],
 	"Plugins": [
