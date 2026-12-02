@@ -320,6 +320,17 @@ void FScenoViewportClient::LoadFixtureTypes()
 	}
 	FScenoFixtureRepo Repo(*Database);
 	Repo.ListTypes(FixtureTypes);
+
+	// Tri par classe (fabricant puis nom) pour un menu lisible.
+	FixtureTypes.Sort([](const FScenoFixtureTypeRow& A, const FScenoFixtureTypeRow& B)
+	{
+		const int32 Mfg = A.Manufacturer.Compare(B.Manufacturer, ESearchCase::IgnoreCase);
+		if (Mfg != 0)
+		{
+			return Mfg < 0;
+		}
+		return A.Name.Compare(B.Name, ESearchCase::IgnoreCase) < 0;
+	});
 }
 
 void FScenoViewportClient::TogglePlacementMenu()
@@ -535,6 +546,8 @@ void FScenoViewportClient::OnMouseButtonDown(int32 Button, const FVector2D& Posi
 				{
 					PlacementTypeId = FixtureTypes[i].Id;
 				}
+				// Retour a l'ecran principal de modelisation.
+				bPlacementMenuOpen = false;
 				return;
 			}
 		}
@@ -634,8 +647,6 @@ bool FScenoViewportClient::OnKeyDown(const FString& KeyName)
 	if (KeyIs(Key, TEXT("d"))) { Keys.bRight = true; return true; }
 	if (KeyIs(Key, TEXT("e"))) { Keys.bUp = true; return true; }
 	if (KeyIs(Key, TEXT("c"))) { Keys.bDown = true; return true; }
-	// Diagnostic AZERTY : loguer les touches non reconnues pour identifier ce que UE envoie.
-	UE_LOG(LogScenoViewport, Display, TEXT("[ScenoViewport] touche non reconnue : '%s'"), *KeyName);
 	return false;
 }
 
