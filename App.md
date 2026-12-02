@@ -265,6 +265,8 @@ Convention de lecture de chaque étape :
 - **Preuve** : log `[ScenoScene] spawn id=… type=… patch=…/…` + test + capture.
 - **Risques** : dépendance `UnrealEd` pour `IDetailCustomization` → doit vivre dans le module éditeur (cf. E01). Le mesh doit avoir un fallback si le type n'a pas de `ModelMeshPath`.
 
+→ **Réalisée le 2 décembre 2026** : `AScenoFixtureActor` (ScenoCore, Runtime) avec racine, corps optionnel, faisceau, composant d entite et propriétés de patch éditables ; état porté par `FScenoFixtureActorState` (validation, `1/17`, étiquettes `MH-01`…`MH-100`) ; `PostEditChangeProperty` valide et diffuse `OnPatchEdited` sans écrire en base. `SScenoWorkspace::SpawnFixtureActor` instancie ce type. `Sceno.Scene.ActorState` et `Sceno.Scene.Actor` (monde transitoire réel) vérifient validation, application, refus sans modification et destruction. Voir [`Docs/SceneActor.md`](Docs/SceneActor.md). Reste : details customization avec boutons, abonnement `OnPatchEdited` aux commandes, mesh depuis GDTF.
+
 #### E10 — Catalogue de types et import GDTF
 - **Objectif** : que les projecteurs aient des caractéristiques réelles (footprint, canaux, pan/tilt, gobos).
 - **Dépend de** : E09 ; `FGdtfParser` existant.

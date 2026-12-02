@@ -25,6 +25,7 @@
 #include "Photo/ScenoPhotometryComponent.h"
 #include "Repo/ScenoDataTypes.h"
 #include "Styling/AppStyle.h"
+#include "Scene/AScenoFixtureActor.h"
 #include "UScenoBeamComponent.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Layout/SBorder.h"
@@ -607,30 +608,27 @@ AActor* SScenoWorkspace::SpawnFixtureActor(const FString& TypeId, const FString&
 
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	AActor* Actor = World->SpawnActor<AActor>(AActor::StaticClass(), Location, Rotation, Params);
+	// E09 : le projecteur est un vrai acteur typé (racine, corps, faisceau, composant
+	// d'entite, proprietes de patch) et non plus un AActor nu configure a la main.
+	AScenoFixtureActor* Actor = World->SpawnActor<AScenoFixtureActor>(
+		AScenoFixtureActor::StaticClass(), Location, Rotation, Params);
 	if (Actor == nullptr)
 	{
 		return nullptr;
 	}
 
-	USceneComponent* Root = NewObject<USceneComponent>(Actor, TEXT("Root"));
-	Actor->SetRootComponent(Root);
-	Actor->AddInstanceComponent(Root);
-	Root->RegisterComponent();
+	Actor->FixtureId = FixtureId;
+	Actor->TypeId = TypeId;
 
-	UScenoBeamComponent* Beam = NewObject<UScenoBeamComponent>(Actor, TEXT("Beam"));
-	Beam->SetupAttachment(Root);
-	Actor->AddInstanceComponent(Beam);
-	Beam->RegisterComponent();
-
+	// Photometrie : module separe (ScenoPhotometry), attachee a la racine de l'acteur.
 	UScenoPhotometryComponent* Photo = NewObject<UScenoPhotometryComponent>(Actor, TEXT("Photometry"));
-	Photo->SetupAttachment(Root);
+	Photo->SetupAttachment(Actor->GetRootComponent());
 	Photo->SourceId = FixtureId.IsEmpty()
 		? FString::Printf(TEXT("%s_%d"), *TypeId, DroppedFixtures) : FixtureId;
 	Actor->AddInstanceComponent(Photo);
 	Photo->RegisterComponent();
 
-	Actor->SetActorLabel(Label);
+	Actor->SetFixtureLabel(Label);
 	return Actor;
 }
 
