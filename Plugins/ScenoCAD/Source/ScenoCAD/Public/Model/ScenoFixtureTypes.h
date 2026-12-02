@@ -70,4 +70,6 @@ struct FScenoFixtureInstance
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Address = 1;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FTransform Transform = FTransform::Identity;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FName Layer;
+	/** Attribut `gdtfSpec` du MVR : nom de fichier GDTF porte par la fixture. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString GdtfSpec;
 };

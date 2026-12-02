@@ -16,6 +16,13 @@ enum class EScenoEntityKind : uint8
 	Fixture,
 	Cable,
 	InventoryItem,
+	/** Groupe nomme (E12) : entite a identifiant propre. */
+	Group,
+	/**
+	 * Appartenance groupe/fixture : pas de colonne `id`, la cle est le couple.
+	 * L'identifiant d'entite du change set s'ecrit `groupe|fixture`.
+	 */
+	GroupMember,
 };
 
 /** Vue a l'origine de la modification : sert au diagnostic et aux regles anti-boucle. */
@@ -143,7 +150,20 @@ struct SCENODATA_API FScenoChangeSet
 		Edit.CreatedValues = MoveTemp(InCreatedValues);
 	}
 
+		/**
+	 * Suppression : les valeurs de la ligne sont conservees, sinon l'undo ne pourrait pas la
+	 * recreer (`MakeInverse` bascule l'operation en Create et rejoue `CreatedValues`).
+	 */
+	void AddRemovedEntity(const FString& EntityId, const TMap<FName, FString>& InRemovedValues)
+	{
+		FScenoEntityEdit& Edit = Entities.AddDefaulted_GetRef();
+		Edit.EntityId = EntityId;
+		Edit.Operation = EScenoEditOperation::Delete;
+		Edit.CreatedValues = InRemovedValues;
+	}
+
 	int32 NumEntities() const { return Entities.Num(); }
+
 	bool IsValid() const { return TransactionId.IsValid() && Entities.Num() > 0; }
 
 	/** Version miroir (valeurs echangees) : c'est le change set publie par un undo. */

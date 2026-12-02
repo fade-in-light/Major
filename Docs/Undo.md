@@ -70,3 +70,10 @@ Build éditeur : **exit 0**. Build Game : voir le message de l'étape. Suite : *
   contexte de commandes (`Sceno.App.Commands`), pas constaté à l'écran.
 - L'historique vit en mémoire de session : il n'est pas enregistré dans le `.sceno` (un
   projet rouvert repart avec un historique vide, ce qui est le comportement voulu).
+
+## Entrées composites
+
+Une entrée peut contenir plusieurs change sets : un import MVR crée un change set par calque
+plus celui des fixtures, et doit s'annuler d'un seul Ctrl+Z. `BeginComposite()` /
+`EndComposite()` accumulent les enregistrements dans l'entrée courante ; `Undo` applique les
+change sets en ordre inverse. `NumSetsInLastUndo()` expose la taille de l'entrée.

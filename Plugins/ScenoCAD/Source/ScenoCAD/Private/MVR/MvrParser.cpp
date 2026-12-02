@@ -150,6 +150,7 @@ bool FMvrParser::Parse(const FXmlFile& Xml, FScenoMvrScene& OutScene, FString& O
 
 				FScenoFixtureInstance Inst;
 				Inst.Id = FGuid::NewGuid();
+				Inst.GdtfSpec = Child->GetAttribute(TEXT("gdtfSpec"));
 				Inst.DmxMode = FName(*Child->GetAttribute(TEXT("gdtfMode")));
 				Inst.Universe = FCString::Atoi(*Child->GetAttribute(TEXT("universe")));
 				if (Inst.Universe <= 0) { Inst.Universe = 1; }

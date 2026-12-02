@@ -62,7 +62,7 @@ appartenances** — sinon un futur groupe réutilisant l'identifiant hériterait
 |---|---|
 | Build éditeur | **exit 0** |
 | Build Game | voir le message de l'étape |
-| Suite `Sceno` | **136 tests** (133 avant E12) |
+| Suite `Sceno` | **138 tests** (133 avant E12) |
 
 ## 4. Correction : footprint du mode réel
 
@@ -74,15 +74,49 @@ fixture en mode `Extended` (24 canaux) occupait donc 16 canaux dans le calcul et
 ScenoData) : footprint du mode que porte la fixture, repli sur le footprint du type si le
 mode est inconnu, puis 0 (→ 1 canal) si le type est inconnu.
 
-## 5. Limites connues
+## 6. Commandes : les seules portes d'écriture
+
+`FScenoSceneCommands` (`ScenoData/Public/Scene/ScenoSceneCommands.h`) applique aux calques et
+aux groupes le contrat déjà en place pour les fixtures : valider, écrire, publier **un**
+change set, empiler **une** entrée d'undo.
+
+| Commande | Change set | Refus |
+|---|---|---|
+| `CreateLayer` | `Layer`, création | projet manquant, nom vide, couleur hors `#RRGGBB` |
+| `RenameLayer` | `Layer`, `name` | calque verrouillé, nom vide |
+| `SetLayerColor` | `Layer`, `color` | couleur invalide, calque verrouillé |
+| `SetLayerVisible` | `Layer`, `visible` | calque absent (masquer reste permis sous verrou) |
+| `SetLayerLocked` | `Layer`, `locked` | calque absent |
+| `SetLayerOrder` | `Layer`, `sort_order` | calque verrouillé |
+| `DeleteLayer` | `Layer`, suppression | calque verrouillé, calque habité |
+| `AssignFixturesToLayer` | `Fixture`, `layer_id` | calque verrouillé, lot vide |
+| `CreateGroup` / `RenameGroup` | `Group` | nom vide |
+| `DeleteGroup` | `Group`, suppression | groupe non vide |
+| `AddGroupMember` / `RemoveGroupMember` | `GroupMember` | groupe absent (adhésion idempotente) |
+
+Trois points de conception :
+
+- **Une action = une entrée.** Ranger vingt fixtures dans un calque est un seul change set de
+  vingt entités, donc un seul Ctrl+Z.
+- **Les suppressions gardent leurs valeurs.** `AddRemovedEntity` range la ligne complète dans
+  le change set ; sans cela, annuler une suppression ne pourrait pas recréer la ligne.
+- **Couleur refusée, jamais remplacée.** Une couleur hors format laisse la base intacte et
+  renvoie `Rejected`.
+
+L'appliqueur de change sets n'inversait pas les créations et suppressions (seules les mises à
+jour l'étaient) : un Ctrl+Z sur un import réinsérait les lignes au lieu de les retirer. Corrigé
+dans `ScenoChangeApplier::Apply`, couvert par `Sceno.Scene.Commands` et `Sceno.Catalog.MvrImport`.
+
+## 7. Limites connues
 
 - **Pas de `SScenoSceneExplorer`** : ni arbre, ni glisser-déposer, ni actions de visibilité
   dans une UI — la fenêtre principale n'a jamais pu être affichée ici. Le modèle et les
   repositories sont testés ; l'arbre viendra avec le viewport.
 - **Pas de couleur par défaut dérivée** : `#808080` est un gris neutre ; aucune palette.
-- **Verrou non hérité** : verrouiller un calque ne verrouille pas ses fixtures au niveau
-  commande (`Move`/`SetAddress` ignorent le calque). La règle est appliquée dans
-  `FScenoSceneModel` uniquement.
+- **Verrou à deux vitesses** : les commandes de calque (renommage, couleur, ordre, rangement,
+  suppression) refusent un calque verrouillé, mais `FScenoFixtureCommands::Move`/`SetAddress`
+  ne consultent pas le calque de la fixture : une fixture d'un calque verrouillé reste
+  déplaçable par une commande directe.
 - **Hiérarchie spatiale non reliée aux calques** : `UScenoSceneSubsystem` fait parent/enfant
   depuis l'origine ; E12 ne branche pas encore « déplacer un truss déplace ses fixtures »
   faute de truss et d'acteurs enfants.

@@ -15,6 +15,68 @@ namespace
 		bool bHasRevision = false;
 	};
 
+	/**
+	 * Appartenance groupe/fixture : pas de colonne `id`, la cle est (group_id, fixture_id).
+	 * L'identifiant d'entite s'ecrit `groupe|fixture`.
+	 */
+	bool ApplyMembership(FScenoDatabase& Database, const FScenoChangeSet& ChangeSet,
+		bool bUseOldValues, FString& OutError)
+	{
+		FScenoTransaction Transaction(Database);
+		if (!Transaction.IsActive())
+		{
+			OutError = Transaction.GetError();
+			return false;
+		}
+
+		for (const FScenoEntityEdit& Edit : ChangeSet.Entities)
+		{
+			FString GroupId;
+			FString FixtureId;
+			if (!Edit.EntityId.Split(TEXT("|"), &GroupId, &FixtureId) || FixtureId.IsEmpty())
+			{
+				OutError = FString::Printf(
+					TEXT("appartenance invalide (groupe|fixture attendu) : %s"), *Edit.EntityId);
+				Transaction.Rollback();
+				return false;
+			}
+
+			// Meme inversion que pour une ligne : annuler une creation la supprime, annuler une
+			// suppression la recree.
+			const bool bCreate = bUseOldValues
+				? Edit.Operation == EScenoEditOperation::Delete
+				: Edit.Operation == EScenoEditOperation::Create;
+
+			const FString Sql = bCreate
+				? FString(TEXT("INSERT OR IGNORE INTO fixture_group_member (group_id, fixture_id) ")
+					TEXT("VALUES (:group, :fixture);"))
+				: FString(TEXT("DELETE FROM fixture_group_member WHERE group_id = :group AND fixture_id = :fixture;"));
+
+			FSQLitePreparedStatement Statement = Database.GetHandle().PrepareStatement(*Sql);
+			if (!Statement.IsValid())
+			{
+				OutError = Database.GetLastError();
+				Transaction.Rollback();
+				return false;
+			}
+			Statement.SetBindingValueByName(TEXT(":group"), GroupId);
+			Statement.SetBindingValueByName(TEXT(":fixture"), FixtureId);
+			if (!Statement.Execute())
+			{
+				OutError = FString::Printf(TEXT("appartenance non appliquee : %s"), *Edit.EntityId);
+				Transaction.Rollback();
+				return false;
+			}
+		}
+
+		if (!Transaction.Commit())
+		{
+			OutError = Transaction.GetError();
+			return false;
+		}
+		return true;
+	}
+
 	bool GetTableInfo(EScenoEntityKind Kind, FTableInfo& OutInfo)
 	{
 		switch (Kind)
@@ -37,6 +99,12 @@ namespace
 		case EScenoEntityKind::FixtureType:
 			OutInfo = { TEXT("fixture_type"), false };
 			return true;
+		case EScenoEntityKind::Group:
+			OutInfo = { TEXT("fixture_group"), true };
+			return true;
+		case EScenoEntityKind::GroupMember:
+			// Pas de table a identifiant unique : traite a part dans Apply.
+			return false;
 		}
 		return false;
 	}
@@ -83,6 +151,18 @@ namespace
 				{ TEXT("project_id"), { TEXT("project_id"), false } },
 				{ TEXT("name"), { TEXT("name"), false } },
 				{ TEXT("visible"), { TEXT("visible"), true } },
+				{ TEXT("sort_order"), { TEXT("sort_order"), true } },
+				{ TEXT("color"), { TEXT("color"), false } },
+				{ TEXT("locked"), { TEXT("locked"), true } },
+			};
+			Found = Columns.Find(Field);
+			break;
+		}
+		case EScenoEntityKind::Group:
+		{
+			static const TMap<FName, FColumn> Columns = {
+				{ TEXT("project_id"), { TEXT("project_id"), false } },
+				{ TEXT("name"), { TEXT("name"), false } },
 				{ TEXT("sort_order"), { TEXT("sort_order"), true } },
 			};
 			Found = Columns.Find(Field);
@@ -163,6 +243,11 @@ namespace
 
 bool ScenoChangeApplier::Apply(FScenoDatabase& Database, const FScenoChangeSet& ChangeSet, bool bUseOldValues, FString& OutError)
 {
+	if (ChangeSet.Kind == EScenoEntityKind::GroupMember)
+	{
+		return ApplyMembership(Database, ChangeSet, bUseOldValues, OutError);
+	}
+
 	FTableInfo Table;
 	if (!GetTableInfo(ChangeSet.Kind, Table))
 	{
@@ -185,9 +270,19 @@ bool ScenoChangeApplier::Apply(FScenoDatabase& Database, const FScenoChangeSet& 
 
 	for (const FScenoEntityEdit& Edit : ChangeSet.Entities)
 	{
-		if (Edit.Operation == EScenoEditOperation::Delete || Edit.Operation == EScenoEditOperation::Create)
+		// Les creations et suppressions s'inversent en annulant : c'est ce qui rend un import
+		// ou une suppression de calque annulable. Sans cette inversion, un Ctrl+Z sur une
+		// creation reinsererait la ligne au lieu de la retirer.
+		const bool bDelete = bUseOldValues
+			? Edit.Operation == EScenoEditOperation::Create
+			: Edit.Operation == EScenoEditOperation::Delete;
+		const bool bCreate = bUseOldValues
+			? Edit.Operation == EScenoEditOperation::Delete
+			: Edit.Operation == EScenoEditOperation::Create;
+
+		if (bDelete || bCreate)
 		{
-			if (Edit.Operation == EScenoEditOperation::Delete)
+			if (bDelete)
 			{
 				FSQLitePreparedStatement Delete = Database.GetHandle().PrepareStatement(
 					*FString::Printf(TEXT("DELETE FROM %s WHERE id = :id;"), Table.Table));

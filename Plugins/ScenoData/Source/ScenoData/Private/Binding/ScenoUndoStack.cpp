@@ -15,7 +15,40 @@ FScenoUndoStack::FScenoUndoStack(FScenoDatabase& InDatabase, FScenoChangeBus& In
 
 void FScenoUndoStack::Record(const FScenoChangeSet& Applied)
 {
-	UndoStack.Add(Applied);
+	if (bComposite)
+	{
+		PendingComposite.Add(Applied);
+		return;
+	}
+
+	FEntry Entry;
+	Entry.Sets.Add(Applied);
+	UndoStack.Add(MoveTemp(Entry));
+	RedoStack.Reset();
+
+	while (UndoStack.Num() > MaxTransactions)
+	{
+		UndoStack.RemoveAt(0);
+	}
+}
+
+void FScenoUndoStack::BeginComposite()
+{
+	bComposite = true;
+}
+
+void FScenoUndoStack::EndComposite()
+{
+	bComposite = false;
+	if (PendingComposite.Num() == 0)
+	{
+		return;
+	}
+
+	FEntry Entry;
+	Entry.Sets = MoveTemp(PendingComposite);
+	PendingComposite.Reset();
+	UndoStack.Add(MoveTemp(Entry));
 	RedoStack.Reset();
 
 	while (UndoStack.Num() > MaxTransactions)
@@ -49,16 +82,19 @@ bool FScenoUndoStack::Undo(FString& OutError)
 		return false;
 	}
 
-	const FScenoChangeSet Applied = UndoStack.Last();
-	if (!ApplyAndPublish(Applied, true, OutError))
+	const FEntry Applied = UndoStack.Last();
+	// Ordre inverse de l'application : ce qui a ete cree en dernier disparait en premier.
+	for (int32 Index = Applied.Sets.Num() - 1; Index >= 0; --Index)
 	{
-		return false;
+		if (!ApplyAndPublish(Applied.Sets[Index], true, OutError))
+		{
+			return false;
+		}
 	}
 
 	UndoStack.Pop();
 	RedoStack.Add(Applied);
-	UE_LOG(LogScenoData, Verbose, TEXT("[ScenoData] Undo %s (%d entites)"),
-		*Applied.TransactionId.ToString(EGuidFormats::Digits), Applied.NumEntities());
+	UE_LOG(LogScenoData, Verbose, TEXT("[ScenoData] Undo (%d change set(s))"), Applied.Sets.Num());
 	return true;
 }
 
@@ -70,10 +106,13 @@ bool FScenoUndoStack::Redo(FString& OutError)
 		return false;
 	}
 
-	const FScenoChangeSet Applied = RedoStack.Last();
-	if (!ApplyAndPublish(Applied, false, OutError))
+	const FEntry Applied = RedoStack.Last();
+	for (const FScenoChangeSet& Set : Applied.Sets)
 	{
-		return false;
+		if (!ApplyAndPublish(Set, false, OutError))
+		{
+			return false;
+		}
 	}
 
 	RedoStack.Pop();
@@ -85,4 +124,6 @@ void FScenoUndoStack::Clear()
 {
 	UndoStack.Reset();
 	RedoStack.Reset();
+	PendingComposite.Reset();
+	bComposite = false;
 }
