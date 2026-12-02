@@ -161,11 +161,11 @@ FString ScenoFixtureNaming::LegacyTypeToken(const FString& Label)
 bool ScenoFixtureNaming::IsLegacyLabelFor(const FString& Label, const FString& TypeId,
 	const FVector& ActorLocationCm, const FVector& FixtureLocationCm, double ToleranceCm)
 {
-	if (LegacyTypeToken(Label) != NormalizeTypeToken(TypeId))
+	// Un seul decoupage de label : le type est lu une fois, puis compare.
+	const FString LegacyType = LegacyTypeToken(Label);
+	if (LegacyType.IsEmpty() || LegacyType != NormalizeTypeToken(TypeId))
 	{
 		return false;
 	}
-	return LegacyTypeToken(Label).IsEmpty()
-		? false
-		: ActorLocationCm.Equals(FixtureLocationCm, ToleranceCm);
+	return ActorLocationCm.Equals(FixtureLocationCm, ToleranceCm);
 }
