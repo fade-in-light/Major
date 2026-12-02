@@ -1,0 +1,324 @@
+// Copyright Epic Games, Inc. All Rights Reserved.
+
+#include "Repo/ScenoChangeApplier.h"
+
+#include "Db/ScenoDatabase.h"
+#include "Db/ScenoTransaction.h"
+
+namespace
+{
+	struct FTableInfo
+	{
+		const TCHAR* Table = nullptr;
+		bool bHasRevision = false;
+	};
+
+	bool GetTableInfo(EScenoEntityKind Kind, FTableInfo& OutInfo)
+	{
+		switch (Kind)
+		{
+		case EScenoEntityKind::Fixture:
+			OutInfo = { TEXT("fixture"), true };
+			return true;
+		case EScenoEntityKind::Layer:
+			OutInfo = { TEXT("layer"), true };
+			return true;
+		case EScenoEntityKind::Cable:
+			OutInfo = { TEXT("cable"), true };
+			return true;
+		case EScenoEntityKind::InventoryItem:
+			OutInfo = { TEXT("inventory_item"), true };
+			return true;
+		case EScenoEntityKind::Project:
+			OutInfo = { TEXT("project"), false };
+			return true;
+		case EScenoEntityKind::FixtureType:
+			OutInfo = { TEXT("fixture_type"), false };
+			return true;
+		}
+		return false;
+	}
+
+	/** Colonne physique et nature de la valeur ; liste blanche, jamais de SQL construit a l'aveugle. */
+	bool GetColumnInfo(EScenoEntityKind Kind, FName Field, const TCHAR*& OutColumn, bool& bOutNumeric)
+	{
+		bOutNumeric = false;
+
+		struct FColumn
+		{
+			const TCHAR* Name;
+			bool bNumeric;
+		};
+
+		const FColumn* Found = nullptr;
+		switch (Kind)
+		{
+		case EScenoEntityKind::Fixture:
+		{
+			static const TMap<FName, FColumn> Columns = {
+				// project_id n'est jamais modifie par une commande, mais il figure dans les
+				// valeurs de creation : sans lui, le redo d'un import ne peut pas reinserer.
+				{ TEXT("project_id"), { TEXT("project_id"), false } },
+				{ TEXT("universe"), { TEXT("universe"), true } },
+				{ TEXT("address"), { TEXT("address"), true } },
+				{ TEXT("pos_x"), { TEXT("pos_x"), true } },
+				{ TEXT("pos_y"), { TEXT("pos_y"), true } },
+				{ TEXT("pos_z"), { TEXT("pos_z"), true } },
+				{ TEXT("rot_pitch"), { TEXT("rot_pitch"), true } },
+				{ TEXT("rot_yaw"), { TEXT("rot_yaw"), true } },
+				{ TEXT("rot_roll"), { TEXT("rot_roll"), true } },
+				{ TEXT("layer_id"), { TEXT("layer_id"), false } },
+				{ TEXT("type_id"), { TEXT("type_id"), false } },
+				{ TEXT("dmx_mode"), { TEXT("dmx_mode"), false } },
+				{ TEXT("meta_json"), { TEXT("meta_json"), false } },
+			};
+			Found = Columns.Find(Field);
+			break;
+		}
+		case EScenoEntityKind::Layer:
+		{
+			static const TMap<FName, FColumn> Columns = {
+				{ TEXT("project_id"), { TEXT("project_id"), false } },
+				{ TEXT("name"), { TEXT("name"), false } },
+				{ TEXT("visible"), { TEXT("visible"), true } },
+				{ TEXT("sort_order"), { TEXT("sort_order"), true } },
+			};
+			Found = Columns.Find(Field);
+			break;
+		}
+		case EScenoEntityKind::Cable:
+		{
+			static const TMap<FName, FColumn> Columns = {
+				{ TEXT("project_id"), { TEXT("project_id"), false } },
+				{ TEXT("from_fixture"), { TEXT("from_fixture"), false } },
+				{ TEXT("to_fixture"), { TEXT("to_fixture"), false } },
+				{ TEXT("connector"), { TEXT("connector"), false } },
+				{ TEXT("length_m"), { TEXT("length_m"), true } },
+				{ TEXT("notes"), { TEXT("notes"), false } },
+			};
+			Found = Columns.Find(Field);
+			break;
+		}
+		case EScenoEntityKind::InventoryItem:
+		{
+			static const TMap<FName, FColumn> Columns = {
+				{ TEXT("project_id"), { TEXT("project_id"), false } },
+				{ TEXT("type_id"), { TEXT("type_id"), false } },
+				{ TEXT("quantity"), { TEXT("quantity"), true } },
+				{ TEXT("owner"), { TEXT("owner"), false } },
+				{ TEXT("daily_rate"), { TEXT("daily_rate"), true } },
+				{ TEXT("condition"), { TEXT("condition"), false } },
+			};
+			Found = Columns.Find(Field);
+			break;
+		}
+		case EScenoEntityKind::Project:
+		{
+			static const TMap<FName, FColumn> Columns = {
+				{ TEXT("name"), { TEXT("name"), false } },
+			};
+			Found = Columns.Find(Field);
+			break;
+		}
+		case EScenoEntityKind::FixtureType:
+		{
+			static const TMap<FName, FColumn> Columns = {
+				{ TEXT("name"), { TEXT("name"), false } },
+				{ TEXT("manufacturer"), { TEXT("manufacturer"), false } },
+				{ TEXT("footprint"), { TEXT("footprint"), true } },
+				{ TEXT("modes_json"), { TEXT("modes_json"), false } },
+			};
+			Found = Columns.Find(Field);
+			break;
+		}
+		}
+
+		if (Found == nullptr)
+		{
+			return false;
+		}
+
+		OutColumn = Found->Name;
+		bOutNumeric = Found->bNumeric;
+		return true;
+	}
+}
+
+bool ScenoChangeApplier::Apply(FScenoDatabase& Database, const FScenoChangeSet& ChangeSet, bool bUseOldValues, FString& OutError)
+{
+	FTableInfo Table;
+	if (!GetTableInfo(ChangeSet.Kind, Table))
+	{
+		OutError = FString::Printf(TEXT("type d'entite non gerable : %d"), static_cast<int32>(ChangeSet.Kind));
+		return false;
+	}
+
+	if (ChangeSet.Entities.Num() == 0)
+	{
+		OutError = TEXT("change set sans entite");
+		return false;
+	}
+
+	FScenoTransaction Transaction(Database);
+	if (!Transaction.IsActive())
+	{
+		OutError = Transaction.GetError();
+		return false;
+	}
+
+	for (const FScenoEntityEdit& Edit : ChangeSet.Entities)
+	{
+		if (Edit.Operation == EScenoEditOperation::Delete || Edit.Operation == EScenoEditOperation::Create)
+		{
+			if (Edit.Operation == EScenoEditOperation::Delete)
+			{
+				FSQLitePreparedStatement Delete = Database.GetHandle().PrepareStatement(
+					*FString::Printf(TEXT("DELETE FROM %s WHERE id = :id;"), Table.Table));
+				if (!Delete.IsValid())
+				{
+					OutError = Database.GetLastError();
+					Transaction.Rollback();
+					return false;
+				}
+				Delete.SetBindingValueByName(TEXT(":id"), Edit.EntityId);
+				if (!Delete.Execute())
+				{
+					OutError = FString::Printf(TEXT("suppression de %s impossible : %s"),
+						*Edit.EntityId, *Database.GetLastError());
+					Transaction.Rollback();
+					return false;
+				}
+				continue;
+			}
+
+			if (Edit.CreatedValues.Num() == 0)
+			{
+				OutError = FString::Printf(TEXT("creation de %s sans valeurs de ligne"), *Edit.EntityId);
+				Transaction.Rollback();
+				return false;
+			}
+
+			TArray<FString> Columns;
+			TArray<FString> Binds;
+			TArray<FString> Values;
+			TArray<bool> Numeric;
+			Columns.Add(TEXT("id"));
+			Binds.Add(TEXT(":id"));
+			Values.Add(Edit.EntityId);
+			Numeric.Add(false);
+
+			for (const TPair<FName, FString>& Pair : Edit.CreatedValues)
+			{
+				if (Pair.Key == TEXT("id"))
+				{
+					continue;
+				}
+				const TCHAR* Column = nullptr;
+				bool bNumeric = false;
+				if (!GetColumnInfo(ChangeSet.Kind, Pair.Key, Column, bNumeric))
+				{
+					OutError = FString::Printf(TEXT("champ de creation inconnu : %s"), *Pair.Key.ToString());
+					Transaction.Rollback();
+					return false;
+				}
+				Columns.Add(Column);
+				Binds.Add(FString::Printf(TEXT(":v%d"), Values.Num()));
+				Values.Add(Pair.Value);
+				Numeric.Add(bNumeric);
+			}
+
+			FString ColumnList;
+			FString BindList;
+			for (int32 Index = 0; Index < Columns.Num(); ++Index)
+			{
+				ColumnList += (Index > 0 ? TEXT(", ") : TEXT("")) + Columns[Index];
+				BindList += (Index > 0 ? TEXT(", ") : TEXT("")) + Binds[Index];
+			}
+
+			FSQLitePreparedStatement Insert = Database.GetHandle().PrepareStatement(
+				*FString::Printf(TEXT("INSERT INTO %s (%s) VALUES (%s);"),
+					Table.Table, *ColumnList, *BindList));
+			if (!Insert.IsValid())
+			{
+				OutError = Database.GetLastError();
+				Transaction.Rollback();
+				return false;
+			}
+			for (int32 Index = 0; Index < Values.Num(); ++Index)
+			{
+				if (Numeric[Index])
+				{
+					Insert.SetBindingValueByName(*Binds[Index], FCString::Atof(*Values[Index]));
+				}
+				else
+				{
+					Insert.SetBindingValueByName(*Binds[Index], Values[Index]);
+				}
+			}
+			if (!Insert.Execute())
+			{
+				OutError = FString::Printf(TEXT("reinsertion de %s impossible : %s"),
+					*Edit.EntityId, *Database.GetLastError());
+				Transaction.Rollback();
+				return false;
+			}
+			continue;
+		}
+
+		for (const FScenoFieldChange& Change : Edit.Changes)
+		{
+			// La revision est geree par la requete elle-meme : rejouer une valeur figee la ferait reculer.
+			if (Change.Field == TEXT("revision"))
+			{
+				continue;
+			}
+
+			const TCHAR* Column = nullptr;
+			bool bNumeric = false;
+			if (!GetColumnInfo(ChangeSet.Kind, Change.Field, Column, bNumeric))
+			{
+				OutError = FString::Printf(TEXT("champ inconnu pour l'application : %s"), *Change.Field.ToString());
+				Transaction.Rollback();
+				return false;
+			}
+
+			const FString Value = bUseOldValues ? Change.OldValue : Change.NewValue;
+			const FString Sql = FString::Printf(
+				TEXT("UPDATE %s SET %s = :value%s WHERE id = :id;"),
+				Table.Table, Column, Table.bHasRevision ? TEXT(", revision = revision + 1") : TEXT(""));
+
+			FSQLitePreparedStatement Statement = Database.GetHandle().PrepareStatement(*Sql);
+			if (!Statement.IsValid())
+			{
+				OutError = Database.GetLastError();
+				Transaction.Rollback();
+				return false;
+			}
+
+			if (bNumeric)
+			{
+				Statement.SetBindingValueByName(TEXT(":value"), FCString::Atof(*Value));
+			}
+			else
+			{
+				Statement.SetBindingValueByName(TEXT(":value"), Value);
+			}
+			Statement.SetBindingValueByName(TEXT(":id"), Edit.EntityId);
+
+			if (!Statement.Execute())
+			{
+				OutError = FString::Printf(TEXT("application de %s impossible : %s"),
+					*Change.Field.ToString(), *Database.GetLastError());
+				Transaction.Rollback();
+				return false;
+			}
+		}
+	}
+
+	if (!Transaction.Commit())
+	{
+		OutError = Transaction.GetError();
+		return false;
+	}
+	return true;
+}

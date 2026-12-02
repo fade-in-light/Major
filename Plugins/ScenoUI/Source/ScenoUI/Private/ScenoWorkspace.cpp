@@ -1,0 +1,793 @@
+// Copyright Epic Games, Inc. All Rights Reserved.
+
+#include "ScenoUI/ScenoWorkspace.h"
+
+#include "Binding/ScenoChangeBus.h"
+#include "Binding/ScenoChangeSet.h"
+#include "Binding/ScenoFixtureCache.h"
+#include "Calc/ScenoRiggingPersistence.h"
+#include "Calc/TrussSolver.h"
+#include "Db/ScenoDatabase.h"
+#include "HAL/FileManager.h"
+#include "Repo/ScenoFixtureRepo.h"
+#include "Repo/ScenoLayerRepo.h"
+#include "Repo/ScenoProjectRepo.h"
+#include "Editor.h"
+#include "EngineUtils.h"
+#include "Framework/Application/SlateApplication.h"
+#include "HAL/PlatformProcess.h"
+#include "Layout/ScenoSheetEditor.h"
+#include "Market/ScenoPluginInstaller.h"
+#include "Misc/Paths.h"
+#include "Photo/ScenoLuxSurfaceActor.h"
+#include "Photo/ScenoPhotometryComponent.h"
+#include "Repo/ScenoDataTypes.h"
+#include "Styling/AppStyle.h"
+#include "UScenoBeamComponent.h"
+#include "Widgets/Input/SButton.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SWidgetSwitcher.h"
+#include "Widgets/SBoxPanel.h"
+#include "Widgets/Text/STextBlock.h"
+
+#define LOCTEXT_NAMESPACE "ScenoUI"
+
+DEFINE_LOG_CATEGORY_STATIC(LogScenoUI, Log, All);
+
+namespace
+{
+	/** Types proposes par la palette : identifiant stocke en base, libelle, empreinte DMX et mode. */
+	struct FScenoPaletteType
+	{
+		const TCHAR* Id;
+		const TCHAR* Name;
+		int32 Footprint;
+		const TCHAR* DmxMode;
+	};
+
+	const FScenoPaletteType PaletteTypes[] =
+	{
+		{ TEXT("moving-head"), TEXT("Moving head"), 16, TEXT("Basic") },
+		{ TEXT("par-led"), TEXT("PAR LED"), 8, TEXT("Basic") },
+		{ TEXT("profile"), TEXT("Profile"), 8, TEXT("Basic") },
+		{ TEXT("strobe"), TEXT("Strobe"), 4, TEXT("Basic") },
+	};
+
+	const FScenoPaletteType* FindPaletteType(const FString& TypeId)
+	{
+		for (const FScenoPaletteType& Entry : PaletteTypes)
+		{
+			if (TypeId == Entry.Id)
+			{
+				return &Entry;
+			}
+		}
+		return nullptr;
+	}
+
+	TSharedRef<SWidget> Label(const FText& Text, bool bHeading = false)
+	{
+		return SNew(STextBlock)
+			.Text(Text)
+			.Font(bHeading ? FAppStyle::GetFontStyle("HeadingExtraSmall") : FAppStyle::GetFontStyle("NormalFont"));
+	}
+}
+
+void SScenoFixturePaletteItem::Construct(const FArguments& InArgs)
+{
+	TypeId = InArgs._TypeId;
+	Label = InArgs._Label;
+
+	ChildSlot
+	[
+		SNew(SBorder)
+		.BorderImage(FAppStyle::GetBrush("ToolPanel.GroupBorder"))
+		.Padding(FMargin(8.f, 5.f))
+		[
+			SNew(STextBlock)
+			.Text(FText::FromString(Label.IsEmpty() ? TypeId : Label))
+			.ToolTipText(LOCTEXT("DragFixtureHint", "Glisser dans la zone de depot pour creer le projecteur"))
+		]
+	];
+}
+
+FReply SScenoFixturePaletteItem::OnMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& Event)
+{
+	return FReply::Handled().DetectDrag(SharedThis(this), EKeys::LeftMouseButton);
+}
+
+FReply SScenoFixturePaletteItem::OnDragDetected(const FGeometry& Geometry, const FPointerEvent& Event)
+{
+	return FReply::Handled().BeginDragDrop(FScenoFixtureDragDrop::New(TypeId, Label));
+}
+
+void SScenoDropZone::Construct(const FArguments& InArgs)
+{
+	OnFixtureDropped = InArgs._OnFixtureDropped;
+	ChildSlot
+	[
+		SAssignNew(Border, SBorder)
+		.BorderImage(FAppStyle::GetBrush("ToolPanel.DarkGroupBorder"))
+		.Padding(20.f)
+		[
+			SNew(STextBlock)
+			.Text(InArgs._Hint)
+			.ColorAndOpacity(FSlateColor(FLinearColor(0.55f, 0.75f, 0.95f)))
+		]
+	];
+}
+
+FReply SScenoDropZone::OnDrop(const FGeometry& Geometry, const FDragDropEvent& Event)
+{
+	const TSharedPtr<FScenoFixtureDragDrop> Operation =
+		Event.GetOperationAs<FScenoFixtureDragDrop>();
+	if (!Operation.IsValid())
+	{
+		return FReply::Unhandled();
+	}
+	OnFixtureDropped.ExecuteIfBound(Operation->TypeId);
+	return FReply::Handled();
+}
+
+FReply SScenoDropZone::OnDragOver(const FGeometry& Geometry, const FDragDropEvent& Event)
+{
+	return Event.GetOperationAs<FScenoFixtureDragDrop>().IsValid()
+		? FReply::Handled() : FReply::Unhandled();
+}
+
+void SScenoDropZone::OnDragLeave(const FDragDropEvent& Event)
+{
+}
+
+SScenoWorkspace::SScenoWorkspace() = default;
+
+void SScenoWorkspace::Construct(const FArguments& InArgs)
+{
+	ChildSlot
+	[
+		SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(6.f)
+		[
+			MakeToolbar()
+		]
+		+ SVerticalBox::Slot().FillHeight(1.f).Padding(6.f)
+		[
+			SAssignNew(Switcher, SWidgetSwitcher)
+			+ SWidgetSwitcher::Slot()[MakePhotometryPanel()]
+			+ SWidgetSwitcher::Slot()[MakeLayoutPanel()]
+			+ SWidgetSwitcher::Slot()[MakeRiggingPanel()]
+			+ SWidgetSwitcher::Slot()[MakeFixturesPanel()]
+			+ SWidgetSwitcher::Slot()[MakeMarketPanel()]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(6.f)
+		[
+			SAssignNew(StatusText, STextBlock)
+			.Text(LOCTEXT("Ready", "ScenoSuite pret."))
+			.AutoWrapText(true)
+		]
+	];
+
+	// La fenetre est la vue reelle : elle ouvre la base, charge le cache et recree les
+	// projecteurs deja enregistres avant tout depot.
+	EnsureDataSession();
+}
+
+SScenoWorkspace::~SScenoWorkspace()
+{
+	// Le cache garde une reference a la base : il est detruit avant elle.
+	if (FixtureCache.IsValid())
+	{
+		FixtureCache->DetachFromBus();
+	}
+	FixtureCache.Reset();
+	ChangeBus.Reset();
+	if (Database.IsValid())
+	{
+		Database->Close();
+	}
+	bDataSessionOpen = false;
+	Database.Reset();
+}
+
+TSharedRef<SWidget> SScenoWorkspace::MakeToolbar()
+{
+	auto Button = [this](const FText& Text, int32 Index)
+	{
+		return SNew(SButton)
+			.Text(Text)
+			.OnClicked_Lambda([this, Index]()
+			{
+				ShowPanel(Index);
+				return FReply::Handled();
+			});
+	};
+
+	return SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Photometry", "Photometrie"), 0)]
+		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Layout", "Layout"), 1)]
+		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Rigging", "Rigging"), 2)]
+		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Fixtures", "Fixtures"), 3)]
+		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Market", "Marketplace"), 4)];
+}
+
+TSharedRef<SWidget> SScenoWorkspace::MakePhotometryPanel()
+{
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(4.f)
+		[
+			SNew(SButton)
+			.Text(LOCTEXT("ComputeLux", "Calculer la grille des surfaces"))
+			.OnClicked_Lambda([this]() { RunPhotometry(); return FReply::Handled(); })
+		]
+		+ SVerticalBox::Slot().FillHeight(1.f).Padding(4.f)
+		[
+			SAssignNew(PanelText, STextBlock)
+			.Text(LOCTEXT("PhotoHelp", "Branchez des UScenoPhotometryComponent sur des projecteurs et ajoutez une AScenoLuxSurfaceActor, puis calculez."))
+			.AutoWrapText(true)
+		];
+}
+
+TSharedRef<SWidget> SScenoWorkspace::MakeLayoutPanel()
+{
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(4.f)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)
+			[
+				SNew(SButton)
+				.Text(LOCTEXT("NewSheet", "Nouvelle feuille A3 + viewport"))
+				.OnClicked_Lambda([this]() { AddSheet(); return FReply::Handled(); })
+			]
+		]
+		+ SVerticalBox::Slot().FillHeight(1.f).Padding(4.f)
+		[
+			SNew(STextBlock)
+			.Text(LOCTEXT("LayoutHelp", "Chaque feuille ajoutee est validee (zone imprimable, cartouche, densite)."))
+			.AutoWrapText(true)
+		];
+}
+
+TSharedRef<SWidget> SScenoWorkspace::MakeRiggingPanel()
+{
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(4.f)
+		[
+			SNew(SButton)
+			.Text(LOCTEXT("DemoRigging", "Calculer et persister une structure de demonstration"))
+			.OnClicked_Lambda([this]() { RunRigging(); return FReply::Handled(); })
+		]
+		+ SVerticalBox::Slot().FillHeight(1.f).Padding(4.f)
+		[
+			SNew(STextBlock)
+			.Text(LOCTEXT("RiggingHelp", "Section 30 m, travee 12 m, deux points de levage 500 kg. Le resultat est sauvegarde dans la table sceno_state."))
+			.AutoWrapText(true)
+		];
+}
+
+TSharedRef<SWidget> SScenoWorkspace::MakeFixturesPanel()
+{
+	auto PaletteItem = [](const TCHAR* Type, const TCHAR* Name)
+	{
+		return SNew(SScenoFixturePaletteItem).TypeId(Type).Label(Name);
+	};
+
+	return SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().FillWidth(0.35f).Padding(4.f)
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().Padding(2.f)[Label(LOCTEXT("Palette", "Palette de fixtures"), true)]
+			+ SVerticalBox::Slot().AutoHeight().Padding(2.f)[PaletteItem(TEXT("moving-head"), TEXT("Moving head"))]
+			+ SVerticalBox::Slot().AutoHeight().Padding(2.f)[PaletteItem(TEXT("par-led"), TEXT("PAR LED"))]
+			+ SVerticalBox::Slot().AutoHeight().Padding(2.f)[PaletteItem(TEXT("profile"), TEXT("Profile"))]
+			+ SVerticalBox::Slot().AutoHeight().Padding(2.f)[PaletteItem(TEXT("strobe"), TEXT("Strobe"))]
+		]
+		+ SHorizontalBox::Slot().FillWidth(0.65f).Padding(4.f)
+		[
+			SNew(SScenoDropZone)
+			.Hint(LOCTEXT("DropHint", "Deposer une fixture ici pour creer un projecteur dans le niveau"))
+			.OnFixtureDropped(FOnScenoFixtureDropped::CreateLambda([this](const FString& TypeId)
+			{
+				DropFixture(TypeId);
+			}))
+		];
+}
+
+TSharedRef<SWidget> SScenoWorkspace::MakeMarketPanel()
+{
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(4.f)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)
+			[
+				SNew(SButton)
+				.Text(LOCTEXT("RefreshMarket", "Lister les plugins installes"))
+				.OnClicked_Lambda([this]() { RefreshMarket(); return FReply::Handled(); })
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)
+			[
+				SNew(SButton)
+				.Text(LOCTEXT("OpenMarket", "Ouvrir le dossier"))
+				.OnClicked_Lambda([]()
+				{
+					FPlatformProcess::ExploreFolder(*FScenoPluginInstaller::GetDefaultInstallRoot());
+					return FReply::Handled();
+				})
+			]
+		]
+		+ SVerticalBox::Slot().FillHeight(1.f).Padding(4.f)
+		[
+			SNew(STextBlock)
+			.Text(LOCTEXT("MarketHelp", "L'installation depuis le portail exige la cle publique Ed25519 ; elle n'est pas inventee ici."))
+			.AutoWrapText(true)
+		];
+}
+
+void SScenoWorkspace::ShowPanel(int32 Index)
+{
+	if (Switcher.IsValid())
+	{
+		Switcher->SetActiveWidgetIndex(Index);
+	}
+}
+
+void SScenoWorkspace::SetStatus(const FString& Message)
+{
+	if (StatusText.IsValid())
+	{
+		StatusText->SetText(FText::FromString(Message));
+	}
+}
+
+void SScenoWorkspace::RunPhotometry()
+{
+	UWorld* World = GEditor != nullptr ? GEditor->GetEditorWorldContext().World() : nullptr;
+	if (World == nullptr)
+	{
+		SetStatus(TEXT("Aucun monde editeur."));
+		return;
+	}
+
+	TArray<FScenoPhotoSource> Sources;
+	for (TActorIterator<AActor> It(World); It; ++It)
+	{
+		if (UScenoPhotometryComponent* Photo = It->FindComponentByClass<UScenoPhotometryComponent>())
+		{
+			Photo->RefreshFromOptics();
+			Sources.Add(Photo->BuildPhotoSource());
+		}
+	}
+
+	int32 Surfaces = 0;
+	FString Last;
+	for (TActorIterator<AScenoLuxSurfaceActor> It(World); It; ++It)
+	{
+		AScenoLuxSurfaceActor* Surface = *It;
+		if (Surface->GetGrid().CountX < 1)
+		{
+			Surface->ConfigureGrid(Surface->GetActorLocation(),
+				FVector::ForwardVector, FVector::RightVector, 20, 20, 25.f);
+		}
+		FString Error;
+		if (Surface->ComputeFromSources(Sources, 0.8f, Error))
+		{
+			++Surfaces;
+			const FScenoLuxStats Stats = Surface->GetStats(Surface->GetActorLocation());
+			Last = FString::Printf(TEXT("%s : moy %.1f lx, min %.1f, max %.1f, %d points"),
+				*Surface->GetName(), Stats.AverageLux, Stats.MinLux, Stats.MaxLux, Stats.SampleCount);
+		}
+		else
+		{
+			Last = FString::Printf(TEXT("%s : %s"), *Surface->GetName(), *Error);
+		}
+	}
+
+	if (!PanelText.IsValid())
+	{
+		return;
+	}
+	if (Sources.Num() == 0)
+	{
+		PanelText->SetText(FText::FromString(TEXT("Aucune source : ajoutez un UScenoPhotometryComponent.")));
+	}
+	else if (Surfaces == 0)
+	{
+		PanelText->SetText(FText::FromString(FString::Printf(
+			TEXT("%d source(s), aucune surface calculee. %s"), Sources.Num(), *Last)));
+	}
+	else
+	{
+		PanelText->SetText(FText::FromString(FString::Printf(
+			TEXT("%d source(s), %d surface(s).\n%s"), Sources.Num(), Surfaces, *Last)));
+	}
+	SetStatus(TEXT("Photometrie calculee."));
+}
+
+void SScenoWorkspace::AddSheet()
+{
+	FScenoSheet* Sheet = Document.AddSheet(
+		FString::Printf(TEXT("Plan %d"), Document.NumSheets() + 1), EScenoPaperSize::A3, false);
+	if (Sheet == nullptr)
+	{
+		SetStatus(TEXT("Creation de feuille impossible."));
+		return;
+	}
+
+	FScenoViewport Viewport;
+	FString Error;
+	if (!ScenoSheetEditor::AddViewport(*Sheet, FGuid::NewGuid(), TEXT("Vue generale"),
+		FScenoVec2(20.0, 20.0), FScenoVec2(180.0, 120.0), 5.0, Viewport, Error))
+	{
+		SetStatus(Error);
+		return;
+	}
+
+	TArray<FString> Warnings;
+	const bool bValid = ScenoSheetEditor::ValidateSheet(*Sheet, Warnings);
+	SetStatus(FString::Printf(TEXT("Feuille %s : %d viewport(s), validation=%s%s"),
+		*Sheet->Name, Sheet->Viewports.Num(), bValid ? TEXT("ok") : TEXT("echec"),
+		Warnings.Num() > 0 ? *FString::Printf(TEXT(" ; %s"), *FString::Join(Warnings, TEXT(" | "))) : TEXT("")));
+}
+
+void SScenoWorkspace::RunRigging()
+{
+	FScenoTrussSection Section;
+	Section.Id = TEXT("demo-sx30");
+	Section.Name = TEXT("Pont exemple 30");
+	Section.YoungModulusMPa = 70000.0;
+	Section.InertiaCm4 = 1150.0;
+	Section.SectionModulusCm3 = 235.0;
+	Section.AllowableStressMPa = 120.0;
+	Section.SelfWeightKgPerM = 8.5;
+	Section.DeflectionLimitRatio = 200.0;
+
+	FScenoHoistPoint HoistA;
+	HoistA.Id = TEXT("A");
+	HoistA.Name = TEXT("Palan A");
+	HoistA.CapacityKg = 500.0;
+	FScenoHoistPoint HoistB = HoistA;
+	HoistB.Id = TEXT("B");
+	HoistB.Name = TEXT("Palan B");
+
+	FScenoLoad Load;
+	Load.Id = TEXT("charge");
+	Load.MassKg = 120.0;
+	Load.PositionM = 6.0;
+
+	FScenoTrussSpan Span;
+	Span.Id = TEXT("travee");
+	Span.SectionId = Section.Id;
+	Span.LengthM = 12.0;
+	Span.SelfWeightKgPerM = 8.5;
+	Span.HoistAId = HoistA.Id;
+	Span.HoistBId = HoistB.Id;
+	Span.Loads.Add(Load);
+
+	FScenoStructure Structure;
+	Structure.Name = TEXT("Demonstration ScenoUI");
+	Structure.Sections.Add(Section);
+	Structure.Hoists.Add(HoistA);
+	Structure.Hoists.Add(HoistB);
+	Structure.Spans.Add(Span);
+
+	FScenoStructureResult Result;
+	FString Error;
+	if (!ScenoTrussSolver::Solve(Structure, Result, Error))
+	{
+		SetStatus(FString::Printf(TEXT("Rigging : %s"), *Error));
+		return;
+	}
+
+	FScenoDatabase RigDatabase;
+	FString Persistence = TEXT("non sauvegarde");
+	if (RigDatabase.Open(DatabasePath(), Error))
+	{
+		Persistence = ScenoRiggingPersistence::SaveStructure(
+			RigDatabase, ProjectId(), TEXT("demo"), Structure, Error)
+			? TEXT("sauvegarde dans sceno_state") : FString::Printf(TEXT("echec : %s"), *Error);
+	}
+	else
+	{
+		Persistence = FString::Printf(TEXT("base : %s"), *Error);
+	}
+
+	SetStatus(FString::Printf(
+		TEXT("Rigging : charge %.1f kg, utilisation %.2f, alertes %d/%d ; %s."),
+		Result.TotalLoadKg, Result.MaxUtilization, Result.NumWarnings, Result.NumCritical, *Persistence));
+}
+
+void SScenoWorkspace::RefreshMarket()
+{
+	const TArray<FString> Installed = FScenoPluginInstaller::ListInstalled(
+		FScenoPluginInstaller::GetDefaultInstallRoot());
+	SetStatus(Installed.Num() == 0
+		? FString::Printf(TEXT("Aucun plugin installe dans %s."),
+			*FScenoPluginInstaller::GetDefaultInstallRoot())
+		: FString::Printf(TEXT("%d plugin(s) installe(s) : %s"),
+			Installed.Num(), *FString::Join(Installed, TEXT(", "))));
+}
+
+bool SScenoWorkspace::EnsureDataSession()
+{
+	if (bDataSessionOpen && Database.IsValid() && FixtureCache.IsValid())
+	{
+		return true;
+	}
+
+	Database = MakeUnique<FScenoDatabase>();
+	const FString Path = DatabasePath();
+	IFileManager::Get().MakeDirectory(*FPaths::GetPath(Path), true);
+
+	FString Error;
+	if (!Database->Open(Path, Error))
+	{
+		UE_LOG(LogScenoUI, Warning, TEXT("[ScenoUI] Base indisponible (%s) : %s"), *Path, *Error);
+		SetStatus(FString::Printf(TEXT("Base indisponible : %s"), *Error));
+		Database.Reset();
+		bDataSessionOpen = false;
+		return false;
+	}
+	bDataSessionOpen = true;
+
+	FScenoProjectRepo Projects(*Database);
+	DataProjectId = ProjectId();
+	if (!Projects.Exists(DataProjectId))
+	{
+		FScenoProject Project;
+		Project.Id = DataProjectId;
+		Project.Name = DataProjectId;
+		if (!Projects.Create(Project))
+		{
+			UE_LOG(LogScenoUI, Warning, TEXT("[ScenoUI] Creation du projet %s refusee."), *DataProjectId);
+		}
+	}
+
+	FScenoLayerRepo Layers(*Database);
+	const TArray<FScenoLayer> ExistingLayers = Layers.ListByProject(DataProjectId);
+	DataLayerId = ExistingLayers.Num() > 0 ? ExistingLayers[0].Id : FString();
+	if (DataLayerId.IsEmpty())
+	{
+		FScenoLayer Layer;
+		Layer.ProjectId = DataProjectId;
+		Layer.Name = TEXT("Scene");
+		Layer.SortOrder = 1;
+		if (Layers.Create(Layer))
+		{
+			DataLayerId = Layer.Id;
+		}
+	}
+
+	// La palette doit exister en base : fixture.type_id reference fixture_type(id).
+	FScenoFixtureRepo Repository(*Database);
+	for (const FScenoPaletteType& Palette : PaletteTypes)
+	{
+		FScenoFixtureType Existing;
+		if (Repository.GetType(Palette.Id, Existing))
+		{
+			continue;
+		}
+		FScenoFixtureType Type;
+		Type.Id = Palette.Id;
+		Type.Name = Palette.Name;
+		Type.Manufacturer = TEXT("Sceno");
+		Type.Footprint = Palette.Footprint;
+		Type.ModesJson = FString::Printf(TEXT("[{\"name\":\"%s\",\"footprint\":%d}]"),
+			Palette.DmxMode, Palette.Footprint);
+		Repository.UpsertType(Type);
+	}
+
+	ChangeBus = MakeUnique<FScenoChangeBus>();
+	FixtureCache = MakeUnique<FScenoFixtureCache>(*Database);
+	FixtureCache->AttachToBus(*ChangeBus);
+	const int32 Loaded = FixtureCache->Reload(DataProjectId);
+
+	SyncSceneFromCache();
+
+	UE_LOG(LogScenoUI, Display,
+		TEXT("[ScenoUI] Session donnees : base=%s projet=%s calque=%s fixtures_en_cache=%d acteurs=%d base_fixtures=%d"),
+		*Path, *DataProjectId, *DataLayerId, Loaded, SceneFixtureIds.Num(),
+		Repository.CountByProject(DataProjectId));
+
+	SetStatus(FString::Printf(TEXT("Base ouverte : %d fixture(s) au cache, %d projecteur(s) en scene."),
+		Loaded, SceneFixtureIds.Num()));
+	return true;
+}
+
+AActor* SScenoWorkspace::SpawnFixtureActor(const FString& TypeId, const FString& FixtureId,
+	const FVector& Location, const FRotator& Rotation, const FString& Label)
+{
+	UWorld* World = GEditor != nullptr ? GEditor->GetEditorWorldContext().World() : nullptr;
+	if (World == nullptr)
+	{
+		return nullptr;
+	}
+
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	AActor* Actor = World->SpawnActor<AActor>(AActor::StaticClass(), Location, Rotation, Params);
+	if (Actor == nullptr)
+	{
+		return nullptr;
+	}
+
+	USceneComponent* Root = NewObject<USceneComponent>(Actor, TEXT("Root"));
+	Actor->SetRootComponent(Root);
+	Actor->AddInstanceComponent(Root);
+	Root->RegisterComponent();
+
+	UScenoBeamComponent* Beam = NewObject<UScenoBeamComponent>(Actor, TEXT("Beam"));
+	Beam->SetupAttachment(Root);
+	Actor->AddInstanceComponent(Beam);
+	Beam->RegisterComponent();
+
+	UScenoPhotometryComponent* Photo = NewObject<UScenoPhotometryComponent>(Actor, TEXT("Photometry"));
+	Photo->SetupAttachment(Root);
+	Photo->SourceId = FixtureId.IsEmpty()
+		? FString::Printf(TEXT("%s_%d"), *TypeId, DroppedFixtures) : FixtureId;
+	Actor->AddInstanceComponent(Photo);
+	Photo->RegisterComponent();
+
+	Actor->SetActorLabel(Label);
+	return Actor;
+}
+
+void SScenoWorkspace::SyncSceneFromCache()
+{
+	if (!FixtureCache.IsValid())
+	{
+		return;
+	}
+
+	UWorld* World = GEditor != nullptr ? GEditor->GetEditorWorldContext().World() : nullptr;
+	for (const TPair<FString, FScenoFixture>& Pair : FixtureCache->GetAll())
+	{
+		if (SceneFixtureIds.Contains(Pair.Key))
+		{
+			continue;
+		}
+
+		// Une fenetre rouverte dans la meme session retrouve l'acteur deja cree : on le reliait
+		// au cache au lieu d'en empiler un second.
+		const FString Label = FString::Printf(TEXT("Fixture_%s_%s"),
+			*Pair.Value.TypeId, *Pair.Key.Left(8));
+		AActor* Actor = nullptr;
+		if (World != nullptr)
+		{
+			for (TActorIterator<AActor> It(World); It; ++It)
+			{
+				if (It->GetActorLabel() == Label)
+				{
+					Actor = *It;
+					break;
+				}
+			}
+		}
+		if (Actor == nullptr)
+		{
+			Actor = SpawnFixtureActor(Pair.Value.TypeId, Pair.Key, Pair.Value.Location,
+				Pair.Value.Rotation, Label);
+		}
+		if (Actor == nullptr)
+		{
+			continue;
+		}
+		SceneFixtureIds.Add(Pair.Key);
+		FixtureCache->BindActor(Pair.Key, Actor);
+	}
+}
+
+void SScenoWorkspace::DropFixture(const FString& TypeId)
+{
+	if (!EnsureDataSession())
+	{
+		return;
+	}
+	if (GEditor == nullptr || GEditor->GetEditorWorldContext().World() == nullptr)
+	{
+		SetStatus(TEXT("Aucun monde editeur pour deposer la fixture."));
+		return;
+	}
+
+	const FScenoPaletteType* Palette = FindPaletteType(TypeId);
+	const int32 Footprint = Palette != nullptr ? Palette->Footprint : 16;
+	const FString DmxMode = Palette != nullptr ? Palette->DmxMode : TEXT("Basic");
+
+	// Premier bloc d'adresses libre pour l'empreinte du type, univers par univers.
+	FScenoFixtureRepo Repository(*Database);
+	int32 Universe = 1;
+	int32 Address = 1;
+	while (Repository.CountAtAddressInProject(DataProjectId, Universe, Address) > 0)
+	{
+		Address += Footprint;
+		if (Address + Footprint - 1 > 512)
+		{
+			Address = 1;
+			++Universe;
+		}
+		if (Universe > 8)
+		{
+			SetStatus(TEXT("Aucun bloc DMX libre sur les 8 univers du patch."));
+			return;
+		}
+	}
+
+	const FVector Location(200.f * DroppedFixtures, 0.f, 400.f);
+	const FString FixtureId = FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphens);
+	AActor* Actor = SpawnFixtureActor(TypeId, FixtureId, Location, FRotator::ZeroRotator,
+		FString::Printf(TEXT("Fixture_%s_%02d"), *TypeId, DroppedFixtures));
+	if (Actor == nullptr)
+	{
+		SetStatus(TEXT("Spawn de la fixture impossible."));
+		return;
+	}
+	++DroppedFixtures;
+
+	FScenoFixture Fixture;
+	Fixture.Id = FixtureId;
+	Fixture.ProjectId = DataProjectId;
+	Fixture.LayerId = DataLayerId;
+	Fixture.TypeId = TypeId;
+	Fixture.DmxMode = DmxMode;
+	Fixture.Universe = Universe;
+	Fixture.Address = Address;
+	Fixture.Location = Location;
+	Fixture.Rotation = FRotator::ZeroRotator;
+
+	if (!Repository.Insert(Fixture))
+	{
+		const FString Error = Database->GetLastError();
+		UE_LOG(LogScenoUI, Warning, TEXT("[ScenoUI] Ecriture fixture %s refusee : %s"), *TypeId, *Error);
+		SetStatus(FString::Printf(TEXT("Ecriture en base refusee : %s"), *Error));
+		return;
+	}
+
+	// Publication sur le bus : le cache applique la creation sans relire la base, et toute
+	// autre vue branchee sur le meme canal voit la fixture.
+	FScenoChangeSet ChangeSet = FScenoChangeSet::Make(
+		EScenoChangeOrigin::Viewport3D, EScenoEntityKind::Fixture, Fixture.Revision);
+	TMap<FName, FString> Values;
+	Values.Add(TEXT("project_id"), Fixture.ProjectId);
+	Values.Add(TEXT("layer_id"), Fixture.LayerId);
+	Values.Add(TEXT("type_id"), Fixture.TypeId);
+	Values.Add(TEXT("dmx_mode"), Fixture.DmxMode);
+	Values.Add(TEXT("universe"), FString::FromInt(Fixture.Universe));
+	Values.Add(TEXT("address"), FString::FromInt(Fixture.Address));
+	Values.Add(TEXT("pos_x"), FString::SanitizeFloat(Fixture.Location.X));
+	Values.Add(TEXT("pos_y"), FString::SanitizeFloat(Fixture.Location.Y));
+	Values.Add(TEXT("pos_z"), FString::SanitizeFloat(Fixture.Location.Z));
+	Values.Add(TEXT("rot_pitch"), FString::SanitizeFloat(Fixture.Rotation.Pitch));
+	Values.Add(TEXT("rot_yaw"), FString::SanitizeFloat(Fixture.Rotation.Yaw));
+	Values.Add(TEXT("rot_roll"), FString::SanitizeFloat(Fixture.Rotation.Roll));
+	Values.Add(TEXT("meta_json"), Fixture.MetaJson);
+	ChangeSet.AddCreatedEntity(Fixture.Id, TArray<FScenoFieldChange>(), MoveTemp(Values));
+	ChangeBus->Publish(ChangeSet);
+
+	SceneFixtureIds.Add(Fixture.Id);
+	FixtureCache->BindActor(Fixture.Id, Actor);
+
+	const int32 InCache = FixtureCache->Num();
+	const int32 InBase = Repository.CountByProject(DataProjectId);
+	UE_LOG(LogScenoUI, Display,
+		TEXT("[ScenoUI] Fixture deposee %s : id=%s patch=%d.%d-%d cache=%d base=%d acteur=%d"),
+		*TypeId, *Fixture.Id, Fixture.Universe, Fixture.Address, Fixture.Address + Footprint - 1,
+		InCache, InBase, SceneFixtureIds.Num());
+	SetStatus(FString::Printf(
+		TEXT("Fixture %s enregistree : id %s, patch %d.%d-%d ; cache %d, base %d."),
+		*TypeId, *Fixture.Id.Left(8), Fixture.Universe, Fixture.Address,
+		Fixture.Address + Footprint - 1, InCache, InBase));
+}
+
+FString SScenoWorkspace::DatabasePath() const
+{
+	return FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("ScenoData"), TEXT("sceno.db"));
+}
+
+FString SScenoWorkspace::ProjectId() const
+{
+	const FString ProjectFile = FPaths::GetBaseFilename(FPaths::GetProjectFilePath());
+	return ProjectFile.IsEmpty() ? TEXT("ScenoSuite") : ProjectFile;
+}
+
+#undef LOCTEXT_NAMESPACE

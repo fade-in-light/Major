@@ -1,0 +1,26 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "1.0.0",
+	"FriendlyName": "Sceno Render",
+	"Description": "API d'extension shaders et materiaux (Substrate) pour ScenoSuite.",
+	"Category": "Sceno",
+	"CreatedBy": "ScenoSuite",
+	"CanContainContent": true,
+	"IsBetaVersion": false,
+	"Installed": false,
+	"EnabledByDefault": true,
+	"Modules": [
+		{
+			"Name": "ScenoRender",
+			"Type": "Runtime",
+			"LoadingPhase": "PostConfigInit"
+		}
+	],
+	"Plugins": [
+		{
+			"Name": "ScenoCore",
+			"Enabled": true
+		}
+	]
+}

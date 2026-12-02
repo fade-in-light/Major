@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://scenosuite.local/schemas/plugin-manifest-1.json",
+  "title": "Manifeste de plugin ScenoSuite",
+  "description": "Manifeste v1 signé Ed25519. La signature porte sur le payload texte ScenoMarketManifest/1, jamais sur le JSON canonicalisé.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "name",
+    "version",
+    "minSdk",
+    "author",
+    "entry",
+    "permissions",
+    "signature",
+    "hash"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Identifiant inverse-DNS minuscule.",
+      "pattern": "^[a-z0-9][a-z0-9._-]*\\.[a-z0-9][a-z0-9._-]*$",
+      "maxLength": 128,
+      "examples": ["com.studio.laserpack"]
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "version": {
+      "type": "string",
+      "description": "Version sémantique MAJOR.MINOR.PATCH sans suffixe.",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+    },
+    "minSdk": {
+      "type": "string",
+      "description": "Version minimale du SDK Sceno ; même majeure exigée à l'installation.",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+    },
+    "author": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 2000
+    },
+    "entry": {
+      "type": "string",
+      "description": "Descripteur .uplugin, chemin relatif sans .. ni chemin absolu.",
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[A-Za-z0-9._/-]+\\.uplugin$"
+    },
+    "permissions": {
+      "type": "array",
+      "description": "Permissions déclaratives ; toute permission inconnue est refusée.",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "network.udp",
+          "network.tcp",
+          "filesystem.project",
+          "filesystem.user",
+          "process.spawn",
+          "ui.panel",
+          "render.shader",
+          "protocol.raw"
+        ]
+      }
+    },
+    "signature": {
+      "type": "string",
+      "description": "Signature Ed25519 de 64 octets, base64 avec préfixe.",
+      "pattern": "^ed25519:[A-Za-z0-9+/]{86}==$"
+    },
+    "hash": {
+      "type": "string",
+      "description": "SHA-256 de l'archive ZIP non compressée.",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    }
+  }
+}

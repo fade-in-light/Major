@@ -1,0 +1,59 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.5",
+	"Category": "Scenography",
+	"Description": "ScenoSuite - suite unifiee de scenographie et de previsualisation temps reel (UE5).",
+	"Modules": [
+		{
+			"Name": "ScenoSuite",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	],
+	"Plugins": [
+		{
+			"Name": "ScenoCore",
+			"Enabled": true
+		},
+		{
+			"Name": "LiveLink",
+			"Enabled": true
+		},
+		{
+			"Name": "SQLiteCore",
+			"Enabled": true
+		},
+		{
+			"Name": "ScenoData",
+			"Enabled": true
+		},
+		{
+			"Name": "ScenoMarket",
+			"Enabled": true
+		},
+		{
+			"Name": "ScenoHelloExtension",
+			"Enabled": true
+		},
+		{
+			"Name": "ScenoCAD",
+			"Enabled": true
+		},
+		{
+			"Name": "ScenoRender",
+			"Enabled": true
+		},
+		{
+			"Name": "ScenoShaderExample",
+			"Enabled": true
+		},
+		{
+			"Name": "ScenoVolumetrics",
+			"Enabled": true
+		},
+		{
+			"Name": "ScenoUI",
+			"Enabled": true
+		}
+	]
+}

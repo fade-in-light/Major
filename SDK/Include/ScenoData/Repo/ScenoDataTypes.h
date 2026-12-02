@@ -1,0 +1,100 @@
+// Copyright Epic Games, Inc. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+
+/**
+ * Enregistrements de la base unifiee.
+ *
+ * Structures simples (aucun UObject) : elles sont lues et ecrites par les repositories, puis
+ * converties par les vues (3D, plan, listing). Il n'y a pas de SQL ici, ni d'ailleurs ailleurs
+ * qu'en `Private/Repo` et `Private/Db`.
+ */
+
+/** Resultat d'une ecriture avec verrou optimiste. */
+enum class EScenoWriteResult : uint8
+{
+	Ok,
+	NotFound,
+	/** La revision lue ne correspond plus : quelqu'un a ecrit entre-temps. */
+	Conflict,
+	Error,
+};
+
+/** Unites : positions et rotations en centimetres et degres (repere Unreal). */
+struct SCENODATA_API FScenoProject
+{
+	FString Id;
+	FString Name;
+	int64 CreatedAt = 0;
+	int64 UpdatedAt = 0;
+	int32 SchemaVersion = 0;
+};
+
+struct SCENODATA_API FScenoLayer
+{
+	FString Id;
+	FString ProjectId;
+	FString Name;
+	bool bVisible = true;
+	int32 SortOrder = 0;
+	/** Incrementee a chaque ecriture (migration 003). */
+	int32 Revision = 0;
+};
+
+struct SCENODATA_API FScenoFixtureType
+{
+	FString Id;
+	FString Name;
+	FString Manufacturer;
+	/** Fichier GDTF brut (peut etre vide). */
+	TArray<uint8> GdtfBlob;
+	int32 Footprint = 0;
+	/** Modes DMX serialises (`[{ "name": "Basic", "footprint": 16 }]`). */
+	FString ModesJson;
+};
+
+struct SCENODATA_API FScenoFixture
+{
+	FString Id;
+	FString ProjectId;
+	FString LayerId;
+	FString TypeId;
+	FString DmxMode;
+	int32 Universe = 1;
+	int32 Address = 1;
+	FVector Location = FVector::ZeroVector;
+	FRotator Rotation = FRotator::ZeroRotator;
+	/** Champs extensibles (couleur, accessoires...) : jamais le coeur du modele. */
+	FString MetaJson;
+	/** Incrementee a chaque ecriture (migration 003). */
+	int32 Revision = 0;
+};
+
+struct SCENODATA_API FScenoCable
+{
+	FString Id;
+	FString ProjectId;
+	FString FromFixture;
+	FString ToFixture;
+	FString Connector;
+	double LengthM = 0.0;
+	FString Notes;
+	/** Incrementee a chaque ecriture (migration 003). */
+	int32 Revision = 0;
+};
+
+struct SCENODATA_API FScenoInventoryItem
+{
+	FString Id;
+	FString ProjectId;
+	FString TypeId;
+	int32 Quantity = 0;
+	FString Owner;
+	double DailyRate = 0.0;
+	/** Ajoute par la migration 002 (`good` par defaut). */
+	FString Condition = TEXT("good");
+	/** Incrementee a chaque ecriture (migration 003). */
+	int32 Revision = 0;
+};

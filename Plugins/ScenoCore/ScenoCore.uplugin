@@ -1,0 +1,19 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "1.0.0",
+	"FriendlyName": "Sceno Core",
+	"Description": "Socle d'extensibilite de ScenoSuite : contrat IScenoExtension, registre de services, Plugin Manager et cycle de vie a chaud des modules tiers.",
+	"Category": "Sceno",
+	"CreatedBy": "ScenoSuite",
+	"CanContainContent": false,
+	"IsBetaVersion": false,
+	"Installed": false,
+	"Modules": [
+		{
+			"Name": "ScenoCore",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	]
+}

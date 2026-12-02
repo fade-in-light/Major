@@ -1,0 +1,28 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "1.0.0",
+	"FriendlyName": "Sceno UI",
+	"Description": "Fenetre Slate ScenoSuite : photometrie, layout, rigging, fixtures et Marketplace.",
+	"Category": "Sceno",
+	"CreatedBy": "ScenoSuite",
+	"CanContainContent": false,
+	"IsBetaVersion": false,
+	"Installed": false,
+	"EnabledByDefault": true,
+	"Modules": [
+		{
+			"Name": "ScenoUI",
+			"Type": "Editor",
+			"LoadingPhase": "PostEngineInit"
+		}
+	],
+	"Plugins": [
+		{ "Name": "ScenoCore", "Enabled": true },
+		{ "Name": "ScenoData", "Enabled": true },
+		{ "Name": "ScenoLayout", "Enabled": true },
+		{ "Name": "ScenoMarket", "Enabled": true },
+		{ "Name": "ScenoPhotometry", "Enabled": true },
+		{ "Name": "ScenoRigging", "Enabled": true }
+	]
+}

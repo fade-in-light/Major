@@ -1,0 +1,17 @@
+﻿{
+    "name":  "ScenoSuite SDK",
+    "version":  "1.0.0",
+    "engine":  "UE 5.5",
+    "apiVersion":  1,
+    "builtAtUtc":  "2026-11-30T17:38:32Z",
+    "includeRoot":  "Include",
+    "samples":  [
+                    "ScenoSamplePlugin",
+                    "ProtocolDriver",
+                    "ShaderEffect"
+                ],
+    "templates":  [
+                      "BlankPlugin"
+                  ],
+    "headers":  59
+}

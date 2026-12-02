@@ -1,0 +1,391 @@
+// Copyright Epic Games, Inc. All Rights Reserved.
+
+#include "Repo/ScenoFixtureRepo.h"
+
+#include "Db/ScenoDatabase.h"
+#include "Db/ScenoTransaction.h"
+#include "Repo/ScenoRepoInternal.h"
+
+namespace
+{
+	const TCHAR* InsertFixtureSql =
+		TEXT("INSERT INTO fixture (id, project_id, layer_id, type_id, dmx_mode, universe, address, ")
+		TEXT("pos_x, pos_y, pos_z, rot_pitch, rot_yaw, rot_roll, meta_json) ")
+		TEXT("VALUES (:id, :project, :layer, :type, :mode, :universe, :address, ")
+		TEXT(":px, :py, :pz, :pitch, :yaw, :roll, :meta);");
+
+	const TCHAR* UpdateFixtureSql =
+		TEXT("UPDATE fixture SET layer_id = :layer, type_id = :type, dmx_mode = :mode, ")
+		TEXT("universe = :universe, address = :address, pos_x = :px, pos_y = :py, pos_z = :pz, ")
+		TEXT("rot_pitch = :pitch, rot_yaw = :yaw, rot_roll = :roll, meta_json = :meta, ")
+		TEXT("revision = revision + 1 WHERE id = :id;");
+
+	const TCHAR* UpdateFixtureOptimisticSql =
+		TEXT("UPDATE fixture SET layer_id = :layer, type_id = :type, dmx_mode = :mode, ")
+		TEXT("universe = :universe, address = :address, pos_x = :px, pos_y = :py, pos_z = :pz, ")
+		TEXT("rot_pitch = :pitch, rot_yaw = :yaw, rot_roll = :roll, meta_json = :meta, ")
+		TEXT("revision = revision + 1 WHERE id = :id AND revision = :revision;");
+
+	const TCHAR* SelectFixtureColumns =
+		TEXT("SELECT id, project_id, layer_id, type_id, dmx_mode, universe, address, ")
+		TEXT("pos_x, pos_y, pos_z, rot_pitch, rot_yaw, rot_roll, meta_json, revision FROM fixture");
+}
+
+void FScenoFixtureRepo::BindFixture(FSQLitePreparedStatement& Statement, const FScenoFixture& Fixture)
+{
+	Statement.SetBindingValueByName(TEXT(":id"), Fixture.Id);
+	Statement.SetBindingValueByName(TEXT(":project"), Fixture.ProjectId);
+	Statement.SetBindingValueByName(TEXT(":layer"), Fixture.LayerId);
+	Statement.SetBindingValueByName(TEXT(":type"), Fixture.TypeId);
+	Statement.SetBindingValueByName(TEXT(":mode"), Fixture.DmxMode);
+	Statement.SetBindingValueByName(TEXT(":universe"), Fixture.Universe);
+	Statement.SetBindingValueByName(TEXT(":address"), Fixture.Address);
+	Statement.SetBindingValueByName(TEXT(":px"), Fixture.Location.X);
+	Statement.SetBindingValueByName(TEXT(":py"), Fixture.Location.Y);
+	Statement.SetBindingValueByName(TEXT(":pz"), Fixture.Location.Z);
+	Statement.SetBindingValueByName(TEXT(":pitch"), Fixture.Rotation.Pitch);
+	Statement.SetBindingValueByName(TEXT(":yaw"), Fixture.Rotation.Yaw);
+	Statement.SetBindingValueByName(TEXT(":roll"), Fixture.Rotation.Roll);
+	Statement.SetBindingValueByName(TEXT(":meta"), Fixture.MetaJson);
+}
+
+FScenoFixture FScenoFixtureRepo::ReadFixture(const FSQLitePreparedStatement& Statement)
+{
+	FScenoFixture Fixture;
+	Fixture.Id = ScenoRepo::ReadString(Statement, TEXT("id"));
+	Fixture.ProjectId = ScenoRepo::ReadString(Statement, TEXT("project_id"));
+	Fixture.LayerId = ScenoRepo::ReadString(Statement, TEXT("layer_id"));
+	Fixture.TypeId = ScenoRepo::ReadString(Statement, TEXT("type_id"));
+	Fixture.DmxMode = ScenoRepo::ReadString(Statement, TEXT("dmx_mode"));
+	Fixture.Universe = ScenoRepo::ReadInt(Statement, TEXT("universe"));
+	Fixture.Address = ScenoRepo::ReadInt(Statement, TEXT("address"));
+	Fixture.Location = FVector(
+		ScenoRepo::ReadFloat(Statement, TEXT("pos_x")),
+		ScenoRepo::ReadFloat(Statement, TEXT("pos_y")),
+		ScenoRepo::ReadFloat(Statement, TEXT("pos_z")));
+	Fixture.Rotation = FRotator(
+		ScenoRepo::ReadFloat(Statement, TEXT("rot_pitch")),
+		ScenoRepo::ReadFloat(Statement, TEXT("rot_yaw")),
+		ScenoRepo::ReadFloat(Statement, TEXT("rot_roll")));
+	Fixture.MetaJson = ScenoRepo::ReadString(Statement, TEXT("meta_json"));
+	Fixture.Revision = ScenoRepo::ReadInt(Statement, TEXT("revision"));
+	return Fixture;
+}
+
+bool FScenoFixtureRepo::Insert(FScenoFixture& InOutFixture)
+{
+	if (InOutFixture.ProjectId.IsEmpty())
+	{
+		return false;
+	}
+
+	if (InOutFixture.Id.IsEmpty())
+	{
+		InOutFixture.Id = ScenoRepo::NewId();
+	}
+
+	FSQLitePreparedStatement Statement = Database.GetHandle().PrepareStatement(InsertFixtureSql);
+	if (!Statement.IsValid())
+	{
+		return false;
+	}
+
+	BindFixture(Statement, InOutFixture);
+	return Statement.Execute();
+}
+
+bool FScenoFixtureRepo::InsertBatch(TArray<FScenoFixture>& InOutFixtures, int32& OutInserted)
+{
+	OutInserted = 0;
+
+	FScenoTransaction Transaction(Database);
+	if (!Transaction.IsActive())
+	{
+		return false;
+	}
+
+	// Une seule requete preparee et une seule transaction pour tout l'import.
+	FSQLitePreparedStatement Statement = Database.GetHandle().PrepareStatement(InsertFixtureSql);
+	if (!Statement.IsValid())
+	{
+		Transaction.Rollback();
+		return false;
+	}
+
+	for (FScenoFixture& Fixture : InOutFixtures)
+	{
+		if (Fixture.ProjectId.IsEmpty())
+		{
+			Transaction.Rollback();
+			OutInserted = 0;
+			return false;
+		}
+
+		if (Fixture.Id.IsEmpty())
+		{
+			Fixture.Id = ScenoRepo::NewId();
+		}
+
+		BindFixture(Statement, Fixture);
+		if (!Statement.Execute())
+		{
+			Transaction.Rollback();
+			OutInserted = 0;
+			return false;
+		}
+		++OutInserted;
+	}
+
+	if (!Transaction.Commit())
+	{
+		OutInserted = 0;
+		return false;
+	}
+	return true;
+}
+
+bool FScenoFixtureRepo::Update(const FScenoFixture& Fixture)
+{
+	FSQLitePreparedStatement Statement = Database.GetHandle().PrepareStatement(UpdateFixtureSql);
+	if (!Statement.IsValid())
+	{
+		return false;
+	}
+
+	BindFixture(Statement, Fixture);
+	return Statement.Execute();
+}
+
+EScenoWriteResult FScenoFixtureRepo::UpdateOptimistic(const FScenoFixture& Fixture, int32& OutRevision)
+{
+	FSQLitePreparedStatement Statement = Database.GetHandle().PrepareStatement(UpdateFixtureOptimisticSql);
+	if (!Statement.IsValid())
+	{
+		return EScenoWriteResult::Error;
+	}
+
+	BindFixture(Statement, Fixture);
+	Statement.SetBindingValueByName(TEXT(":revision"), Fixture.Revision);
+	if (!Statement.Execute())
+	{
+		return EScenoWriteResult::Error;
+	}
+
+	int32 Changed = 0;
+	Database.GetHandle().Execute(TEXT("SELECT changes();"),
+		[&Changed](const FSQLitePreparedStatement& InStatement)
+		{
+			InStatement.GetColumnValueByIndex(0, Changed);
+			return ESQLitePreparedStatementExecuteRowResult::Continue;
+		});
+
+	if (Changed == 1)
+	{
+		OutRevision = Fixture.Revision + 1;
+		return EScenoWriteResult::Ok;
+	}
+
+	// Aucune ligne : soit la fixture existe avec une autre revision (conflit), soit elle a disparu.
+	OutRevision = Fixture.Revision;
+	FScenoFixture Existing;
+	return GetById(Fixture.Id, Existing) ? EScenoWriteResult::Conflict : EScenoWriteResult::NotFound;
+}
+
+int32 FScenoFixtureRepo::CountAtAddressInProject(const FString& ProjectId, int32 Universe, int32 Address,
+	const FString& ExcludeFixtureId)
+{
+	FSQLitePreparedStatement Statement = Database.GetHandle().PrepareStatement(
+		TEXT("SELECT COUNT(*) FROM fixture WHERE project_id = :project AND universe = :universe ")
+		TEXT("AND address = :address AND id <> :exclude;"));
+	if (!Statement.IsValid())
+	{
+		return 0;
+	}
+
+	int32 Count = 0;
+	Statement.SetBindingValueByName(TEXT(":project"), ProjectId);
+	Statement.SetBindingValueByName(TEXT(":universe"), Universe);
+	Statement.SetBindingValueByName(TEXT(":address"), Address);
+	Statement.SetBindingValueByName(TEXT(":exclude"), ExcludeFixtureId);
+	Statement.Execute([&Count](const FSQLitePreparedStatement& InStatement)
+	{
+		InStatement.GetColumnValueByIndex(0, Count);
+		return ESQLitePreparedStatementExecuteRowResult::Continue;
+	});
+	return Count;
+}
+
+bool FScenoFixtureRepo::GetById(const FString& Id, FScenoFixture& OutFixture)
+{
+	const FString Sql = FString::Printf(TEXT("%s WHERE id = :id;"), SelectFixtureColumns);
+	FSQLitePreparedStatement Statement = Database.GetHandle().PrepareStatement(*Sql);
+	if (!Statement.IsValid())
+	{
+		return false;
+	}
+
+	Statement.SetBindingValueByName(TEXT(":id"), Id);
+	const int64 Rows = Statement.Execute([&OutFixture](const FSQLitePreparedStatement& InStatement)
+	{
+		OutFixture = ReadFixture(InStatement);
+		return ESQLitePreparedStatementExecuteRowResult::Continue;
+	});
+
+	return Rows == 1;
+}
+
+bool FScenoFixtureRepo::Delete(const FString& Id)
+{
+	FSQLitePreparedStatement Statement = Database.GetHandle().PrepareStatement(
+		TEXT("DELETE FROM fixture WHERE id = :id;"));
+	if (!Statement.IsValid())
+	{
+		return false;
+	}
+
+	Statement.SetBindingValueByName(TEXT(":id"), Id);
+	return Statement.Execute();
+}
+
+int32 FScenoFixtureRepo::ListByProject(const FString& ProjectId, TArray<FScenoFixture>& OutFixtures)
+{
+	const FString Sql = FString::Printf(TEXT("%s WHERE project_id = :project ORDER BY universe, address;"),
+		SelectFixtureColumns);
+	FSQLitePreparedStatement Statement = Database.GetHandle().PrepareStatement(*Sql);
+	if (!Statement.IsValid())
+	{
+		return 0;
+	}
+
+	Statement.SetBindingValueByName(TEXT(":project"), ProjectId);
+	Statement.Execute([&OutFixtures](const FSQLitePreparedStatement& InStatement)
+	{
+		OutFixtures.Add(ReadFixture(InStatement));
+		return ESQLitePreparedStatementExecuteRowResult::Continue;
+	});
+	return OutFixtures.Num();
+}
+
+int32 FScenoFixtureRepo::ListByLayer(const FString& LayerId, TArray<FScenoFixture>& OutFixtures)
+{
+	const FString Sql = FString::Printf(TEXT("%s WHERE layer_id = :layer ORDER BY address;"),
+		SelectFixtureColumns);
+	FSQLitePreparedStatement Statement = Database.GetHandle().PrepareStatement(*Sql);
+	if (!Statement.IsValid())
+	{
+		return 0;
+	}
+
+	Statement.SetBindingValueByName(TEXT(":layer"), LayerId);
+	Statement.Execute([&OutFixtures](const FSQLitePreparedStatement& InStatement)
+	{
+		OutFixtures.Add(ReadFixture(InStatement));
+		return ESQLitePreparedStatementExecuteRowResult::Continue;
+	});
+	return OutFixtures.Num();
+}
+
+int32 FScenoFixtureRepo::CountByProject(const FString& ProjectId)
+{
+	FSQLitePreparedStatement Statement = Database.GetHandle().PrepareStatement(
+		TEXT("SELECT COUNT(*) FROM fixture WHERE project_id = :project;"));
+	if (!Statement.IsValid())
+	{
+		return 0;
+	}
+
+	int32 Count = 0;
+	Statement.SetBindingValueByName(TEXT(":project"), ProjectId);
+	Statement.Execute([&Count](const FSQLitePreparedStatement& InStatement)
+	{
+		InStatement.GetColumnValueByIndex(0, Count);
+		return ESQLitePreparedStatementExecuteRowResult::Continue;
+	});
+	return Count;
+}
+
+int32 FScenoFixtureRepo::CountAtAddress(int32 Universe, int32 Address)
+{
+	FSQLitePreparedStatement Statement = Database.GetHandle().PrepareStatement(
+		TEXT("SELECT COUNT(*) FROM fixture WHERE universe = :universe AND address = :address;"));
+	if (!Statement.IsValid())
+	{
+		return 0;
+	}
+
+	int32 Count = 0;
+	Statement.SetBindingValueByName(TEXT(":universe"), Universe);
+	Statement.SetBindingValueByName(TEXT(":address"), Address);
+	Statement.Execute([&Count](const FSQLitePreparedStatement& InStatement)
+	{
+		InStatement.GetColumnValueByIndex(0, Count);
+		return ESQLitePreparedStatementExecuteRowResult::Continue;
+	});
+	return Count;
+}
+
+bool FScenoFixtureRepo::UpsertType(const FScenoFixtureType& Type)
+{
+	FSQLitePreparedStatement Statement = Database.GetHandle().PrepareStatement(
+		TEXT("INSERT INTO fixture_type (id, name, manufacturer, gdtf_blob, footprint, modes_json) ")
+		TEXT("VALUES (:id, :name, :manufacturer, :gdtf, :footprint, :modes) ")
+		TEXT("ON CONFLICT(id) DO UPDATE SET name = :name, manufacturer = :manufacturer, ")
+		TEXT("gdtf_blob = :gdtf, footprint = :footprint, modes_json = :modes;"));
+	if (!Statement.IsValid() || Type.Id.IsEmpty())
+	{
+		return false;
+	}
+
+	Statement.SetBindingValueByName(TEXT(":id"), Type.Id);
+	Statement.SetBindingValueByName(TEXT(":name"), Type.Name);
+	Statement.SetBindingValueByName(TEXT(":manufacturer"), Type.Manufacturer);
+	if (Type.GdtfBlob.Num() > 0)
+	{
+		Statement.SetBindingValueByName(TEXT(":gdtf"),
+			static_cast<const void*>(Type.GdtfBlob.GetData()), Type.GdtfBlob.Num());
+	}
+	else
+	{
+		Statement.SetBindingValueByName(TEXT(":gdtf"));
+	}
+	Statement.SetBindingValueByName(TEXT(":footprint"), Type.Footprint);
+	Statement.SetBindingValueByName(TEXT(":modes"), Type.ModesJson);
+	return Statement.Execute();
+}
+
+bool FScenoFixtureRepo::GetType(const FString& Id, FScenoFixtureType& OutType)
+{
+	FSQLitePreparedStatement Statement = Database.GetHandle().PrepareStatement(
+		TEXT("SELECT id, name, manufacturer, gdtf_blob, footprint, modes_json FROM fixture_type WHERE id = :id;"));
+	if (!Statement.IsValid())
+	{
+		return false;
+	}
+
+	Statement.SetBindingValueByName(TEXT(":id"), Id);
+	const int64 Rows = Statement.Execute([&OutType](const FSQLitePreparedStatement& InStatement)
+	{
+		OutType.Id = ScenoRepo::ReadString(InStatement, TEXT("id"));
+		OutType.Name = ScenoRepo::ReadString(InStatement, TEXT("name"));
+		OutType.Manufacturer = ScenoRepo::ReadString(InStatement, TEXT("manufacturer"));
+		OutType.GdtfBlob.Reset();
+		InStatement.GetColumnValueByName(TEXT("gdtf_blob"), OutType.GdtfBlob);
+		OutType.Footprint = ScenoRepo::ReadInt(InStatement, TEXT("footprint"));
+		OutType.ModesJson = ScenoRepo::ReadString(InStatement, TEXT("modes_json"));
+		return ESQLitePreparedStatementExecuteRowResult::Continue;
+	});
+
+	return Rows == 1;
+}
+
+int32 FScenoFixtureRepo::CountTypes()
+{
+	int32 Count = 0;
+	Database.GetHandle().Execute(TEXT("SELECT COUNT(*) FROM fixture_type;"),
+		[&Count](const FSQLitePreparedStatement& InStatement)
+		{
+			InStatement.GetColumnValueByIndex(0, Count);
+			return ESQLitePreparedStatementExecuteRowResult::Continue;
+		});
+	return Count;
+}

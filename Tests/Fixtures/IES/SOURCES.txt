@@ -1,0 +1,45 @@
+Fixtures photometriques - etape 16
+==================================
+
+Fichiers IES (LM-63-2002), telecharges depuis les pages photometriques publiques
+d'Electronic Theatre Controls (ETC). Donnees de laboratoire constructeur, (c) ETC ;
+usage interne de validation, non redistribues comme bibliotheque commerciale.
+
+ETC_SourceFour_19deg_750W.ies
+  [TEST] #7 ; [TESTLAB] ETC West Light Lab, Hollywood, California
+  [TESTDATE] 1-JUL-03 ; [ISSUEDATE] 7-JAN-07
+  1 lampe, 21 900 lm, multiplicateur 97.92, 46 angles verticaux (0-90 deg, pas 2),
+  181 plans C (0-360 deg, pas 2).
+
+ETC_SourceFour_36deg_750W.ies
+  [TEST] #7 ; [TESTLAB] ETC West Light Lab, Hollywood, California
+  [TESTDATE] 30-JUN-03 ; [ISSUEDATE] 7-JAN-07
+  1 lampe, 21 900 lm, multiplicateur 97.92, 46 x 181, pas 2 deg.
+
+ETC_SourceFourPAR_NSP_750W.ies
+  [TEST] #1 ; [TESTLAB] ETC West Light Lab, Hollywood, California
+  [TESTDATE] 28-FEB-03 ; [ISSUEDATE] 7-JAN-07
+  1 lampe, 21 900 lm, multiplicateur 97.92, 46 x 181, pas 2 deg.
+
+ETC_SourceFourFresnel_Spot_750W.ies
+  [TEST] #36 ; [TESTLAB] ETC West Light Lab, Hollywood, California
+  [TESTDATE] 5-DEC-11 ; [ISSUEDATE] 10-OCT-12
+  1 lampe, 21 900 lm, multiplicateur 97.92, 61 x 241, pas 1,5 deg.
+
+ETC_ColorSourcePAR_ML.ies
+  [TEST] CS PAR - ML ; [TESTLAB] ETC Light Lab, Burbank, California
+  [TESTDATE] 10-JUL-19 ; [ISSUEDATE] 26-JUL-19
+  1 lampe, flux declare -1 (distribution absolue en candelas), multiplicateur 1,
+  61 x 241, pas 1,5 deg. Le parseur remplace le flux par l'integrale de la
+  distribution (3 540,86 lm mesures par Sceno.Photo.Ies.RealFixtures).
+
+LDT (EULUMDAT), issu du jeu d'exemples publics paulbourke.net/dataformats/ldt/ :
+
+Prolicht_E30-0019_20.ldt
+  Fabricant : Ingemann ; luminaire : "Prolicht E30-0019 - AGP + I-Diff 20 Combined".
+  Mesure : Viso LabSpion, 26/09/2019 ; flux 5 134 lm ; symetrie 0 (aucune) ;
+  20 plans C x 37 gammas. Intensites converties de cd/klm en candelas absolues.
+
+Rappel : ces fichiers ne sont pas des mesures faites dans ScenoSuite. Les tests
+comparent le moteur C++ a un parseur independant (Tests/Tools/photo_reference.py)
+sur les donnees constructeur. Aucune validation au luxmetre physique n'a ete faite.

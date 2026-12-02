@@ -1,0 +1,59 @@
+# =============================================================================
+# ScenoSuite — regles d'exclusion git
+#
+# Versionne : Source/, Plugins/*/Source, Config/, Content/, Tests/, Docs/,
+#             SDK/ (sources et scripts), Marketplace/ (sources), Tools/,
+#             ScenoSuite.uproject, App.md, ce fichier.
+# Ignore    : tout ce qu'un build ou une session d'editeur produit.
+# =============================================================================
+
+# --- Unreal : artefacts de build, a toute profondeur (plugins compris) ---
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+Build/Receipts/
+
+# --- Unreal : paquets, cuisson, staging ---
+Packaged/
+StagedBuilds/
+*.pak
+*.utoc
+*.ucas
+*.sig
+
+# --- Solution et projets d'IDE ---
+.vs/
+*.sln
+*.suo
+*.opensdf
+*.sdf
+*.VC.db
+*.VC.opendb
+.vscode/
+.idea/
+*.code-workspace
+*.user
+*.userprefs
+
+# --- Objets et symboles de compilation ---
+*.obj
+*.o
+*.pdb
+*.ilk
+*.exp
+*.iobj
+*.ipdb
+*.dmp
+
+# --- Journaux, caches, fichiers temporaires ---
+*.log
+*.bak
+*.tmp
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# --- Ce projet : sorties generees par les outils ---
+# Les rapports de mesure (Tests/Perf/*.md) sont du texte suivi : ils restent versionnes.
+# Les captures et journaux d'execution vivent sous Saved/, deja ignore.

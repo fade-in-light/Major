@@ -1,0 +1,19 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "1.0",
+	"FriendlyName": "Sceno Volumetrics",
+	"Description": "Haze volumetrique Niagara, brouillard PBR et reglages Lumen pour ScenoSuite (etape 06).",
+	"Category": "Rendering",
+	"CreatedBy": "ScenoSuite",
+	"CanContainContent": true,
+	"IsBetaVersion": false,
+	"Installed": false,
+	"Modules": [
+		{
+			"Name": "ScenoVolumetrics",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	]
+}

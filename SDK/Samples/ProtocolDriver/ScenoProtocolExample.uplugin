@@ -1,0 +1,20 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "1.0",
+	"FriendlyName": "Sceno Protocol Example",
+	"Description": "Driver de demonstration de la couche d'abstraction protocoles (etape 09).",
+	"Category": "Sceno",
+	"CreatedBy": "ScenoSuite",
+	"CanContainContent": false,
+	"IsBetaVersion": false,
+	"Installed": false,
+	"EnabledByDefault": true,
+	"Modules": [
+		{
+			"Name": "ScenoProtocolExample",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	]
+}

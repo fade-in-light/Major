@@ -1,0 +1,133 @@
+// Copyright Epic Games, Inc. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Layout/ScenoSheet.h"
+#include "Widgets/SCompoundWidget.h"
+
+class SScenoFixturePaletteItem;
+class SScenoDropZone;
+class FScenoChangeBus;
+class FScenoDatabase;
+class FScenoFixtureCache;
+
+DECLARE_DELEGATE_OneParam(FOnScenoFixtureDropped, const FString& /*TypeId*/);
+
+/** Operation de drag & drop d'un type de fixture vers la scene. */
+class FScenoFixtureDragDrop : public FDragDropOperation
+{
+public:
+	DRAG_DROP_OPERATOR_TYPE(FScenoFixtureDragDrop, FDragDropOperation)
+
+	FString TypeId;
+	FString Label;
+
+	static TSharedRef<FScenoFixtureDragDrop> New(const FString& InTypeId, const FString& InLabel)
+	{
+		TSharedRef<FScenoFixtureDragDrop> Operation = MakeShared<FScenoFixtureDragDrop>();
+		Operation->TypeId = InTypeId;
+		Operation->Label = InLabel;
+		return Operation;
+	}
+};
+
+/** Element de palette draggable. */
+class SScenoFixturePaletteItem : public SCompoundWidget
+{
+public:
+	SLATE_BEGIN_ARGS(SScenoFixturePaletteItem) {}
+		SLATE_ARGUMENT(FString, TypeId)
+		SLATE_ARGUMENT(FString, Label)
+	SLATE_END_ARGS()
+
+	void Construct(const FArguments& InArgs);
+
+	virtual FReply OnMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& Event) override;
+	virtual FReply OnDragDetected(const FGeometry& Geometry, const FPointerEvent& Event) override;
+
+private:
+	FString TypeId;
+	FString Label;
+};
+
+/** Zone de depot : accepte une fixture et la fait spawner dans le niveau. */
+class SScenoDropZone : public SCompoundWidget
+{
+public:
+	SLATE_BEGIN_ARGS(SScenoDropZone) {}
+		SLATE_EVENT(FOnScenoFixtureDropped, OnFixtureDropped)
+		SLATE_ARGUMENT(FText, Hint)
+	SLATE_END_ARGS()
+
+	void Construct(const FArguments& InArgs);
+
+	virtual FReply OnDrop(const FGeometry& Geometry, const FDragDropEvent& Event) override;
+	virtual FReply OnDragOver(const FGeometry& Geometry, const FDragDropEvent& Event) override;
+	virtual void OnDragLeave(const FDragDropEvent& Event) override;
+
+private:
+	FOnScenoFixtureDropped OnFixtureDropped;
+	TSharedPtr<class SBorder> Border;
+};
+
+/** Fenetre principale : onglets Photometrie, Layout, Rigging, Fixtures et Marketplace. */
+class SScenoWorkspace : public SCompoundWidget
+{
+public:
+	SLATE_BEGIN_ARGS(SScenoWorkspace) {}
+	SLATE_END_ARGS()
+
+	/** Declares ici : les membres donnees sont detruits dans le .cpp ou leurs types sont complets. */
+	SScenoWorkspace();
+	void Construct(const FArguments& InArgs);
+	virtual ~SScenoWorkspace() override;
+
+	static void OpenTab();
+
+	/** Depot d'une fixture depuis la palette : ecrit la ligne, publie le change set et lie l'acteur. */
+	void DropFixture(const FString& TypeId);
+
+private:
+	TSharedRef<SWidget> MakeToolbar();
+	TSharedRef<SWidget> MakePhotometryPanel();
+	TSharedRef<SWidget> MakeLayoutPanel();
+	TSharedRef<SWidget> MakeRiggingPanel();
+	TSharedRef<SWidget> MakeFixturesPanel();
+	TSharedRef<SWidget> MakeMarketPanel();
+
+	void ShowPanel(int32 Index);
+	void SetStatus(const FString& Message);
+
+	void RunPhotometry();
+	void AddSheet();
+	void RunRigging();
+	void RefreshMarket();
+
+	/** Ouvre la base si besoin, garantit projet/calque/types, charge le cache et synchronise la scene. */
+	bool EnsureDataSession();
+	/** Cree un projecteur (racine + Beam + Photometry) pour une fixture deja connue. */
+	AActor* SpawnFixtureActor(const FString& TypeId, const FString& FixtureId,
+		const FVector& Location, const FRotator& Rotation, const FString& Label);
+	/** Cree les acteurs des fixtures chargees depuis la base qui n'ont pas encore de projecteur. */
+	void SyncSceneFromCache();
+
+	FString DatabasePath() const;
+	FString ProjectId() const;
+
+	TSharedPtr<SWidgetSwitcher> Switcher;
+	TSharedPtr<STextBlock> StatusText;
+	TSharedPtr<STextBlock> PanelText;
+	FScenoSheetDocument Document;
+	int32 DroppedFixtures = 0;
+
+	/** Session donnees de la fenetre : une connexion, un cache, un bus. */
+	TUniquePtr<FScenoDatabase> Database;
+	TUniquePtr<FScenoFixtureCache> FixtureCache;
+	TUniquePtr<FScenoChangeBus> ChangeBus;
+	FString DataProjectId;
+	FString DataLayerId;
+	bool bDataSessionOpen = false;
+	/** Fixtures deja representees par un acteur dans le niveau. */
+	TSet<FString> SceneFixtureIds;
+};

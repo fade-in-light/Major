@@ -1,0 +1,26 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "1.0.0",
+	"FriendlyName": "Sceno Market",
+	"Description": "SDK et Marketplace ScenoSuite : manifestes signes Ed25519, installation verifiee, permissions declaratives et catalogue de plugins.",
+	"Category": "Sceno",
+	"CreatedBy": "ScenoSuite",
+	"CanContainContent": false,
+	"IsBetaVersion": false,
+	"Installed": false,
+	"EnabledByDefault": true,
+	"Modules": [
+		{
+			"Name": "ScenoMarket",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	],
+	"Plugins": [
+		{
+			"Name": "ScenoCore",
+			"Enabled": true
+		}
+	]
+}

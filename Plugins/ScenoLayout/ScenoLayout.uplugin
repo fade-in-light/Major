@@ -1,0 +1,29 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "1.0.0",
+	"FriendlyName": "Sceno Layout",
+	"Description": "Editeur de mises en page : feuilles, viewports, cartouches, export PDF multi-pages et CSV.",
+	"Category": "Sceno",
+	"CreatedBy": "ScenoSuite",
+	"CanContainContent": false,
+	"IsBetaVersion": false,
+	"Installed": false,
+	"Modules": [
+		{
+			"Name": "ScenoLayout",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	],
+	"Plugins": [
+		{
+			"Name": "ScenoData",
+			"Enabled": true
+		},
+		{
+			"Name": "ScenoVector",
+			"Enabled": true
+		}
+	]
+}

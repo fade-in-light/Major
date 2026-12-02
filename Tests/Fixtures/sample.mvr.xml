@@ -1,0 +1,361 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<GeneralSceneDescription>
+  <Scene>
+    <Layers>
+      <Layer name="Truss">
+        <ChildList>
+          <Fixture gdtfMode="Standard" universe="1" address="1">
+            <Position>
+              <Location x="1000" y="0" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="2">
+            <Position>
+              <Location x="2000" y="0" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="3">
+            <Position>
+              <Location x="3000" y="0" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="4">
+            <Position>
+              <Location x="4000" y="0" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="5">
+            <Position>
+              <Location x="5000" y="0" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="6">
+            <Position>
+              <Location x="6000" y="0" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="7">
+            <Position>
+              <Location x="7000" y="0" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="8">
+            <Position>
+              <Location x="8000" y="0" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="9">
+            <Position>
+              <Location x="9000" y="0" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="10">
+            <Position>
+              <Location x="0" y="1000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="11">
+            <Position>
+              <Location x="1000" y="1000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="12">
+            <Position>
+              <Location x="2000" y="1000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="13">
+            <Position>
+              <Location x="3000" y="1000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="14">
+            <Position>
+              <Location x="4000" y="1000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="15">
+            <Position>
+              <Location x="5000" y="1000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="16">
+            <Position>
+              <Location x="6000" y="1000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="17">
+            <Position>
+              <Location x="7000" y="1000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="18">
+            <Position>
+              <Location x="8000" y="1000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="19">
+            <Position>
+              <Location x="9000" y="1000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="20">
+            <Position>
+              <Location x="0" y="2000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="21">
+            <Position>
+              <Location x="1000" y="2000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="22">
+            <Position>
+              <Location x="2000" y="2000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="23">
+            <Position>
+              <Location x="3000" y="2000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="24">
+            <Position>
+              <Location x="4000" y="2000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="25">
+            <Position>
+              <Location x="5000" y="2000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="26">
+            <Position>
+              <Location x="6000" y="2000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="27">
+            <Position>
+              <Location x="7000" y="2000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="28">
+            <Position>
+              <Location x="8000" y="2000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="29">
+            <Position>
+              <Location x="9000" y="2000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="30">
+            <Position>
+              <Location x="0" y="3000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="31">
+            <Position>
+              <Location x="1000" y="3000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="32">
+            <Position>
+              <Location x="2000" y="3000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="33">
+            <Position>
+              <Location x="3000" y="3000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="34">
+            <Position>
+              <Location x="4000" y="3000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="35">
+            <Position>
+              <Location x="5000" y="3000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="36">
+            <Position>
+              <Location x="6000" y="3000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="37">
+            <Position>
+              <Location x="7000" y="3000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="38">
+            <Position>
+              <Location x="8000" y="3000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="39">
+            <Position>
+              <Location x="9000" y="3000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="40">
+            <Position>
+              <Location x="0" y="4000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="41">
+            <Position>
+              <Location x="1000" y="4000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="42">
+            <Position>
+              <Location x="2000" y="4000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="43">
+            <Position>
+              <Location x="3000" y="4000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="44">
+            <Position>
+              <Location x="4000" y="4000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="45">
+            <Position>
+              <Location x="5000" y="4000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="46">
+            <Position>
+              <Location x="6000" y="4000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="47">
+            <Position>
+              <Location x="7000" y="4000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="48">
+            <Position>
+              <Location x="8000" y="4000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="49">
+            <Position>
+              <Location x="9000" y="4000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+          <Fixture gdtfMode="Standard" universe="1" address="50">
+            <Position>
+              <Location x="0" y="5000" z="3000"/>
+              <Rotation x="0" y="0" z="0"/>
+              <Scale x="1" y="1" z="1"/>
+            </Position>
+          </Fixture>
+        </ChildList>
+      </Layer>
+    </Layers>
+  </Scene>
+</GeneralSceneDescription>

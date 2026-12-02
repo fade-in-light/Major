@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="8mm" height="8mm" viewBox="0 0 8 8">
+  <polygon points="1,1.5 7,2.5 7,5.5 1,6.5" />
+  <line x1="7" y1="4" x2="8" y2="4" />
+  <line x1="2.5" y1="1.7" x2="2.5" y2="6.3" />
+</svg>

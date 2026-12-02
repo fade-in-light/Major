@@ -1,0 +1,19 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "1.0.0",
+	"FriendlyName": "Sceno Photometry",
+	"Description": "Photometrie des projecteurs : profils IES/LDT, eclairement en lux, cartographie fausses couleurs, occlusion simple et export CSV.",
+	"Category": "Sceno",
+	"CreatedBy": "ScenoSuite",
+	"CanContainContent": true,
+	"IsBetaVersion": false,
+	"Installed": false,
+	"Modules": [
+		{
+			"Name": "ScenoPhotometry",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	]
+}

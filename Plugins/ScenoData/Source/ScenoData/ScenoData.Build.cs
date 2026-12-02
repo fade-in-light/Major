@@ -1,0 +1,26 @@
+// Copyright Epic Games, Inc. All Rights Reserved.
+
+using System.IO;
+using UnrealBuildTool;
+
+public class ScenoData : ModuleRules
+{
+	public ScenoData(ReadOnlyTargetRules Target) : base(Target)
+	{
+		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
+
+		// SQLiteCore : acces SQLite (mode WAL, requetes preparees).
+		// Projects : chemin du plugin pour resoudre le dossier des migrations.
+		PublicDependencyModuleNames.AddRange(new string[]
+		{
+			"Core", "CoreUObject", "Engine", "Projects", "SQLiteCore", "ScenoCore"
+		});
+
+		// Les migrations sont lues a l'execution : elles suivent le plugin dans le build.
+		string MigrationsDir = Path.Combine(ModuleDirectory, "Private", "Db", "Migrations");
+		RuntimeDependencies.Add(Path.Combine(MigrationsDir, "001_init.sql"));
+		RuntimeDependencies.Add(Path.Combine(MigrationsDir, "002_add_inventory_condition.sql"));
+		RuntimeDependencies.Add(Path.Combine(MigrationsDir, "003_add_revision.sql"));
+		RuntimeDependencies.Add(Path.Combine(MigrationsDir, "004_add_state.sql"));
+	}
+}

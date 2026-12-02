@@ -1,0 +1,27 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "1.0.0",
+	"FriendlyName": "Sceno Hello Extension",
+	"Description": "Plugin de demonstration du contrat IScenoExtension : activation et desactivation a chaud, sans redemarrage de l'editeur.",
+	"Category": "Sceno",
+	"CreatedBy": "ScenoSuite",
+	"CanContainContent": false,
+	"IsBetaVersion": false,
+	"Installed": false,
+	"EnabledByDefault": true,
+	"ExplicitlyLoaded": true,
+	"Modules": [
+		{
+			"Name": "ScenoHelloExtension",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	],
+	"Plugins": [
+		{
+			"Name": "ScenoCore",
+			"Enabled": true
+		}
+	]
+}

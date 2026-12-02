@@ -1,0 +1,11 @@
+<GDTF DataVersion="1.1">
+  <FixtureType Name="Bad">
+    <DMXModes>
+      <DMXMode Name="Standard" Geometry="1">
+        <DMXChannels>
+          <DMXChannel Offset="1" Attribute="Dimmer" Default="0">
+        </DMXChannels>
+      </DMXMode>
+    </DMXModes>
+  </FixtureType>
+</GDTF

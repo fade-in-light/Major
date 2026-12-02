@@ -1,0 +1,64 @@
+<GDTF DataVersion="1.1">
+  <FixtureType Name="MovingHead32" Manufacturer="Sceno">
+    <DMXModes>
+      <DMXMode Name="Standard" Geometry="1">
+        <DMXChannels>
+          <DMXChannel Offset="1" Attribute="Dimmer" Default="0"/>
+          <DMXChannel Offset="2" Attribute="Pan" Default="0"/>
+          <DMXChannel Offset="3" Attribute="Tilt" Default="0"/>
+          <DMXChannel Offset="4" Attribute="Red" Default="0"/>
+          <DMXChannel Offset="5" Attribute="Green" Default="0"/>
+          <DMXChannel Offset="6" Attribute="Blue" Default="0"/>
+          <DMXChannel Offset="7" Attribute="Gobo" Default="0"/>
+          <DMXChannel Offset="8" Attribute="Zoom" Default="0"/>
+        </DMXChannels>
+      </DMXMode>
+      <DMXMode Name="Extended" Geometry="1">
+        <DMXChannels>
+          <DMXChannel Offset="1" Attribute="Dimmer" Default="0"/>
+          <DMXChannel Offset="2" Attribute="Pan" Default="0"/>
+          <DMXChannel Offset="3" Attribute="PanFine" Default="0"/>
+          <DMXChannel Offset="4" Attribute="Tilt" Default="0"/>
+          <DMXChannel Offset="5" Attribute="TiltFine" Default="0"/>
+          <DMXChannel Offset="6" Attribute="Red" Default="0"/>
+          <DMXChannel Offset="7" Attribute="Green" Default="0"/>
+          <DMXChannel Offset="8" Attribute="Blue" Default="0"/>
+          <DMXChannel Offset="9" Attribute="Gobo" Default="0"/>
+          <DMXChannel Offset="10" Attribute="Zoom" Default="0"/>
+          <DMXChannel Offset="11" Attribute="Focus" Default="0"/>
+          <DMXChannel Offset="12" Attribute="Prism" Default="0"/>
+          <DMXChannel Offset="13" Attribute="Frost" Default="0"/>
+          <DMXChannel Offset="14" Attribute="Shutter" Default="0"/>
+          <DMXChannel Offset="15" Attribute="DimmerFine" Default="0"/>
+          <DMXChannel Offset="16" Attribute="PanTiltSpeed" Default="0"/>
+          <DMXChannel Offset="17" Attribute="ColorMacro" Default="0"/>
+          <DMXChannel Offset="18" Attribute="GoboRotation" Default="0"/>
+          <DMXChannel Offset="19" Attribute="ZoomFine" Default="0"/>
+          <DMXChannel Offset="20" Attribute="FocusFine" Default="0"/>
+          <DMXChannel Offset="21" Attribute="White" Default="0"/>
+          <DMXChannel Offset="22" Attribute="Amber" Default="0"/>
+          <DMXChannel Offset="23" Attribute="UV" Default="0"/>
+          <DMXChannel Offset="24" Attribute="Cyan" Default="0"/>
+          <DMXChannel Offset="25" Attribute="Magenta" Default="0"/>
+          <DMXChannel Offset="26" Attribute="Yellow" Default="0"/>
+          <DMXChannel Offset="27" Attribute="CTO" Default="0"/>
+          <DMXChannel Offset="28" Attribute="ColorWheel" Default="0"/>
+          <DMXChannel Offset="29" Attribute="GoboWheel" Default="0"/>
+          <DMXChannel Offset="30" Attribute="Iris" Default="0"/>
+          <DMXChannel Offset="31" Attribute="Blade1" Default="0"/>
+          <DMXChannel Offset="32" Attribute="Blade2" Default="0"/>
+        </DMXChannels>
+      </DMXMode>
+    </DMXModes>
+    <PhysicalDescriptions>
+      <Axes>
+        <Axis Name="Pan" Minimum="-270" Maximum="270"/>
+        <Axis Name="Tilt" Minimum="-135" Maximum="135"/>
+      </Axes>
+    </PhysicalDescriptions>
+    <Wheels>
+      <Wheel Name="Gobo1"/>
+      <Wheel Name="Color1"/>
+    </Wheels>
+  </FixtureType>
+</GDTF>

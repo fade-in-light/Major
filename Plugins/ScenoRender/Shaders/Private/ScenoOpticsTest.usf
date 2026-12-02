@@ -1,0 +1,16 @@
+// Copyright Epic Games, Inc. All Rights Reserved.
+// Validation de compilation du shader global ScenoOptics.
+
+#include "/Engine/Public/Platform.ush"
+#include "/Plugin/ScenoRender/Private/ScenoOptics.usf"
+
+RWTexture2D<float4> ScenoOpticsOutTexture;
+
+[numthreads(8, 8, 1)]
+void ScenoOpticsTestCS(uint3 DispatchThreadId : SV_DispatchThreadID)
+{
+	float2 UV = float2(DispatchThreadId.xy) / 256.0;
+	float Mask = ScenoConeMask(UV, 2.0);
+	float3 Color = ScenoKelvinToRgb(6500.0) * Mask;
+	ScenoOpticsOutTexture[DispatchThreadId.xy] = float4(Color, 1.0);
+}

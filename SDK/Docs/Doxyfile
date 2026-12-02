@@ -1,0 +1,34 @@
+# Doxyfile — reference HTML du SDK ScenoSuite
+# Doxygen n'est pas installe sur la machine de build ; ce fichier est fourni pour
+# regenerer Docs/API/html sur un poste qui dispose de Doxygen 1.9+.
+# Usage : doxygen Docs/Doxyfile
+
+PROJECT_NAME           = "ScenoSuite SDK"
+PROJECT_NUMBER         = 1.0.0
+PROJECT_BRIEF          = "API d'extension, rendu, donnees et Marketplace"
+OUTPUT_DIRECTORY       = Docs/API
+CREATE_SUBDIRS         = NO
+OUTPUT_LANGUAGE        = French
+INPUT                  = SDK/Include Docs/API
+FILE_PATTERNS          = *.h *.md
+RECURSIVE              = YES
+EXCLUDE_PATTERNS       = */Private/* */Intermediate/* */Binaries/*
+USE_MDFILE_AS_MAINPAGE = Docs/API/README.md
+EXTRACT_ALL            = NO
+EXTRACT_PRIVATE        = NO
+EXTRACT_STATIC         = YES
+HIDE_UNDOC_MEMBERS     = NO
+WARN_IF_UNDOCUMENTED   = NO
+GENERATE_HTML          = YES
+HTML_OUTPUT            = html
+GENERATE_LATEX         = NO
+GENERATE_XML           = NO
+GENERATE_TREEVIEW      = YES
+SOURCE_BROWSER         = YES
+INLINE_SOURCES         = NO
+REFERENCES_LINK_SOURCE = NO
+ALPHABETICAL_INDEX     = YES
+SORT_MEMBER_DOCS       = YES
+SORT_BRIEF_DOCS        = YES
+QUIET                  = NO
+WARNINGS               = YES

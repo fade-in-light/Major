@@ -1,0 +1,93 @@
+// Copyright Epic Games, Inc. All Rights Reserved.
+// ScenoOptics.usf - fonctions optiques partagees (Substrate / Deferred).
+
+#pragma once
+
+// Approximation Kelvin -> RGB lineaire normalisee.
+float3 ScenoKelvinToRgb(float Kelvin)
+{
+	float T = clamp(Kelvin, 1000.0, 40000.0) / 100.0;
+	float R, G, B;
+
+	if (T <= 66.0)
+	{
+		R = 1.0;
+		G = saturate(0.39008157876 * log(T) - 0.63184144378);
+	}
+	else
+	{
+		R = saturate(1.29293618606 * pow(T - 60.0, -0.1332047592));
+		G = saturate(1.12989086089 * pow(T - 60.0, -0.0755148492));
+	}
+
+	if (T >= 66.0)
+	{
+		B = 1.0;
+	}
+	else if (T <= 19.0)
+	{
+		B = 0.0;
+	}
+	else
+	{
+		B = saturate(0.54320678911 * log(T - 10.0) - 1.19625408914);
+	}
+
+	return float3(R, G, B);
+}
+
+// Masque conique radial : 0 au bord, 1 au centre.
+float ScenoConeMask(float2 UV, float Exponent)
+{
+	float r = saturate(length(UV - 0.5) * 2.0);
+	return pow(1.0 - r, max(Exponent, 0.001));
+}
+
+// Projection gobo avec rotation UV.
+float3 ScenoGoboProject(float2 UV, Texture2D GoboTexture, SamplerState GoboSampler, float Rotation, float2 Center)
+{
+	float2 D = UV - Center;
+	float c = cos(Rotation);
+	float s = sin(Rotation);
+	float2 R = float2(D.x * c - D.y * s, D.x * s + D.y * c) + Center;
+	return GoboTexture.SampleLevel(GoboSampler, R, 0).rgb;
+}
+
+// Frost : flou 2 taps + LOD bias (cout limite).
+float3 ScenoFrost(float2 UV, Texture2D FrostTexture, SamplerState FrostSampler, float Amount, float2 TexelSize)
+{
+	float2 Offset = TexelSize * lerp(0.0, 8.0, saturate(Amount));
+	float3 A = FrostTexture.SampleLevel(FrostSampler, UV + Offset, 0).rgb;
+	float3 B = FrostTexture.SampleLevel(FrostSampler, UV - Offset, 0).rgb;
+	return lerp(A, B, 0.5);
+}
+
+// Prisme : multiplication de l'UV par N facettes autour du centre.
+float2 ScenoPrismUV(float2 UV, float Facets, float Rotation, float2 Center)
+{
+	float2 D = UV - Center;
+	float Angle = atan2(D.y, D.x) + Rotation;
+	float Radius = length(D);
+	float FacetAngle = 6.28318530718 / max(Facets, 1.0);
+	float Snapped = floor(Angle / FacetAngle) * FacetAngle + FacetAngle * 0.5;
+	return Center + float2(cos(Snapped), sin(Snapped)) * Radius;
+}
+
+// Masque 4 couteaux (top/right/bottom/left) en espace UV.
+float ScenoShutterMask(float2 UV, float4 Shutters)
+{
+	float M = 1.0;
+	M *= step(Shutters.x, UV.y);
+	M *= step(UV.x, 1.0 - Shutters.y);
+	M *= step(UV.y, 1.0 - Shutters.z);
+	M *= step(Shutters.w, UV.x);
+	return M;
+}
+
+// Attenuation inverse-carree normalisee (candela -> intensite relative).
+float ScenoAttenuation(float DistanceMeters, float FocusDistance)
+{
+	float D = max(DistanceMeters, 0.01);
+	float F = max(FocusDistance, 0.01);
+	return (F * F) / (D * D);
+}

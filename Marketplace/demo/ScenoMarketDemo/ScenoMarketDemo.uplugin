@@ -1,0 +1,26 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "1.0.0",
+	"FriendlyName": "Sceno Market Demo",
+	"Description": "Plugin de demonstration installe depuis un paquet Marketplace signe, charge et active sans redemarrage.",
+	"Category": "Sceno|Samples",
+	"CreatedBy": "ScenoSuite",
+	"CanContainContent": false,
+	"IsBetaVersion": false,
+	"EnabledByDefault": true,
+	"ExplicitlyLoaded": true,
+	"Modules": [
+		{
+			"Name": "ScenoMarketDemo",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	],
+	"Plugins": [
+		{
+			"Name": "ScenoCore",
+			"Enabled": true
+		}
+	]
+}

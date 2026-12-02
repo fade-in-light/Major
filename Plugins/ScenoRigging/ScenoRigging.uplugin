@@ -1,0 +1,19 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "1.0.0",
+	"FriendlyName": "Sceno Rigging",
+	"Description": "Moteur de calcul statique de rigging : reactions, moments, fleches, coefficients de securite, visualisation des charges et rapport PDF/CSV.",
+	"Category": "Sceno",
+	"CreatedBy": "ScenoSuite",
+	"CanContainContent": false,
+	"IsBetaVersion": false,
+	"Installed": false,
+	"Modules": [
+		{
+			"Name": "ScenoRigging",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	]
+}
