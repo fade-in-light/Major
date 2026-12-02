@@ -61,7 +61,7 @@ namespace
 		{ TEXT("NS_ScenoCO2Jet"),        700.f,   0.f,  -60.f, 2.f, FLinearColor(0.85f, 0.92f, 1.f), 0.8f, 500.f },
 	};
 
-	UNiagaraNodeOutput* FindOutputNode(UNiagaraGraph* Graph, ENiagaraScriptUsage Usage)
+	UNiagaraNodeOutput* FindOutputNode_Pyro(UNiagaraGraph* Graph, ENiagaraScriptUsage Usage)
 	{
 		if (Graph == nullptr)
 		{
@@ -90,7 +90,7 @@ namespace
 		};
 		for (const ENiagaraScriptUsage Usage : Usages)
 		{
-			if (UNiagaraNodeOutput* Output = FindOutputNode(Graph, Usage))
+			if (UNiagaraNodeOutput* Output = FindOutputNode_Pyro(Graph, Usage))
 			{
 				return Output;
 			}
@@ -220,7 +220,7 @@ namespace
 			return nullptr;
 		}
 
-		UNiagaraNodeOutput* Output = FindOutputNode(Graph, Usage);
+		UNiagaraNodeOutput* Output = FindOutputNode_Pyro(Graph, Usage);
 		if (Output == nullptr)
 		{
 			UE_LOG(LogScenoPyroBuild, Warning, TEXT("[ScenoPyro] Sortie de script %d introuvable."), static_cast<int32>(Usage));

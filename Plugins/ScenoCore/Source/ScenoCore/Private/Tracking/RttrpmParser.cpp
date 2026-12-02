@@ -15,7 +15,7 @@ namespace
 	constexpr int32 HeaderSize = 9;
 	constexpr int32 MaxTrackables = 128;
 
-	FORCEINLINE uint16 ReadU16BE(const uint8* Data)
+	FORCEINLINE uint16 ReadU16BE_Rttrpm(const uint8* Data)
 	{
 		return static_cast<uint16>((static_cast<uint16>(Data[0]) << 8) | static_cast<uint16>(Data[1]));
 	}
@@ -68,7 +68,7 @@ bool FScenoRttrpmParser::Parse(const uint8* Data, int32 Size, FScenoRttrpmFrame&
 	}
 
 	const uint8 PacketType = Data[6];
-	const uint16 PacketSize = ReadU16BE(Data + 7);
+	const uint16 PacketSize = ReadU16BE_Rttrpm(Data + 7);
 	if (PacketType != PacketTypeTrackables || PacketSize < HeaderSize || PacketSize > Size)
 	{
 		return false;
@@ -90,7 +90,7 @@ bool FScenoRttrpmParser::Parse(const uint8* Data, int32 Size, FScenoRttrpmFrame&
 	while (Offset + 3 <= PacketSize)
 	{
 		const uint8 ModuleType = Data[Offset];
-		const uint16 ModuleSize = ReadU16BE(Data + Offset + 1);
+		const uint16 ModuleSize = ReadU16BE_Rttrpm(Data + Offset + 1);
 		if (ModuleSize < 3 || Offset + ModuleSize > PacketSize)
 		{
 			return false;

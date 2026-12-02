@@ -209,12 +209,14 @@ UnrealEditor-Cmd.exe "<projet>/ScenoSuite.uproject" \
 Critère d'acceptation E02 : les deux tests passent, et
 `grep -rn "\* *100\.\|/ *100\." Plugins Source` ne renvoie que les exceptions du §6.
 
-**Résultat mesuré le 2 décembre 2026** (rapport `Saved/Automation/Units/index.json`) :
+**Résultat mesuré le 2 décembre 2026** (rapport `Saved/Automation/E02/index.json`) :
 
-- `Sceno.Units.RoundTrip` : **Success**
-- `Sceno.Units.Vectors` : **Success**
-- suite `Sceno` complète : **103 tests, 103 Success, 0 échec** (101 avant E02 + 2)
-- build `ScenoSuiteEditor Win64 Development` : **exit 0** (36,6 s), puis **exit 0** après correction des collisions d'unité (§9.1)
+- `Sceno.Units.RoundTrip`, `Sceno.Units.Vectors` : **Success**
+- `Sceno.FixtureNaming.Label`, `.EdgeCases`, `.WellFormed` : **Success**
+- suite `Sceno` complète : **106 tests, 106 Success, 0 échec**
+  (101 avant E02, +2 unités, +3 nommage)
+- **build à blanc** (`Binaries/` et `Intermediate/` supprimés, projet et 14 plugins) :
+  **exit 0**, 27 compilations, 30 liens, 96,7 s, 1 DLL éditeur et 14 DLL plugins
 
 `grep -rn "\* *100\.\|/ *100\."` sur `Plugins Source` ne laisse que des pourcentages
 (taux CPU sACN/Art-Net, perte de paquets, utilisation et ratio de pont, écart de
@@ -263,3 +265,63 @@ Règles de versionnage :
   travail) ni un secret (clé de signature, jeton).
 - Les `.uasset` sont binaires : pas de fusion possible, d'où la règle « un seul
   poste modifie un asset à la fois » (D8, mono-poste pour la v1).
+
+---
+
+## 10. Nommage des fixtures
+
+Trois identifiants coexistent. Les confondre est la source des doublons d'acteurs :
+
+| Identifiant | Rôle | Forme | Persisté |
+|---|---|---|---|
+| `FScenoFixture::Id` | identité métier (D4) | GUID `3f2a1b0c-9f1e-4a2b-8c3d-0123456789ab` | oui (colonne `id`) |
+| `TypeId` | type de projecteur | jeton de palette : `moving-head`, `par-led`, `profile`, `strobe` | oui (colonne `type_id`) |
+| label d'acteur | affichage dans l'éditeur | `Fixture_<type>_<id tronqué à 8>` | **non**, dérivé |
+
+### Format du label
+
+```
+Fixture_<type>_<suffixe>
+```
+
+- `type` = `TypeId` normalisé : espaces, `/`, `\` et `_` deviennent `-` ; valeur vide →
+  `fixture`.
+- `suffixe` = caractères **alphanumériques** de l'identifiant, tronqués à **8** ;
+  identifiant vide ou illisible → `unknown`.
+- Pour un GUID au format `DigitsWithHyphens`, le suffixe est exactement `Id.Left(8)` :
+  les labels déjà en scène ne changent pas (vérifié par test).
+
+| Type | Identifiant | Label |
+|---|---|---|
+| `moving-head` | `3f2a1b0c-9f1e-4a2b-8c3d-0123456789ab` | `Fixture_moving-head_3f2a1b0c` |
+| `profile` | `abc` | `Fixture_profile_abc` |
+| *(vide)* | `abc123` | `Fixture_fixture_abc123` |
+| `strobe` | *(vide)* | `Fixture_strobe_unknown` |
+
+### Pourquoi dérivé et jamais saisi
+
+Le label sert à **retrouver** un acteur déjà créé quand la fenêtre est rouverte
+(`SyncSceneFromCache`). Un compteur (`Fixture_<type>_<00>`) ne survit pas à la
+fermeture : au redémarrage, la même fixture recevait un second label et donc un
+second acteur. Le label dérivé de l'identité persistée est stable, donc rejouable.
+
+Avant E02, le dépôt utilisait un compteur et la relecture un suffixe d'identifiant :
+les deux conventions sont maintenant remplacées par `ScenoFixtureNaming::MakeLabel`
+aux deux endroits.
+
+### Limite assumée
+
+Le suffixe fait 32 bits : deux fixtures dont les identifiants partagent leurs 8
+premiers caractères alphanumériques auraient le même label. Cela n'affecte que
+l'affichage et la recherche d'acteur ; l'identité métier reste le GUID complet, et
+un doublon éventuel ne duplique aucune donnée en base.
+
+### Vérification
+
+| Test | Ce qu'il prouve |
+|---|---|
+| `Sceno.FixtureNaming.Label` | format exact, suffixe = `Id.Left(8)`, stabilité, deux identifiants → deux labels, normalisation du type |
+| `Sceno.FixtureNaming.EdgeCases` | identifiant court, vide, illisible ; type vide ; tous les labels produits sont conformes |
+| `Sceno.FixtureNaming.WellFormed` | la garde refuse les labels construits à la main hors convention |
+
+Code : `Plugins/ScenoData/Source/ScenoData/Public/Repo/ScenoFixtureNaming.h`

@@ -9,6 +9,7 @@
 #include "Calc/TrussSolver.h"
 #include "Db/ScenoDatabase.h"
 #include "HAL/FileManager.h"
+#include "Repo/ScenoFixtureNaming.h"
 #include "Repo/ScenoFixtureRepo.h"
 #include "Repo/ScenoLayerRepo.h"
 #include "Repo/ScenoProjectRepo.h"
@@ -649,9 +650,9 @@ void SScenoWorkspace::SyncSceneFromCache()
 		}
 
 		// Une fenetre rouverte dans la meme session retrouve l'acteur deja cree : on le reliait
-		// au cache au lieu d'en empiler un second.
-		const FString Label = FString::Printf(TEXT("Fixture_%s_%s"),
-			*Pair.Value.TypeId, *Pair.Key.Left(8));
+		// au cache au lieu d'en empiler un second. Le label vient de la convention E02, la meme
+		// que celle utilisee au depot, sans quoi la recherche echouerait.
+		const FString Label = ScenoFixtureNaming::MakeLabel(Pair.Value.TypeId, Pair.Key);
 		AActor* Actor = nullptr;
 		if (World != nullptr)
 		{
@@ -715,8 +716,10 @@ void SScenoWorkspace::DropFixture(const FString& TypeId)
 
 	const FVector Location(200.f * DroppedFixtures, 0.f, 400.f);
 	const FString FixtureId = FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphens);
+	// Label derive du type et de l'identifiant (convention E02), jamais d'un compteur :
+	// un compteur ne survit pas a la fermeture de la fenetre et creerait un doublon a la relecture.
 	AActor* Actor = SpawnFixtureActor(TypeId, FixtureId, Location, FRotator::ZeroRotator,
-		FString::Printf(TEXT("Fixture_%s_%02d"), *TypeId, DroppedFixtures));
+		ScenoFixtureNaming::MakeLabel(TypeId, FixtureId));
 	if (Actor == nullptr)
 	{
 		SetStatus(TEXT("Spawn de la fixture impossible."));
