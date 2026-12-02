@@ -143,6 +143,25 @@ FReply SScenoViewport::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& I
 		return FReply::Unhandled();
 	}
 
+	// Robustesse aux dispositions non-QWERTY (AZERTY, QWERTZ...) : la touche physique qui
+	// produit une lettre donne un nom de touche different selon l'OS (ex. sur AZERTY, la
+	// touche marquee M est a la position de la virgule en QWERTY et UE l'envoie comme
+	// "Comma"). On privilegie donc le caractere reellement produit par le clavier, qui est
+	// independant de la disposition, avant de retomber sur le nom de la touche.
+	const TCHAR Ch = InKeyEvent.GetCharacter();
+	const bool bPrintableAscii = (Ch != 0) &&
+		((Ch >= TEXT('a') && Ch <= TEXT('z')) || (Ch >= TEXT('A') && Ch <= TEXT('Z')) ||
+		 (Ch >= TEXT('0') && Ch <= TEXT('9')));
+	if (bPrintableAscii)
+	{
+		FString CharStr;
+		CharStr.AppendChar(Ch);
+		if (Client->OnKeyDown(CharStr))
+		{
+			return FReply::Handled();
+		}
+	}
+
 	if (Client->OnKeyDown(InKeyEvent.GetKey().ToString()))
 	{
 		return FReply::Handled();
@@ -157,6 +176,21 @@ FReply SScenoViewport::OnKeyUp(const FGeometry& MyGeometry, const FKeyEvent& InK
 		return FReply::Unhandled();
 	}
 
-	Client->OnKeyUp(InKeyEvent.GetKey().ToString());
+	// Meme logique que OnKeyDown pour rester coherent (evite les touches de deplacement
+	// qui resteraient activees sur un clavier non-QWERTY).
+	const TCHAR Ch = InKeyEvent.GetCharacter();
+	const bool bPrintableAscii = (Ch != 0) &&
+		((Ch >= TEXT('a') && Ch <= TEXT('z')) || (Ch >= TEXT('A') && Ch <= TEXT('Z')) ||
+		 (Ch >= TEXT('0') && Ch <= TEXT('9')));
+	if (bPrintableAscii)
+	{
+		FString CharStr;
+		CharStr.AppendChar(Ch);
+		Client->OnKeyUp(CharStr);
+	}
+	else
+	{
+		Client->OnKeyUp(InKeyEvent.GetKey().ToString());
+	}
 	return FReply::Handled();
 }

@@ -620,7 +620,9 @@ bool FScenoViewportClient::OnKeyDown(const FString& KeyName)
 	}
 
 	const FString Key = KeyName.ToLower();
-	if (KeyIs(Key, TEXT("m"))) { TogglePlacementMenu(); return true; }
+	// "m" = touche M (QWERTY et AZERTY via caractere). "comma" = position physique QWERTY
+	// de la touche marquee M sur un clavier AZERTY (UE envoie le nom de la touche physique).
+	if (KeyIs(Key, TEXT("m")) || KeyIs(Key, TEXT("comma"))) { TogglePlacementMenu(); return true; }
 	if (KeyIs(Key, TEXT("escape"))) { bPlacementMenuOpen = false; SelectedFixtureIndex = -1; return true; }
 	if (KeyIs(Key, TEXT("g"))) { return DuplicateSelected(); }
 	if (KeyIs(Key, TEXT("r"))) { return RotateSelected(15.0f); }
