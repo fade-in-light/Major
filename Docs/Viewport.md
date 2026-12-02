@@ -3,93 +3,99 @@
 Étape **E17** du plan [`App.md`](../App.md), première de la phase C. Suite de
 [`Scene.md`](Scene.md) et de [`AppWindow.md`](AppWindow.md).
 
-Un viewport, c'est deux choses très différentes : **un hôte de rendu** (une fenêtre, un
-`FSceneViewport`, une scène affichée) et **un modèle de caméra** (où l'on regarde, comment on s'y
-déplace). Cette étape livre le second et documente le premier comme non fait.
+Un viewport, c'est deux choses : **un modèle de caméra** (où l'on regarde, comment on s'y
+déplace) et **un hôte de rendu** (une fenêtre, un `FSceneViewport`, quelque chose à l'écran).
+Les deux sont maintenant livrés, et l'hôte a été vu fonctionner sur ce poste.
 
 ---
 
-## 1. Modèle livré
+## 1. Module runtime
 
-`FScenoViewportCamera` (`Repo/ScenoDataTypes.h`) : cible, lacet, élévation, distance, largeur
-orthographique, mode de vue (`wireframe`/`shaded`/`rendered`), bloom, exposition.
+Nouveau plugin `ScenoViewport`, module de type **Runtime** (aucune dépendance à `UnrealEd`) :
 
-Tout est en **centimètres**, sauf les angles. La caméra est un **orbiteur** : elle est placée
-derrière la cible à `Distance` le long de l'axe de visée. Conséquence utile — orbite, zoom et
-panoramique ne dépendent pas de la position absolue de la scène.
-
-`ScenoViewport` (`Scene/ScenoViewportModel.h`) porte toute la navigation, sans dépendre d'un
-moteur de rendu.
-
-| Fonction | Règle |
+| Dépendance | Pourquoi |
 |---|---|
-| `Orbit` | lacet normalisé dans [0, 360), élévation bornée à ±89,9° (un pincement exact rendrait le lacet indéterminé) |
-| `Dolly` | un cran de molette = 10 % de distance ; bornes 10 cm .. 1 km ; en ortho la largeur zoome aussi |
-| `Pan` | la cible suit la souris ; un pixel vaut `2·d·tan(fov/2)/hauteur` en perspective, `largeur_ortho/largeur_ecran` en ortho |
-| `MoveFree` | X avant, Y droite, Z haut, multiplié par `vitesse × dt` |
-| `SetPreset` | dessus / face / côté en orthographique, retour en perspective |
-| `SetOrtho` | bascule instantanée, largeur calculée pour garder le même cadrage |
-| `GridStepCm` | 1 m au-delà de 20 m, 10 cm au-delà de 2 m, 1 cm en deçà |
-| `Sanitize` | ramène toute caméra dans ses bornes (lacet infini, distance nulle, NaN) |
+| `Engine` | `FViewportClient`, `FSceneViewport`, `FCanvas` |
+| `Slate`, `SlateCore`, `ApplicationCore` | widget, fenêtre, entrées |
+| `InputCore` | touches et boutons |
+| `ScenoData` | caméra, grille, gestes, persistance |
 
-## 2. Valeurs vérifiées
+Activé dans `ScenoSuite.uproject`, donc présent en build de jeu comme en éditeur.
 
-`Sceno.Viewport.Navigation` (`ScenoViewportTests.cpp`), FOV 50°, écran 1920 × 1080 :
+## 2. Ce qui est branché
 
-| Cas | Résultat mesuré |
+| Élément | Rôle |
 |---|---|
-| Lacet 370° / −10° | **10°** / **350°** |
-| Élévation +200° / −400° (cumulés) | **+89,9°** / **−89,9°** |
-| Cible (100, 200, 300) à 500 cm, lacet 0 | caméra à **(−400, 200, 300)**, visée **+X** |
-| Lacet 90° | visée **+Y** |
-| Cible dans l'espace caméra (distance 1200) | **(1200, 0, 0)** — la cible est bien à 1200 cm devant |
-| Trois crans de zoom depuis 1200 cm | **901,58 cm** (1200 / 1,1³) |
-| Panoramique 100 px à 1000 cm | cible −**86,353 cm** en Y, **+43,177 cm** en Z pour 50 px |
-| Panoramique ortho 100 px, largeur 2000 sur 1000 px | **−200 cm** (2 cm/px) |
-| Vol libre, 0,5 s à 1000 cm/s | **+500 cm** ; un `dt` nul ne bouge pas |
-| Preset dessus | ortho, élévation −89,9°, caméra au-dessus, visée vers le bas |
-| Grille à 3000 / 1000 / 100 cm | **1 m / 10 cm / 1 cm** |
+| `ScenoViewport` (`ScenoData`) | caméra orbitale, projection, grille, gestes — tout est calculé ici, sans rendu |
+| `FScenoViewportClient` | `FViewportClient` runtime : dessine la grille, reçoit souris/clavier, pilote le vol libre |
+| `SScenoViewport` | `SCompoundWidget` qui détient une `SViewport` et son `FSceneViewport` |
+| `ScenoViewport.Open` / `.Close` | commandes console pour ouvrir/fermer la fenêtre |
+| `-ScenoViewportWindow` | option de ligne de commande : ouvre la fenêtre au démarrage |
 
-## 3. Persistance
+### Navigation
 
-Migration **010** : table `viewport_camera`, une ligne par projet, révision incrémentée à chaque
-écriture. `FScenoViewportCameraRepo::Save` / `Load` / `LoadOrDefault`.
-
-La caméra **ne passe pas** par un change set ni par l'undo : la déplacer n'est pas une édition du
-projet, et annuler un mouvement de caméra serait une surprise, pas un service. C'est la seule
-chose de cette étape qui échappe à la règle « une commande = un change set », et c'est
-volontaire.
-
-`Sceno.Viewport.Camera` vérifie : absence de caméra pour un projet neuf, défaut appliqué,
-enregistrement relu champ par champ, isolation entre deux projets, révision + 1, valeurs hors
-bornes ramenées à la lecture, survie à la fermeture/réouverture de la base.
-
-## 4. Vérifications
-
-| Contrôle | Résultat |
+| Geste | Effet |
 |---|---|
-| Build éditeur / Game | exit 0 / exit 0 |
-| `Sceno.Viewport.Navigation` | réussi (tableau du §2) |
-| `Sceno.Viewport.Camera` | réussi : persistance, isolation, révision, assainissement |
-| Suite `Sceno` | **149 tests** |
+| Bouton gauche + glisser | orbite (0,3°/px, élévation bornée à ±89,9°) |
+| Bouton milieu + glisser | panoramique à l'échelle de la distance |
+| Molette | zoom, 10 % par cran |
+| W/Z, S, A/Q, D | vol libre avant/arrière/gauche/droite |
+| E, C | monter, descendre |
+| Pavé numérique 1 / 3 / 7 / 5 | face, côté, dessus (orthographiques), perspective |
 
-## 5. Ce qui n'est pas fait — l'hôte de rendu
+Le widget capture la souris pendant un glissement : la caméra continue de tourner même si le
+curseur sort de la fenêtre.
 
-C'est la partie visible de l'étape, et elle n'est **pas** livrée :
+### Grille métrique
 
-- **Aucune fenêtre 3D** : ni `SScenoViewport`, ni `FScenoViewportClient`, ni `FSceneViewport`.
-  Rien ne s'affiche, donc les critères « navigation fluide à 60 fps », « grille lisible » et
-  « bascule ortho/persp instantanée » sont **non mesurés** — on peut seulement dire que le
-  modèle de caméra calcule les bonnes valeurs.
-- **Aucune capture, aucune mesure de fps** : la fenêtre de l'app ne s'est jamais affichée sur ce
-  poste, donc il n'y a ni preuve visuelle ni sonde de performance.
-- **Aucune entrée branchée** : le modèle expose orbite/pan/zoom/vol, mais aucun `FViewportClient`
-  ne les appelle ; souris et clavier ne sont pas encore reliés.
-- **Aucun rendu** : ni grille dessinée, ni gizmo, ni mode filaire réel. `EScenoViewMode` est une
-  donnée enregistrée, pas encore une conséquence sur l'image.
-- **Post-process non appliqué** : bloom et exposition sont stockés, pas branchés.
-- **`FEditorViewportClient` écarté** : il est éditeur-seulement ; l'hôte devra être un
-  `FViewportClient` maison dans un module runtime, ce qui reste le principal coût de
-  l'application (risque identifié dans le plan).
-- **Pas de caméra par vue de feuille** : une seule caméra par projet ; les vues de dossier (E13)
-  gardent leur échelle papier.
+- Posée sur le sol (`Z = 0`), centrée sur la cible.
+- Pas de 1 cm / 10 cm / 1 m selon la distance, puis **montée d'un cran** tant que le pas ne
+  couvre pas 8 px : sans cela, 10 cm vus de 12 m ne font que quelques pixels et la grille
+  devient une moiré.
+- Étendue calculée sur la hauteur visible (perspective : `d·tan(fov/2)`, ortho : largeur
+  couverte) : la grille remplit l'écran au lieu de tenir dans un mètre autour de la cible.
+- Axes du monde colorés (X rouge, Y vert), lignes ordinaires en gris.
+- Les segments dont une extrémité passe derrière la caméra sont supprimés : pas de ligne qui
+  part à l'infini.
+
+## 3. Valeurs vérifiées
+
+| Test | Ce qui est prouvé |
+|---|---|
+| `Sceno.Viewport.Navigation` | orbite, bornes, zoom 10 %, pan, vol, presets, grille 1 m/10 cm/1 cm, assainissement |
+| `Sceno.Viewport.Projection` | cible au centre exact (960, 540) ; 100 cm à 24 m → **1008,25 px** ; ortho 1,6 px/cm → **1120 px** ; point derrière refusé |
+| `Sceno.Viewport.Grid` | pas 10 cm à 12 m sur 1080 px / 1 m sur 720 px (seuil de 8 px), étendue couvrant la vue, un segment par ligne en vue de dessus, 2 axes, coordonnées finies, l'axe X sort du cadre quand la cible quitte l'origine |
+| `Sceno.Viewport.Input` | boutons 0/2 → orbite/pan, 10 px = 3°, 100 px à 10 m → **−86,353 cm**, 2 crans → **991,74 cm**, presets clavier, diagonale normalisée |
+| `Sceno.Viewport.Client` | l'hôte répond sans fenêtre : glissement → lacet 9°/élévation −6°, pan → −103,62 cm, molette → ÷1,1, W 0,5 s → **+500 cm**, relâchement → immobile, touches 7/1 → presets |
+| `Sceno.Viewport.Camera` | caméra par projet, révision, isolation, survie au rechargement |
+
+## 4. Vérifications à l'écran
+
+La question « la fenêtre peut-elle s'afficher ici ? » a une réponse **oui**, mesurée :
+
+1. L'éditeur complet a été lancé : fenêtre titrée `ScenoSuite - Unreal Editor`, 1936 × 1048,
+   viewport 3D rendu (ciel, grille, acteurs). Capture : `Saved/Screenshots/editor-window.png`.
+2. `UnrealEditor.exe ... -ScenoViewportWindow` ouvre une seconde fenêtre titrée
+   `ScenoSuite - Viewport (E17)`, 1286 × 760, qui affiche la grille métrique en perspective.
+   Capture : `Saved/Screenshots/viewport-window.png`.
+
+Ce qui a été **vu** : la fenêtre, son titre, la grille projetée en perspective (pas de 1 m,
+axes au centre), sans erreur dans le log. Ce qui n'a **pas** été fait : bouger la souris ou
+taper au clavier dans cette fenêtre — les gestes sont prouvés par les tests du client, pas par
+une interaction réelle, et aucune mesure de fps n'a été prise.
+
+## 5. Limites
+
+- **Aucune géométrie de scène** : le viewport ne dessine que la grille. Aucun acteur, aucune
+  fixture, aucun câble — le rendu de la scène viendra avec E18 et suivantes.
+- **Pas de profondeur** : la grille est tracée en 2D après projection ; elle ne s'occulte pas
+  derrière un objet (il n'y a pas encore d'objet).
+- **Pas de picking** : cliquer ne sélectionne rien (E18).
+- **Pas de mesure de fps** : les « 60 fps sur 300 fixtures » du plan restent non mesurés ;
+  aucune sonde de performance n'a été exécutée.
+- **Entrées testées hors fenêtre** : les tests simulent les événements ; le lien Slate →
+  client compile et suit le même chemin, mais n'a pas été exercé à la souris.
+- **Caméra non branchée à un projet ouvert** : `SetCameraRepo` existe et est testé côté
+  `ScenoData` ; le widget ne reçoit pas encore la base du projet courant.
+- **Une seule fenêtre de démonstration** : pas d'intégration à l'onglet `ScenoUI`, pas de
+  docking.

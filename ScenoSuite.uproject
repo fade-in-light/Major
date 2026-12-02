@@ -54,6 +54,10 @@
 		{
 			"Name": "ScenoUI",
 			"Enabled": true
+		},
+		{
+			"Name": "ScenoViewport",
+			"Enabled": true
 		}
 	]
 }

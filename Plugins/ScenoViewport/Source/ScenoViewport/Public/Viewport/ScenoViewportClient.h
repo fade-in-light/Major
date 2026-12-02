@@ -1,0 +1,94 @@
+// Copyright Epic Games, Inc. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Scene/ScenoViewportGrid.h"
+#include "Scene/ScenoViewportInput.h"
+#include "Scene/ScenoViewportModel.h"
+#include "ViewportClient.h"
+
+class FCanvas;
+class FScenoViewportCameraRepo;
+class FViewport;
+
+/**
+ * Client de viewport runtime (E17) : camera orbitale, grille metrique, entrees.
+ *
+ * Heritage de `FViewportClient` et non de `FEditorViewportClient` : ce dernier vit dans un
+ * module editeur et n'existe pas dans un build de jeu. Tout ce que ce client dessine lui-meme
+ * (la grille) passe par `FCanvas`, donc rien ne depend du mode editeur.
+ *
+ * Les entrees sont exposees en methodes simples (`OnMouseButtonDown`, `OnMouseMove`...) pour
+ * que l'hote Slate les appelle, et pour que les tests puissent simuler souris et clavier sans
+ * fenetre ni peripherique.
+ */
+class SCENOVIEWPORT_API FScenoViewportClient : public FViewportClient
+{
+public:
+	FScenoViewportClient();
+
+	// --- camera -----------------------------------------------------------
+	const FScenoViewportCamera& GetCamera() const { return Camera; }
+	void SetCamera(const FScenoViewportCamera& InCamera);
+	/** Ramene la camera dans ses bornes (appele apres chaque geste). */
+	void NormalizeCamera();
+
+	// --- persistance (facultative : sans depot, la camera vit en memoire) --
+	void SetCameraRepo(FScenoViewportCameraRepo* InRepo, const FString& InProjectId);
+	void SaveCamera();
+	/** Charge la camera du projet ; sans enregistrement, garde la camera courante. */
+	bool LoadCamera();
+
+	// --- taille -----------------------------------------------------------
+	void SetViewportSize(const FVector2D& InSize) { ViewportSize = InSize; }
+	FVector2D GetViewportSize() const { return ViewportSize; }
+
+	// --- entrees ----------------------------------------------------------
+	void OnMouseButtonDown(int32 Button, const FVector2D& Position);
+	void OnMouseButtonUp(int32 Button);
+	void OnMouseMove(const FVector2D& Position);
+	void OnMouseWheel(double Delta);
+	/** true si la touche a change la camera (preset, mode de vue) ou lance un mouvement. */
+	bool OnKeyDown(const FString& KeyName);
+	void OnKeyUp(const FString& KeyName);
+	/** Avance le vol libre des touches maintenues. */
+	void Tick(float DeltaSeconds);
+
+	bool IsDragging() const { return Drag != EScenoViewportDrag::None; }
+	EScenoViewportDrag GetDrag() const { return Drag; }
+
+	// --- rendu ------------------------------------------------------------
+	virtual void Draw(FViewport* InViewport, FCanvas* Canvas) override;
+
+	/** Dernier nombre de segments de grille produits (diagnostic et tests). */
+	int32 GetLastGridSegments() const { return LastGridSegments; }
+
+private:
+	/** Etat des touches de vol libre. */
+	struct FKeyState
+	{
+		bool bForward = false;
+		bool bBack = false;
+		bool bLeft = false;
+		bool bRight = false;
+		bool bUp = false;
+		bool bDown = false;
+
+		bool Any() const
+		{
+			return bForward || bBack || bLeft || bRight || bUp || bDown;
+		}
+	};
+
+	FScenoViewportCamera Camera;
+	FVector2D ViewportSize = FVector2D(1280.0, 720.0);
+	EScenoViewportDrag Drag = EScenoViewportDrag::None;
+	FVector2D LastMousePosition = FVector2D::ZeroVector;
+	FKeyState Keys;
+	int32 LastGridSegments = 0;
+
+	/** Depot facultatif : sans lui la camera ne vit qu'en memoire. */
+	FScenoViewportCameraRepo* CameraRepoRaw = nullptr;
+	FString ProjectId;
+};
