@@ -2,6 +2,8 @@
 
 #include "Viewport/SScenoViewport.h"
 
+#include "HAL/PlatformTime.h"
+
 #include "InputCoreTypes.h"
 #include "Slate/SceneViewport.h"
 #include "Viewport/ScenoViewportClient.h"
@@ -46,9 +48,18 @@ void SScenoViewport::Tick(const FGeometry& AllottedGeometry, const double InCurr
 
 	// Une FSceneViewport ne se redessine que sur invalidation : sans cet appel, la fenetre
 	// affiche une seule image et la mesure de cadence n'a plus rien a mesurer.
+	const double TTickEnd = FPlatformTime::Seconds();
 	if (SceneViewport.IsValid())
 	{
+		const double TInvStart = FPlatformTime::Seconds();
 		SceneViewport->InvalidateDisplay();
+		const double TInvEnd = FPlatformTime::Seconds();
+		static int32 TickLogCounter = 0;
+		if (++TickLogCounter % 120 == 0)
+		{
+			UE_LOG(LogTemp, Display, TEXT("[ScenoViewportTick] InvalidateDisplay %.3f ms, Tick total %.3f ms"),
+				(TInvEnd - TInvStart) * 1000.0, (TInvEnd - TTickEnd + (TInvEnd - TInvStart)) * 1000.0);
+		}
 	}
 }
 

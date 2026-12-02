@@ -3,6 +3,7 @@
 #include "Viewport/ScenoViewportClient.h"
 
 #include "CanvasItem.h"
+#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "Engine/Canvas.h"
 #include "Repo/ScenoViewportCameraRepo.h"
@@ -161,6 +162,12 @@ void FScenoViewportClient::Tick(float DeltaSeconds)
 	NormalizeCamera();
 }
 
+static TAutoConsoleVariable<int32> CVarScenoViewportDrawGrid(
+	TEXT("ScenoViewport.DrawGrid"),
+	1,
+	TEXT("0 = ne dessine pas la grille (pour isoler le goulot de rendu). 1 = dessin normal."),
+	ECVF_Default);
+
 void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 {
 	if (Canvas == nullptr)
@@ -168,8 +175,11 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 		return;
 	}
 
+	const double TDrawStart = FPlatformTime::Seconds();
+
 	// Mesure de cadence : chaque Draw est une image dessinee.
-	FrameStats.AddFrame(FPlatformTime::Seconds());
+	FrameStats.AddFrame(TDrawStart);
+	const double TAfterFrameStats = FPlatformTime::Seconds();
 
 	if (InViewport != nullptr && InViewport->GetSizeXY().X > 0 && InViewport->GetSizeXY().Y > 0)
 	{
@@ -180,23 +190,44 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 		return;
 	}
 
-	const FScenoGrid Grid = ScenoViewport::BuildGrid(Camera, ViewportSize);
-	LastGridSegments = Grid.Segments.Num();
-
-	for (const FScenoGridSegment& Segment : Grid.Segments)
+	const double TGridStart = FPlatformTime::Seconds();
+	FScenoGrid Grid;
+	if (CVarScenoViewportDrawGrid.GetValueOnGameThread() != 0)
 	{
-		FCanvasLineItem Item(Segment.Start, Segment.End);
-		Item.SetColor(Segment.Axis == GridAxisX ? AxisXColor
-			: Segment.Axis == GridAxisY ? AxisYColor : GridColor);
-		Item.LineThickness = Segment.Axis != GridAxisNone ? 1.5f : 1.0f;
-		Canvas->DrawItem(Item);
+		Grid = ScenoViewport::BuildGrid(Camera, ViewportSize);
+		LastGridSegments = Grid.Segments.Num();
 	}
+	else
+	{
+		LastGridSegments = 0;
+	}
+	const double TGridEnd = FPlatformTime::Seconds();
+
+	const double TCanvasStart = FPlatformTime::Seconds();
+	if (CVarScenoViewportDrawGrid.GetValueOnGameThread() != 0)
+	{
+		for (const FScenoGridSegment& Segment : Grid.Segments)
+		{
+			FCanvasLineItem Item(Segment.Start, Segment.End);
+			Item.SetColor(Segment.Axis == GridAxisX ? AxisXColor
+				: Segment.Axis == GridAxisY ? AxisYColor : GridColor);
+			Item.LineThickness = Segment.Axis != GridAxisNone ? 1.5f : 1.0f;
+			Canvas->DrawItem(Item);
+		}
+	}
+	const double TCanvasEnd = FPlatformTime::Seconds();
+	const double TDrawEnd = FPlatformTime::Seconds();
 
 	// Le resume est journalise toutes les 120 images : le critere « 60 fps » se lit dans le log.
 	if (FrameStats.GetFrameCount() % 120 == 0)
 	{
-		UE_LOG(LogScenoViewport, Display, TEXT("[ScenoViewport] %s · %d segments · %dx%d"),
+		UE_LOG(LogScenoViewport, Display,
+			TEXT("[ScenoViewport] %s · %d segments · %dx%d · timing: FrameStats %.3f ms, BuildGrid %.3f ms, Canvas %.3f ms, Total %.3f ms"),
 			*FrameStats.Describe(), LastGridSegments,
-			FMath::RoundToInt(ViewportSize.X), FMath::RoundToInt(ViewportSize.Y));
+			FMath::RoundToInt(ViewportSize.X), FMath::RoundToInt(ViewportSize.Y),
+			(TAfterFrameStats - TDrawStart) * 1000.0,
+			(TGridEnd - TGridStart) * 1000.0,
+			(TCanvasEnd - TCanvasStart) * 1000.0,
+			(TDrawEnd - TDrawStart) * 1000.0);
 	}
 }

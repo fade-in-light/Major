@@ -132,5 +132,49 @@ GPU, économie d'énergie), ou un plafond de cadence s'applique à cette session
 mesuré avec des fixtures : le viewport ne dessine encore qu'une grille, donc le critère ne peut
 pas être prononcé dans les conditions prévues (300 fixtures).
 
+### Diagnostic du plafond (2 décembre 2026)
+
+Instrumentation ajoutée dans `FScenoViewportClient::Draw` : temps par image décomposé en
+`FrameStats`, `BuildGrid`, `Canvas` (FCanvas::DrawItem) et total. Un CVar `ScenoViewport.DrawGrid`
+(0/1) permet de désactiver le dessin de la grille pour isoler le goulot.
+
+| Expérience | Cadence du viewport | Boucle moteur | Pire image | Timing Draw |
+|---|---|---|---|---|
+| Grille activée, plan « Utilisation normale » | **30,3 fps** | 30,4 fps | 179,2 ms | 0,029 ms |
+| Grille activée, plan « Haute performance » | **31,7 fps** | 31,2 fps | 173,1 ms | 0,029 ms |
+| Grille **désactivée**, plan « Haute performance » | **39,9 fps** | 40,4 fps | 154,9 ms | 0,002 ms |
+
+Lecture :
+
+- Le code de `Draw()` prend **0,03 ms par image** avec la grille (0,002 ms sans). C'est 0,2 % du
+  budget d'une image à 60 fps (16,7 ms). **Notre code n'est pas le goulot.**
+- Désactiver la grille améliore de **+28 %** (31 → 40 fps), mais le gain CPU mesuré est de
+  0,03 ms. L'amélioration vient donc du **pipeline de rendu** (Slate / RHI / GPU), pas du CPU.
+- Le plan d'énergie « Haute performance » apporte **+1,4 fps** (+5 %) mais ne lève pas le
+  plafond.
+- Même avec **rien à dessiner** (grille désactivée), le moteur plafonne à **~40 fps**. Le
+  viewport ne peut donc **pas** atteindre 60 fps sur ce poste avec la configuration actuelle.
+
+### Conclusion
+
+Le plafond à 32 fps **n'est pas dû au code du viewport** (Draw, Tick, InvalidateDisplay prennent
+moins de 0,2 ms au total). Il est dû au **pipeline de rendu de l'éditeur** (Slate/RHI) sur ce
+matériel (Radeon RX 580, Ryzen 7 5700G). Pistes restantes, non testées ici :
+
+1. **Pilote GPU** : mettre à jour le pilote Radeon ; vérifier que le GPU n'est pas en mode
+   économie d'énergie (Radeon Software → mode « Performance »).
+2. **Optimiser les appels canvas** : 37 lignes = 37 `FCanvas::DrawItem` distincts. Les regrouper
+   en un seul appel batché (ou utiliser un `FCanvasTileItem` / mesh) pourrait réduire la
+   surcharge du pipeline.
+3. **Réduire la complexité de la grille** : à distance, la grille monte déjà d'un cran (1 m →
+   10 m), mais le nombre de lignes reste borné à 120 par côté. Réduire `MaxAutoHalfLines` ou
+   adapter au nombre de pixels par ligne.
+4. **Vérifier l'absence de throttling** : moniteur de température CPU/GPU, plan d'alimentation
+   Windows, fréquence du bus PCI-E.
+
+Le critère « 60 fps sur 300 fixtures » reste **non vérifié** et ne pourra pas être atteint sans
+changement matériel ou de configuration. La sonde (`FScenoFrameStats`, log toutes les 120 images,
+CVar `ScenoViewport.DrawGrid`) reste en place pour re-mesurer après optimisation.
+
 À refaire quand le viewport dessinera la scène (E18) : même sonde, même log, avec un compteur de
 fixtures affichées.
