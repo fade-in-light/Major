@@ -13,7 +13,7 @@ Trois mesures, toutes exécutées sur ce poste (Ryzen 7 5700G, Radeon RX 580, UE
 
 | Mesure | Outil | Ce qu'elle isole |
 |---|---|---|
-| Passe volumes, avant/après | test `Sceno.Perf.ViewportVolumes`, 300 fixtures, 10 passes de chauffe puis 120 passes | le code de projection, hors GPU et hors `FCanvas` |
+| Passe volumes, avant/après | test `Sceno.Perf.ViewportVolumes`, 300 fixtures, 10 passes de chauffe puis 3 séries de 120 passes (meilleure retenue) | le code de projection, hors GPU et hors `FCanvas` |
 | Fenêtre réelle | `run_60fps.sh` (`-game -ScenoProof`, 1280 × 720, `t.MaxFPS 60`) | la cadence réelle, grille + volumes + câbles + libellés |
 | Découpage par image | log `[ScenoViewport] … timing:` toutes les 120 images | `BuildGrid`, `Volumes`, `Canvas`, `Total` |
 
@@ -101,12 +101,19 @@ n'atteint pas 60 fps ; sur un GPU capable de 60 fps, `t.MaxFPS 60` reste le bon 
 |---|---|
 | Build éditeur | exit 0 |
 | Build Game | exit 0 |
-| `Sceno.Perf.ViewportVolumes` | parité des coins (1e-6), même nombre de volumes visibles, tri du plus loin au plus près, lot sous 2 ms, lot plus rapide que le chemin précédent, capacité conservée entre images |
+| `Sceno.Perf.ViewportVolumes` | parité des coins (1e-6), même nombre de volumes visibles, tri du plus loin au plus près, lot sous 2 ms, lot au moins 25 % plus rapide que le chemin précédent, capacité conservée entre images |
 | `Sceno.Viewport.*`, `Sceno.Preview3D` | inchangés, aucune régression de navigation, projection ou volume |
-| Suite `Sceno` | **178 tests**, 0 échec |
+| Suite `Sceno` | **179 tests**, 0 échec |
 | Fenêtre réelle | 300 fixtures / 565 câbles, 31,1 fps à 24 s, pire image 176,2 ms |
 
-## 8. Limites
+## 8. Robustesse de la mesure
+
+Le test mesure trois séries de 120 passes et retient **la meilleure de chacune** : un pic machine
+(compilation, antivirus, autre processus) ne peut qu'ajouter du temps, donc la meilleure série
+est la moins bruitée. Le seuil d'amélioration demande **25 %** de gain alors que le lot mesure
+plus de trois fois plus rapide : le test ne doit pas échouer parce que la machine est chargée.
+
+## 9. Limites
 
 - **Pas de profilage GPU** : PIX et VTune ne sont pas installés sur ce poste (`aqProf.dll`,
   `VtuneApi.dll`, `WinPixGpuCapturer.dll` absents du chargement). Le plafond est attribué au

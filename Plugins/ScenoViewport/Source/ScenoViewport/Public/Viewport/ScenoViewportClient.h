@@ -7,6 +7,7 @@
 #include "Scene/ScenoViewportGrid.h"
 #include "Scene/ScenoViewportInput.h"
 #include "Scene/ScenoFrameStats.h"
+#include "Scene/ScenoPlacementMenu.h"
 #include "Scene/ScenoPreview3D.h"
 #include "Scene/ScenoViewportModel.h"
 #include "Repo/ScenoDataTypes.h"
@@ -173,6 +174,29 @@ public:
 	/** Type selectionne pour placement (vide = aucun). */
 	const FString& GetPlacementTypeId() const { return PlacementTypeId; }
 	void SetPlacementTypeId(const FString& InTypeId) { PlacementTypeId = InTypeId; }
+
+	// --- Menu de placement : recherche, filtres, favoris (T13) -------------
+	/** Indices des types actuellement visibles dans le menu, dans l'ordre d'affichage. */
+	const TArray<int32>& GetPlacementMatches() const { return PlacementFilteredIndices; }
+	const FString& GetPlacementQuery() const { return PlacementQuery; }
+	const FString& GetPlacementManufacturer() const { return PlacementManufacturer; }
+	const FString& GetPlacementCategory() const { return PlacementCategory; }
+	int32 GetPlacementSelectedIndex() const { return PlacementSelectedIndex; }
+	/** Favoris charges depuis `Saved/ScenoPlacementFavorites.json`. */
+	const TSet<FString>& GetPlacementFavorites() const { return PlacementFavorites; }
+	/** Filtre courant, reconstruit a chaque changement. */
+	FScenoPlacementFilter GetPlacementFilter() const;
+	/** Recalcule la liste visible et recadre la selection. */
+	void RefreshPlacementFilter();
+	/** Deplace la selection dans la liste filtree (clic clavier ou fleches). */
+	void MovePlacementSelection(int32 Delta);
+	/** Bascule le favori du type selectionne et l'ecrit sur disque. */
+	bool TogglePlacementFavorite();
+	/** Cycle le filtre fabricant (ou classe) : tous -> valeurs -> tous. */
+	void CyclePlacementManufacturer();
+	void CyclePlacementCategory();
+	void LoadPlacementFavorites();
+	void SavePlacementFavorites();
 	/** Place une fixture du type courant a la position monde. */
 	bool PlaceFixture(const FVector& Position);
 	/** Selectionne la fixture a l'index donne (ou -1 pour deselectionner). */
@@ -356,6 +380,17 @@ private:
 	int32 SelectedFixtureIndex = -1;
 	/** Positions ecran des items du menu de placement (pour clic). */
 	TArray<FVector2D> MenuItemScreenPos;
+
+	/** Etat du menu de placement (T13). */
+	FString PlacementQuery;
+	FString PlacementManufacturer;
+	FString PlacementCategory;
+	TArray<int32> PlacementFilteredIndices;
+	int32 PlacementSelectedIndex = 0;
+	TSet<FString> PlacementFavorites;
+	/** Zones cliquables des deux filtres et des etoiles de favori. */
+	TArray<FVector2D> PlacementFacetScreenPos;
+	TArray<FVector2D> PlacementStarScreenPos;
 
 	/** Id de la fixture selectionnee (survit aux rechargements qui reordonnent la liste). */
 	FString SelectedFixtureId;

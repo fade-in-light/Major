@@ -26,6 +26,22 @@ namespace
 	constexpr double PerfSpacingCm = 200.0;
 	constexpr int32 PerfWarmupPasses = 10;
 	constexpr int32 PerfMeasuredPasses = 120;
+	/** Trois series : on garde la meilleure, le bruit machine ne peut qu'ajouter du temps. */
+	constexpr int32 PerfRounds = 3;
+
+	/** Meilleur temps moyen sur plusieurs series (voir `PerfRounds`). */
+	template <typename MeasureType>
+	double MeasureBestOf(MeasureType&& Measure, int32 Rounds)
+	{
+		double Best = TNumericLimits<double>::Max();
+		for (int32 Round = 0; Round < Rounds; ++Round)
+		{
+			double Average = 0.0;
+			Measure(Average);
+			Best = FMath::Min(Best, Average);
+		}
+		return Best;
+	}
 
 	/** Grille de 300 fixtures, comme la scene de demonstration du viewport. */
 	void BuildPerfFixtures(TArray<FVector>& OutPositions, TArray<FRotator>& OutRotations,
@@ -185,10 +201,23 @@ bool FScenoPerfVolumesTest::RunTest(const FString& Parameters)
 		PreviousMs);
 	MeasureBatchPath(Batch, Camera, ViewportSize, Positions, Rotations, PerfWarmupPasses, BatchMs);
 
+	// Trois series, meilleure de chacune : un pic machine ne fait pas echouer la comparaison.
+	PreviousMs = MeasureBestOf([&](double& Average)
+	{
+		MeasurePreviousPath(Camera, ViewportSize, Positions, Rotations, Labels,
+			PerfMeasuredPasses, Average);
+	}, PerfRounds);
+
+	int32 BatchVisible = 0;
+	BatchMs = MeasureBestOf([&](double& Average)
+	{
+		BatchVisible = MeasureBatchPath(Batch, Camera, ViewportSize, Positions, Rotations,
+			PerfMeasuredPasses, Average);
+	}, PerfRounds);
+
+	double Unused = 0.0;
 	const int32 PreviousVisible = MeasurePreviousPath(Camera, ViewportSize, Positions, Rotations,
-		Labels, PerfMeasuredPasses, PreviousMs);
-	const int32 BatchVisible = MeasureBatchPath(Batch, Camera, ViewportSize, Positions, Rotations,
-		PerfMeasuredPasses, BatchMs);
+		Labels, 1, Unused);
 
 	AddInfo(FString::Printf(
 		TEXT("300 fixtures, %d visibles : chemin precedent %.4f ms, lot %.4f ms (x%.2f)"),
@@ -197,7 +226,10 @@ bool FScenoPerfVolumesTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("meme nombre de volumes visibles"), BatchVisible, PreviousVisible);
 	TestTrue(TEXT("les deux chemins dessinent quelque chose"), BatchVisible > 0);
 	TestTrue(TEXT("lot sous le budget de 2 ms pour 300 fixtures"), BatchMs < 2.0);
-	TestTrue(TEXT("lot plus rapide que le chemin precedent par fixture"), BatchMs < PreviousMs);
+	// Marge de 25 % : le lot mesure est plus de trois fois plus rapide, mais une machine
+	// chargee peut reduire l'ecart ; le seuil ne doit pas dependre du bruit.
+	TestTrue(TEXT("lot au moins 25 % plus rapide que le chemin precedent par fixture"),
+		BatchMs < PreviousMs * 0.75);
 
 	// La memoire est reutilisee : un second passage ne doit plus rien allouer.
 	const int32 CapacityAfterWarmup = Batch.CornerScreen.Max();

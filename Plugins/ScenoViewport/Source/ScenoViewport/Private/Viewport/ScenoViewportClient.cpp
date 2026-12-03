@@ -13,6 +13,7 @@
 #include "Patch/ScenoPatchAllocator.h"
 #include "Scene/ScenoCableCommands.h"
 #include "Scene/ScenoCabling.h"
+#include "Scene/ScenoPlacementMenu.h"
 #include "Scene/ScenoPreview3D.h"
 #include "Scene/ScenoRoomPersistence.h"
 #include "Binding/ScenoChangeBus.h"
@@ -39,29 +40,16 @@ namespace
 		return Key == Name;
 	}
 
-	FString CmOrUnknown(double Value)
-	{
-		return Value > 0.0 ? FString::SanitizeFloat(Value) : FString(TEXT("?"));
-	}
-
-	/** Lignes de fiche technique communes au menu de placement et a l'inspecteur (T3). */
+	/**
+	 * Lignes de fiche technique communes au menu de placement et a l'inspecteur (T3).
+	 *
+	 * Le texte vient de `ScenoPlacementMenu::DescribeType` (T13) : une seule source pour les
+	 * deux affichages, donc pas de divergence entre le menu et l'inspecteur.
+	 */
 	TArray<FString> MakeTypeDetailLines(const FScenoFixtureTypeRow& Type)
 	{
 		TArray<FString> Lines;
-		Lines.Add(FString::Printf(TEXT("Categorie : %s"),
-			Type.Category.IsEmpty() ? TEXT("non renseignee") : *Type.Category));
-		Lines.Add(FString::Printf(TEXT("Dimensions : %s x %s x %s cm  ·  Poids : %s"),
-			*CmOrUnknown(Type.WidthCm), *CmOrUnknown(Type.HeightCm), *CmOrUnknown(Type.DepthCm),
-			Type.WeightKg > 0.0
-				? *FString::Printf(TEXT("%s kg"), *FString::SanitizeFloat(Type.WeightKg))
-				: TEXT("?")));
-		Lines.Add(FString::Printf(TEXT("Puissance : %s  ·  Canaux DMX : %s"),
-			Type.PowerWatts > 0.0
-				? *FString::Printf(TEXT("%s W"), *FString::SanitizeFloat(Type.PowerWatts))
-				: TEXT("?"),
-			Type.Footprint > 0 ? *FString::FromInt(Type.Footprint) : TEXT("?")));
-		Lines.Add(FString::Printf(TEXT("Connecteurs : %s"),
-			Type.Connectors.IsEmpty() ? TEXT("non renseignes") : *Type.Connectors));
+		ScenoPlacementMenu::DescribeType(Type, Lines);
 		return Lines;
 	}
 
@@ -525,6 +513,11 @@ void FScenoViewportClient::ClearScene()
 	FixtureTypes.Empty();
 	bPlacementMenuOpen = false;
 	PlacementTypeId.Empty();
+	PlacementQuery.Empty();
+	PlacementManufacturer.Empty();
+	PlacementCategory.Empty();
+	PlacementFilteredIndices.Reset();
+	PlacementSelectedIndex = 0;
 	SelectedFixtureIndex = -1;
 	SelectedFixtureId.Empty();
 	SelectedCableIndex = -1;
@@ -560,6 +553,12 @@ void FScenoViewportClient::LoadFixtureTypes()
 		}
 		return A.Name.Compare(B.Name, ESearchCase::IgnoreCase) < 0;
 	});
+
+	// La bibliotheque a change (import, suppression) : le menu ouvert suit.
+	if (bPlacementMenuOpen)
+	{
+		RefreshPlacementFilter();
+	}
 }
 
 bool FScenoViewportClient::FindFixtureType(const FString& TypeId, FScenoFixtureTypeRow& OutType) const
@@ -853,10 +852,106 @@ void FScenoViewportClient::TogglePlacementMenu()
 	if (bPlacementMenuOpen)
 	{
 		LoadFixtureTypes();
-		if (FixtureTypes.Num() > 0 && PlacementTypeId.IsEmpty())
+		LoadPlacementFavorites();
+		RefreshPlacementFilter();
+	}
+}
+
+FScenoPlacementFilter FScenoViewportClient::GetPlacementFilter() const
+{
+	FScenoPlacementFilter Filter;
+	Filter.Query = PlacementQuery;
+	Filter.Manufacturer = PlacementManufacturer;
+	Filter.Category = PlacementCategory;
+	Filter.Favorites = PlacementFavorites;
+	return Filter;
+}
+
+void FScenoViewportClient::RefreshPlacementFilter()
+{
+	ScenoPlacementMenu::CollectMatches(FixtureTypes, GetPlacementFilter(),
+		PlacementFilteredIndices);
+
+	// La selection suit le type choisi s'il est encore visible, sinon le premier resultat.
+	int32 Selected = INDEX_NONE;
+	for (int32 Index = 0; Index < PlacementFilteredIndices.Num(); ++Index)
+	{
+		const int32 TypeIndex = PlacementFilteredIndices[Index];
+		if (FixtureTypes.IsValidIndex(TypeIndex) && FixtureTypes[TypeIndex].Id == PlacementTypeId)
 		{
-			PlacementTypeId = FixtureTypes[0].Id;
+			Selected = Index;
+			break;
 		}
+	}
+
+	if (Selected == INDEX_NONE)
+	{
+		Selected = PlacementFilteredIndices.Num() > 0 ? 0 : INDEX_NONE;
+		PlacementTypeId = Selected != INDEX_NONE
+			? FixtureTypes[PlacementFilteredIndices[Selected]].Id : FString();
+	}
+	PlacementSelectedIndex = Selected;
+}
+
+void FScenoViewportClient::MovePlacementSelection(int32 Delta)
+{
+	if (PlacementFilteredIndices.Num() == 0)
+	{
+		return;
+	}
+	const int32 Count = PlacementFilteredIndices.Num();
+	PlacementSelectedIndex = ((PlacementSelectedIndex + Delta) % Count + Count) % Count;
+	PlacementTypeId = FixtureTypes[PlacementFilteredIndices[PlacementSelectedIndex]].Id;
+}
+
+bool FScenoViewportClient::TogglePlacementFavorite()
+{
+	if (PlacementTypeId.IsEmpty())
+	{
+		return false;
+	}
+	const bool bFavorite = ScenoPlacementMenu::ToggleFavorite(PlacementFavorites, PlacementTypeId);
+	SavePlacementFavorites();
+	// L'ordre change : les favoris passent en tete, la selection est recadree sur le meme type.
+	RefreshPlacementFilter();
+	LastActionMessage = bFavorite ? TEXT("Modele ajoute aux favoris.") : TEXT("Modele retire des favoris.");
+	return bFavorite;
+}
+
+void FScenoViewportClient::CyclePlacementManufacturer()
+{
+	TArray<FString> Values;
+	ScenoPlacementMenu::CollectManufacturers(FixtureTypes, Values);
+	PlacementManufacturer = ScenoPlacementMenu::CycleFacet(Values, PlacementManufacturer);
+	RefreshPlacementFilter();
+}
+
+void FScenoViewportClient::CyclePlacementCategory()
+{
+	TArray<FString> Values;
+	ScenoPlacementMenu::CollectCategories(FixtureTypes, Values);
+	PlacementCategory = ScenoPlacementMenu::CycleFacet(Values, PlacementCategory);
+	RefreshPlacementFilter();
+}
+
+void FScenoViewportClient::LoadPlacementFavorites()
+{
+	FString Error;
+	if (!ScenoPlacementMenu::LoadFavorites(ScenoPlacementMenu::GetFavoritesPath(),
+		PlacementFavorites, Error))
+	{
+		PlacementFavorites.Reset();
+		LastActionMessage = FString::Printf(TEXT("Favoris ignores : %s"), *Error);
+	}
+}
+
+void FScenoViewportClient::SavePlacementFavorites()
+{
+	FString Error;
+	if (!ScenoPlacementMenu::SaveFavorites(ScenoPlacementMenu::GetFavoritesPath(),
+		PlacementFavorites, Error))
+	{
+		LastActionMessage = FString::Printf(TEXT("Favoris non enregistres : %s"), *Error);
 	}
 }
 
@@ -1466,16 +1561,47 @@ void FScenoViewportClient::OnMouseButtonDown(int32 Button, const FVector2D& Posi
 	// Mode placement : clic sur un item du menu selectionne le type.
 	if (Button == 0 && bPlacementMenuOpen)
 	{
+		// Filtres cliquables : chaque clic passe a la valeur suivante puis revient a « tous ».
+		for (int32 FacetIndex = 0; FacetIndex < PlacementFacetScreenPos.Num(); ++FacetIndex)
+		{
+			const FVector2D& Chip = PlacementFacetScreenPos[FacetIndex];
+			if (Position.X >= Chip.X && Position.X <= Chip.X + 420.0
+				&& Position.Y >= Chip.Y && Position.Y <= Chip.Y + 20.0)
+			{
+				if (FacetIndex == 0)
+				{
+					CyclePlacementManufacturer();
+				}
+				else
+				{
+					CyclePlacementCategory();
+				}
+				return;
+			}
+		}
+
 		for (int32 i = 0; i < MenuItemScreenPos.Num(); ++i)
 		{
 			const FVector2D& ItemPos = MenuItemScreenPos[i];
 			if (Position.X >= ItemPos.X && Position.X <= ItemPos.X + 300.0
 				&& Position.Y >= ItemPos.Y && Position.Y <= ItemPos.Y + 20.0)
 			{
-				if (i < FixtureTypes.Num())
+				PlacementSelectedIndex = i;
+				if (PlacementFilteredIndices.IsValidIndex(i)
+					&& FixtureTypes.IsValidIndex(PlacementFilteredIndices[i]))
 				{
-					PlacementTypeId = FixtureTypes[i].Id;
+					PlacementTypeId = FixtureTypes[PlacementFilteredIndices[i]].Id;
 				}
+
+				// Clic sur l'etoile du debut de ligne : le favori bascule, le menu reste ouvert.
+				const bool bOnStar = PlacementStarScreenPos.IsValidIndex(i)
+					&& Position.X <= PlacementStarScreenPos[i].X + 16.0;
+				if (bOnStar)
+				{
+					TogglePlacementFavorite();
+					return;
+				}
+
 				// Retour a l'ecran principal de modelisation.
 				bPlacementMenuOpen = false;
 				return;
@@ -1642,6 +1768,51 @@ bool FScenoViewportClient::OnKeyDown(const FString& KeyName)
 		SelectCable(-1);
 		ClearSnapGuides();
 		LastActionMessage.Empty();
+		return true;
+	}
+
+	// T13 : menu de placement ouvert, il capte le clavier (la saisie prime sur les raccourcis).
+	if (bPlacementMenuOpen)
+	{
+		if (KeyIs(Key, TEXT("backspace")))
+		{
+			if (!PlacementQuery.IsEmpty())
+			{
+				PlacementQuery.LeftChopInline(1);
+				RefreshPlacementFilter();
+			}
+			return true;
+		}
+		if (KeyIs(Key, TEXT("up")) || KeyIs(Key, TEXT("down")))
+		{
+			MovePlacementSelection(KeyIs(Key, TEXT("up")) ? -1 : 1);
+			return true;
+		}
+		if (KeyIs(Key, TEXT("tab")))
+		{
+			CyclePlacementManufacturer();
+			return true;
+		}
+		if (KeyIs(Key, TEXT("enter")))
+		{
+			// Le modele est deja choisi : Entree ferme le menu, le clic sur le sol place.
+			bPlacementMenuOpen = false;
+			LastActionMessage = PlacementTypeId.IsEmpty()
+				? TEXT("Aucun modele selectionne.") : TEXT("Clic sur le sol pour placer.");
+			return true;
+		}
+		if (Key.Len() == 1 && ScenoPlacementMenu::IsSearchableCharacter(Key[0]))
+		{
+			PlacementQuery.AppendChar(Key[0]);
+			RefreshPlacementFilter();
+			return true;
+		}
+		if (KeyIs(Key, TEXT("f")))
+		{
+			TogglePlacementFavorite();
+			return true;
+		}
+		// Menu modal : les autres raccourcis de scene ne s'appliquent pas tant qu'il est ouvert.
 		return true;
 	}
 	if (KeyIs(Key, TEXT("g"))) { return DuplicateSelected(); }
@@ -1982,14 +2153,16 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 
 	// --- Menu de placement (E21) : liste des types de fixtures ---------------
 	MenuItemScreenPos.Empty();
+	PlacementFacetScreenPos.Empty();
+	PlacementStarScreenPos.Empty();
 	if (bPlacementMenuOpen)
 	{
 		const FScenoFixtureTypeRow* SelectedType = nullptr;
-		for (const FScenoFixtureTypeRow& Type : FixtureTypes)
+		for (const int32 TypeIndex : PlacementFilteredIndices)
 		{
-			if (Type.Id == PlacementTypeId)
+			if (FixtureTypes.IsValidIndex(TypeIndex) && FixtureTypes[TypeIndex].Id == PlacementTypeId)
 			{
-				SelectedType = &Type;
+				SelectedType = &FixtureTypes[TypeIndex];
 				break;
 			}
 		}
@@ -1998,35 +2171,99 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 		{
 			DetailLines = MakeTypeDetailLines(*SelectedType);
 		}
-		const float MenuHeight = 70.0f + FixtureTypes.Num() * 22.0f + DetailLines.Num() * 16.0f;
+
+		const TCHAR* Hints[] =
+		{
+			TEXT("Taper pour rechercher  ·  Retour arriere pour effacer"),
+			TEXT("Fleches haut/bas pour choisir  ·  Entree pour valider le modele"),
+			TEXT("Tab : fabricant suivant  ·  clic sur * : favori"),
+			TEXT("Clic sur le sol pour placer  ·  Echap pour fermer")
+		};
+		const int32 HintCount = UE_ARRAY_COUNT(Hints);
+		const int32 EmptyRow = PlacementFilteredIndices.Num() == 0 ? 1 : 0;
+		const float MenuHeight = 112.0f + (PlacementFilteredIndices.Num() + EmptyRow) * 22.0f
+			+ DetailLines.Num() * 16.0f + HintCount * 14.0f + 18.0f;
 
 		// Fond semi-transparent.
-		FCanvasTileItem Bg(FVector2D(10.0, 10.0), FVector2D(440.0, MenuHeight),
-			FLinearColor(0.05f, 0.05f, 0.1f, 0.85f));
+		FCanvasTileItem Bg(FVector2D(10.0, 10.0), FVector2D(520.0, MenuHeight),
+			FLinearColor(0.05f, 0.05f, 0.1f, 0.88f));
 		Bg.BlendMode = SE_BLEND_Translucent;
 		Canvas->DrawItem(Bg);
 
-		FCanvasTextItem Title(FVector2D(15.0, 12.0), FText::FromString(TEXT("Modeles (M pour fermer)")),
+		FCanvasTextItem Title(FVector2D(15.0, 12.0), FText::FromString(TEXT("Modeles — recherche et filtres")),
 			GEngine->GetSmallFont(), FLinearColor::White);
 		Canvas->DrawItem(Title);
 
-		float Y = 34.0f;
-		for (int32 i = 0; i < FixtureTypes.Num(); ++i)
+		// Recherche : la saisie va directement dans la requete, sans champ a cliquer.
+		const FString QueryLine = PlacementQuery.IsEmpty()
+			? FString(TEXT("Recherche : (tapez pour filtrer)"))
+			: FString::Printf(TEXT("Recherche : %s_"), *PlacementQuery);
+		FCanvasTextItem QueryItem(FVector2D(15.0, 30.0), FText::FromString(QueryLine),
+			GEngine->GetSmallFont(),
+			PlacementQuery.IsEmpty() ? FLinearColor(0.6f, 0.65f, 0.7f) : FLinearColor(0.95f, 0.95f, 0.6f));
+		Canvas->DrawItem(QueryItem);
+
+		// Filtres cliquables : « tous » puis chaque valeur, en boucle.
+		FCanvasTextItem ManufacturerChip(FVector2D(15.0, 50.0),
+			FText::FromString(ScenoPlacementMenu::DescribeFacet(TEXT("Fabricant"), PlacementManufacturer)),
+			GEngine->GetSmallFont(),
+			PlacementManufacturer.IsEmpty() ? FLinearColor(0.6f, 0.65f, 0.7f) : FLinearColor(0.55f, 0.85f, 1.0f));
+		Canvas->DrawItem(ManufacturerChip);
+		PlacementFacetScreenPos.Add(FVector2D(10.0, 50.0));
+
+		FCanvasTextItem CategoryChip(FVector2D(15.0, 70.0),
+			FText::FromString(ScenoPlacementMenu::DescribeFacet(TEXT("Classe"), PlacementCategory)),
+			GEngine->GetSmallFont(),
+			PlacementCategory.IsEmpty() ? FLinearColor(0.6f, 0.65f, 0.7f) : FLinearColor(0.55f, 0.85f, 1.0f));
+		Canvas->DrawItem(CategoryChip);
+		PlacementFacetScreenPos.Add(FVector2D(10.0, 70.0));
+
+		const FString CountLine = ScenoPlacementMenu::DescribeCount(PlacementFilteredIndices.Num(),
+			FixtureTypes.Num());
+		FCanvasTextItem CountItem(FVector2D(15.0, 92.0), FText::FromString(CountLine),
+			GEngine->GetSmallFont(), FLinearColor(0.7f, 0.72f, 0.75f));
+		Canvas->DrawItem(CountItem);
+
+		float Y = 112.0f;
+		for (int32 Index = 0; Index < PlacementFilteredIndices.Num(); ++Index)
 		{
-			const bool bSelected = (FixtureTypes[i].Id == PlacementTypeId);
-			FLinearColor RowTextColor = bSelected ? FLinearColor::Yellow : FLinearColor::White;
-			FString Label = FString::Printf(TEXT("%s - %s"), *FixtureTypes[i].Manufacturer, *FixtureTypes[i].Name);
+			const int32 TypeIndex = PlacementFilteredIndices[Index];
+			if (!FixtureTypes.IsValidIndex(TypeIndex))
+			{
+				continue;
+			}
+			const FScenoFixtureTypeRow& Type = FixtureTypes[TypeIndex];
+			const bool bSelected = Index == PlacementSelectedIndex;
+			const bool bFavorite = PlacementFavorites.Contains(Type.Id);
+			const FLinearColor RowColor = bSelected ? FLinearColor::Yellow
+				: bFavorite ? FLinearColor(0.95f, 0.85f, 0.40f) : FLinearColor::White;
+
+			const FString CategorySuffix = Type.Category.IsEmpty()
+				? FString() : FString::Printf(TEXT("  [%s]"), *Type.Category);
+			const FString Label = FString::Printf(TEXT("%s %s - %s%s"),
+				bFavorite ? TEXT("*") : TEXT(" "), *Type.Manufacturer, *Type.Name, *CategorySuffix);
+
 			FCanvasTextItem Item(FVector2D(15.0, Y), FText::FromString(Label),
-				GEngine->GetSmallFont(), RowTextColor);
+				GEngine->GetSmallFont(), RowColor);
 			Canvas->DrawItem(Item);
 			MenuItemScreenPos.Add(FVector2D(10.0, Y));
+			PlacementStarScreenPos.Add(FVector2D(15.0, Y));
 			Y += 22.0f;
 		}
 
-		// Fiche technique du type survole/selectionne (T3).
+		if (PlacementFilteredIndices.Num() == 0)
+		{
+			FCanvasTextItem EmptyItem(FVector2D(15.0, Y),
+				FText::FromString(TEXT("Aucun modele ne correspond.")), GEngine->GetSmallFont(),
+				FLinearColor(0.85f, 0.70f, 0.70f));
+			Canvas->DrawItem(EmptyItem);
+			Y += 22.0f;
+		}
+
+		// Fiche technique du type selectionne (T3, texte commun a l'inspecteur).
 		if (DetailLines.Num() > 0)
 		{
-			Y += 5.0f;
+			Y += 4.0f;
 			for (const FString& Line : DetailLines)
 			{
 				FCanvasTextItem Detail(FVector2D(15.0, Y), FText::FromString(Line),
@@ -2036,15 +2273,17 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 			}
 		}
 
-		// Indication du type selectionne.
-		if (!PlacementTypeId.IsEmpty())
+		// Raccourcis, affiches pour ne pas avoir a les deviner.
+		Y += 6.0f;
+		for (const TCHAR* Hint : Hints)
 		{
-			FCanvasTextItem Hint(FVector2D(15.0, Y + 7.0),
-				FText::FromString(TEXT("Clic sur le sol pour placer, Echap pour annuler")),
-				GEngine->GetSmallFont(), FLinearColor(0.7f, 0.7f, 0.7f, 1.0f));
-			Canvas->DrawItem(Hint);
+			FCanvasTextItem HintItem(FVector2D(15.0, Y), FText::FromString(Hint),
+				GEngine->GetSmallFont(), FLinearColor(0.62f, 0.66f, 0.70f));
+			Canvas->DrawItem(HintItem);
+			Y += 14.0f;
 		}
 	}
+
 
 	// --- Indication de selection (E21) -------------------------------------
 	if (SelectedFixtureIndex >= 0 && SelectedFixtureIndex < Fixtures.Num())
