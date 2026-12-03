@@ -3,7 +3,7 @@
 Étape **T14** de [`App2.md`](../App2.md). La suite `Sceno` couvre l'éditeur sans fenêtre : elle
 s'exécute en ligne de commande, sans RHI, et sert de garde-fou à chaque tâche livrée.
 
-**186 tests, 0 échec** sur l'état actuel.
+**189 tests, 0 échec** sur l'état actuel.
 
 ---
 
@@ -55,7 +55,7 @@ Les noms sont les chemins d'automation réels (`Sceno.…`).
 | Interactions d'édition (T1, T2, T14) | `Viewport.UndoRedo`, `Viewport.MoveShortcut`, `Viewport.Shortcuts`, `Viewport.ClickSelection`, `Viewport.Cabling`, `Viewport.Room`, `Viewport.RoomLimits` |
 | Menu de placement (T13, T14) | `Placement.Menu`, `Placement.Layout`, `Placement.Clicks` |
 | Câbles, DMX, alimentation | `Cabling.Chains`, `Cabling.Commands`, `Cabling.Labels`, `Patch.Allocator`, `Patch.AutoPatch`, `Patch.ModeFootprint`, `Power.Model`, `Power.Commands` |
-| Validation et exports | `Validation.Rules`, `Validation.Loader`, `Export.Json`, `Layout.Pdf.*`, `Layout.Csv.Exports`, `Layout.Paper.Formats`, `Layout.Editor.Grid`, `Layout.Legend.Automatic`, `Layout.Labels.Sheet`, `Layout.Revision.*`, `Layout.TitleBlock.Database`, `Workspace.Export` |
+| Validation et exports | `Validation.Rules`, `Validation.Loader`, `Export.Json`, `Layout.Pdf.*`, `Layout.Csv.Exports`, `Layout.Paper.Formats`, `Layout.Editor.Grid`, `Layout.Legend.Automatic`, `Layout.Labels.Sheet`, `Layout.Revision.*`, `Layout.TitleBlock.Database`, `Workspace.Export`, `Checklist.Model`, `Checklist.Persistence`, `Checklist.Pdf` |
 | Snapshots et collaboration | `Snapshot.Versions`, `Snapshot.RestoreRollback`, `Collab.PresenceLocks`, `Collab.Changes`, `Binding.Undo.Redo`, `Binding.Conflict.Revision`, `Binding.Commands.Validation`, `Binding.Debounce.*`, `Binding.CrossEdit.100`, `Binding.ChangeSet.Echo`, `Binding.Import.SingleChangeSet` |
 | Rigging, salles, rig | `Rigging.Solver.*`, `Rigging.Scene.Loads`, `Rigging.Overlay.Charges`, `Rigging.Report.Export`, `Rigging.Safety.Alerts`, `Room.Library`, `Room.Persistence` |
 | Import / interopérabilité | `CAD.GDTF.Parse`, `CAD.GDTF.ImportFile`, `CAD.MVR.RoundTrip`, `CAD.MVR.ImportFile`, `CAD.Import.Corrupt`, `Mvr.Preview`, `Catalog.Import`, `Catalog.Dedupe`, `Catalog.Failures`, `Catalog.Listing`, `Catalog.Recursion`, `Catalog.MvrImport`, `Catalog.MvrExport`, `Catalog.MvrFrame`, `Catalog.MvrReal` |
@@ -99,6 +99,6 @@ une ligne cliquable ne peut pas dériver de la ligne affichée sans faire échou
 |---|---|
 | Build éditeur | exit 0 |
 | Build Game | exit 0 |
-| Suite `Sceno` | **186 tests**, 0 échec |
+| Suite `Sceno` | **189 tests**, 0 échec |
 | Nouveaux tests | `Sceno.Placement.Layout`, `Sceno.Placement.Clicks`, `Sceno.Viewport.ClickSelection`, `Sceno.Viewport.Shortcuts` : Success |
 | Migration 011 | ajoutée aux `RuntimeDependencies` de `ScenoData.Build.cs` (elle manquait entre 010 et 012) |

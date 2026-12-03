@@ -3,7 +3,8 @@
 Note de cadrage pour **T15** de [`App2.md`](../App2.md). Elle évalue les cinq usages terrain de la
 roadmap (repérage par QR, mode hors ligne, checklists de conformité, étiquetage des câbles,
 substitution de matériel) et les classe. C'était une **entrée de décision** ; depuis, P1 a été
-livrée avec sa planche d'étiquettes (voir §3), les quatre autres usages restent à ouvrir.
+livrée avec sa planche d'étiquettes (voir §3) et P2 avec son mécanisme de checklists (voir §4
+et [`Checklists.md`](Checklists.md)). Les trois autres usages restent à ouvrir.
 
 ---
 
@@ -24,14 +25,14 @@ Briques disponibles aujourd'hui (vérifiées dans le code) : base SQLite locale 
 001→013, métadonnées de types (T3), câbles typés avec longueur, patch DMX (`Sceno.Patch.*`),
 rigging et charges (T8), validation à 5 règles (T5), exports PDF/CSV/JSON (T6), plans vectoriels
 et planches (`ScenoVector`, `ScenoLayout`), snapshots (T10), nommage des fixtures
-(`Sceno.FixtureNaming.*`), planche d'étiquettes des câbles, suite de 186 tests.
+(`Sceno.FixtureNaming.*`), planche d'étiquettes des câbles, suite de 189 tests.
 
 ## 2. Classement
 
 | # | Usage | Valeur | Effort | Faisabilité | Décision proposée |
 |---|---|---|---|---|---|
 | **P1** | Étiquetage automatique des câbles | 4/5 | S | Haute | **Livré** (§3) : repère, viewport, planche A4 |
-| **P2** | Checklists de conformité | 5/5 | M | Moyenne-haute | Contenu à valider par un professionnel avant prototype |
+| **P2** | Checklists de conformité | 5/5 | M | Moyenne-haute | **Mécanisme livré** (§4) : modèle, migration 014, signature, PDF ; contenu métier toujours à valider |
 | **P3** | Substitution de matériel assistée | 4/5 | M | Moyenne | Prototype en « suggestion », jamais automatique |
 | **P4** | Repérage par QR | 3/5 | M-L | Moyenne-basse | À confirmer par un retour terrain avant d'ouvrir |
 | **P5** | Mode hors ligne pour repérage sur site | 3/5 | L | Basse | Requalifier le besoin (voir §7) |
@@ -108,6 +109,15 @@ et nominatif.
 
 **Critère de succès.** Impossible de déclarer « prêt » avec un item bloquant vide ; le PDF produit
 est daté, nominatif et non modifiable sans nouvelle révision.
+
+**État : mécanisme livré, contenu ouvert.** Le modèle (`ScenoChecklist`), la migration 014
+(`checklist_run`, `checklist_item`), le dépôt (`FScenoChecklistRepo`), l'état « prêt à ouvrir »,
+la signature qui fige la révision et le PDF daté et nominatif
+(`ScenoLayoutExport::WriteChecklistPdf`) sont en place et testés
+(`Sceno.Checklist.Model`, `.Persistence`, `.Pdf`). Le modèle vierge ne contient que les cinq
+règles automatiques : **aucun item réglementaire n'est inventé**. Les items métier, validés par
+un professionnel, restent à saisir, et le panneau dans l'espace de travail reste à écrire. Voir
+[`Checklists.md`](Checklists.md).
 
 ## 5. P3 — Substitution de matériel assistée
 

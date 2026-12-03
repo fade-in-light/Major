@@ -6,9 +6,11 @@
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Checklist/ScenoChecklist.h"
 #include "Repo/ScenoCableRepo.h"
 #include "Repo/ScenoFixtureRepo.h"
 #include "Repo/ScenoInventoryRepo.h"
+#include "Repo/ScenoChecklistRepo.h"
 #include "Repo/ScenoLayerRepo.h"
 #include "Repo/ScenoProjectRepo.h"
 #include "Vector/ScenoVectorExport.h"
@@ -692,6 +694,166 @@ namespace
 		DrawBlock(ToLines);
 		DrawBlock(DetailLines);
 	}
+}
+
+bool ScenoLayoutExport::WriteChecklistPdf(FScenoDatabase& Database, const FString& RunId,
+	const FString& Path, FScenoChecklistPdfSummary& OutSummary, FString& OutError)
+{
+	OutSummary = FScenoChecklistPdfSummary();
+	OutError.Reset();
+
+	FScenoChecklistRepo Checklists(Database);
+	FScenoChecklistRun Run;
+	if (!Checklists.Load(RunId, Run))
+	{
+		OutError = TEXT("checklist introuvable");
+		return false;
+	}
+
+	const FScenoChecklistStatus Status = ScenoChecklist::Evaluate(Run);
+
+	FScenoProject Project;
+	FScenoProjectRepo Projects(Database);
+	const FString ProjectName = Projects.GetById(Run.ProjectId, Project) && !Project.Name.IsEmpty()
+		? Project.Name : Run.ProjectId;
+
+	const FScenoVec2 Paper = ScenoLayoutPaper::SizeMm(EScenoPaperSize::A4, false);
+	const double Margin = 15.0;
+	const double BottomLimit = 16.0;
+	const double UsableWidth = Paper.X - 2.0 * Margin;
+
+	struct FLine
+	{
+		FString Text;
+		double SizePt = 8.0;
+		double SpaceMm = 4.0;
+	};
+	TArray<FLine> Lines;
+
+	auto AddLine = [&Lines](const FString& Text, double SizePt, double SpaceMm)
+	{
+		FLine& Line = Lines.AddDefaulted_GetRef();
+		Line.Text = Text;
+		Line.SizePt = SizePt;
+		Line.SpaceMm = SpaceMm;
+	};
+
+	// Aucun texte n'est dessine sans etre coupe : un titre long ne doit pas sortir de la marge.
+	auto AddWrapped = [&AddLine, UsableWidth](const FString& Text, double SizePt, double SpaceMm)
+	{
+		const int32 MaxChars = FMath::Max(24, FMath::FloorToInt(UsableWidth / (SizePt * 0.19)));
+		// Pas de TrimStart : l'indentation d'une preuve est une information de mise en page.
+		FString Rest = Text.TrimEnd();
+		while (!Rest.IsEmpty())
+		{
+			if (Rest.Len() <= MaxChars)
+			{
+				AddLine(Rest, SizePt, SpaceMm);
+				break;
+			}
+			int32 Cut = Rest.Left(MaxChars).Find(TEXT(" "), ESearchCase::IgnoreCase, ESearchDir::FromEnd);
+			if (Cut <= 0)
+			{
+				Cut = MaxChars;
+			}
+			AddLine(Rest.Left(Cut).TrimEnd(), SizePt, SpaceMm);
+			Rest = Rest.Mid(Cut).TrimStart();
+		}
+	};
+
+	auto DateText = [](int64 Unix)
+	{
+		return Unix > 0
+			? FDateTime::FromUnixTimestamp(Unix).ToString(TEXT("%d/%m/%Y %H:%M"))
+			: FString(TEXT("-"));
+	};
+
+	AddLine(TEXT("CHECKLIST DE CONFORMITE"), 14.0, 11.0);
+	AddWrapped(Run.Title, 11.0, 3.0);
+	AddLine(FString::Printf(TEXT("Projet : %s"), *ProjectName), 9.0, 4.0);
+	AddLine(FString::Printf(TEXT("Revision %s - redigee par %s le %s"),
+		*RevisionLabel(Run.Revision), Run.Author.IsEmpty() ? TEXT("-") : *Run.Author,
+		*DateText(Run.CreatedAt)), 8.0, 5.0);
+	AddWrapped(FString(TEXT("Aide a la decision, pas une certification : ce document trace des "))
+		+ FString(TEXT("controles internes. Il ne remplace ni un controle reglementaire ni l'avis "))
+		+ FString(TEXT("d'un organisme agree.")), 7.0, 7.0);
+
+	AddLine(Status.bReady ? TEXT("ETAT : PRET A OUVRIR") : TEXT("ETAT : NON PRET"), 11.0, 4.0);
+	AddWrapped(FString::Printf(
+		TEXT("%d item(s) : %d conforme(s), %d non conforme(s), %d a faire, %d sans objet - ")
+		TEXT("%d bloquant(s), dont %d ouvert(s)"),
+		Status.Total, Status.Passed, Status.Failed, Status.Open, Status.NotApplicable,
+		Status.Blocking, Status.BlockingOpen), 8.0, 3.0);
+
+	if (!Status.bReady && Status.Blockers.Num() > 0)
+	{
+		AddWrapped(FString::Printf(TEXT("Blocages : %s"),
+			*FString::Join(Status.Blockers, TEXT("; "))), 7.0, 3.0);
+	}
+
+	AddWrapped(Run.IsSealed()
+		? FString::Printf(TEXT("Signee par %s le %s : etat fige, toute correction passe par une ")
+			TEXT("nouvelle revision."), *Run.SealedBy, *DateText(Run.SealedAt))
+		: FString(TEXT("Non signee : brouillon, aucune valeur de preuve.")), 9.0, 9.0);
+
+	FString CurrentSection;
+	for (const FScenoChecklistItem& Item : Run.Items)
+	{
+		if (Item.Section != CurrentSection)
+		{
+			CurrentSection = Item.Section;
+			AddLine(CurrentSection.ToUpper(), 9.0, 4.0);
+		}
+
+		AddWrapped(FString::Printf(TEXT("%s %s%s"), ScenoChecklistStateToGlyph(Item.State),
+			*Item.Label, Item.bBlocking ? TEXT(" (bloquant)") : TEXT("")), 8.0, 2.0);
+		if (!Item.Note.IsEmpty())
+		{
+			const FString When = Item.UpdatedAt > 0
+				? FString::Printf(TEXT(" le %s"), *DateText(Item.UpdatedAt))
+				: FString();
+			AddWrapped(FString::Printf(TEXT("    %s - %s%s"), *Item.Note,
+				Item.Author.IsEmpty() ? TEXT("-") : *Item.Author, *When), 7.0, 3.0);
+		}
+	}
+
+	TArray<FScenoVec2> PageSizes;
+	TArray<FString> Pages;
+	double Y = Paper.Y - Margin;
+	FString Content;
+	for (const FLine& Line : Lines)
+	{
+		// Un pas de ligne ne peut pas etre plus court que la hauteur du texte : sans ce plancher,
+		// un en-tete de section chevauche le premier item et une preuve chevauche son controle.
+		const double Step = FMath::Max(Line.SpaceMm, Line.SizePt * 0.42 + 0.8);
+		if (Y - Step < BottomLimit)
+		{
+			Pages.Add(MoveTemp(Content));
+			Content.Reset();
+			Y = Paper.Y - Margin;
+		}
+		Y -= Step;
+		DrawTextPdf(Content, FScenoVec2(Margin, Y), Line.Text, Line.SizePt);
+	}
+	Pages.Add(MoveTemp(Content));
+
+	const int32 PageCount = Pages.Num();
+	for (int32 Index = 0; Index < PageCount; ++Index)
+	{
+		DrawTextPdf(Pages[Index], FScenoVec2(Margin, 8.0), FString::Printf(
+			TEXT("Page %d/%d - checklist %s - aide a la decision, pas une certification"),
+			Index + 1, PageCount, *RevisionLabel(Run.Revision)), 6.0);
+		PageSizes.Add(Paper);
+	}
+
+	OutSummary.PageCount = PageCount;
+	OutSummary.ItemCount = Run.Items.Num();
+	OutSummary.BlockingOpen = Status.BlockingOpen;
+	OutSummary.bReady = Status.bReady;
+	OutSummary.bSealed = Run.IsSealed();
+
+	return SavePdfPages(PageSizes, Pages, TEXT("ScenoSuite - Checklist de conformite"),
+		TEXT("Checklist de conformite du projet"), Path, OutError);
 }
 
 bool ScenoLayoutExport::WriteLabelSheetPdf(FScenoDatabase& Database, const FString& ProjectId,

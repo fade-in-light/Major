@@ -59,6 +59,25 @@ namespace ScenoLayoutExport
 		const FString& Path, const FScenoLabelSheetOptions& Options,
 		FScenoLabelSheetSummary& OutSummary, FString& OutError);
 
+	/** Ce que la feuille de checklist contient : pages, items et etat au moment de l'impression. */
+	struct SCENOLAYOUT_API FScenoChecklistPdfSummary
+	{
+		int32 PageCount = 0;
+		int32 ItemCount = 0;
+		int32 BlockingOpen = 0;
+		bool bReady = false;
+		bool bSealed = false;
+	};
+
+	/**
+	 * Checklist de conformite (P2 de Docs/FieldUsages.md) : A4 portrait, items groupes par
+	 * section avec leur etat et leur preuve, etat « pret a ouvrir », signature datee et
+	 * nominative, et l'avertissement qui dit ce que le document est (aide a la decision) et ce
+	 * qu'il n'est pas (une certification).
+	 */
+	SCENOLAYOUT_API bool WriteChecklistPdf(FScenoDatabase& Database, const FString& RunId,
+		const FString& Path, FScenoChecklistPdfSummary& OutSummary, FString& OutError);
+
 	/**
 	 * Ecrit le dossier PDF multi-pages. Le resolvant fournit la vue 2D d'un viewport (etape 13) ;
 	 * un viewport sans vue dessine seulement son cadre et son libelle.

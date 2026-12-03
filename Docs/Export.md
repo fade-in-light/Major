@@ -97,7 +97,7 @@ touché, la planche sort en A4, deux exemplaires par câble, traits de coupe act
 | Liste des papiers | `Sceno.Layout.Labels.Sheet` : 5 formats, A4 en tête, A0 en dernier, enums et noms distincts, largeurs croissantes |
 | Preuve `-ScenoProofExport` | `Saved/Screenshots/export-settings.png` (1240 × 822) : section Export ouverte, ligne de réglages lisible (2 exemplaires, A4, traits de coupe) et contrôles inactifs tant que la case est décochée |
 | Tests PDF existants | `Sceno.Layout.Pdf.*`, `Sceno.Layout.TitleBlock.Database`, `Sceno.Layout.Legend.Automatic` |
-| Suite `Sceno` | **186 tests**, 0 échec |
+| Suite `Sceno` | **189 tests**, 0 échec |
 
 **Preuve à l'écran.** `UnrealEditor.exe ScenoSuite.uproject -ScenoProofExport -windowed -log` ouvre
 la fenêtre ScenoSuite sur la section Export, attend que Slate ait calculé la mise en page, écrit

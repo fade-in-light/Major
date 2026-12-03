@@ -202,7 +202,7 @@ une colonne de réglage.
 | `Sceno.Layout.Labels.Sheet` | réussi : 3 câbles lus, 1 sans repère signalé, extrémités résolues, grille 2 × 7, PDF avec 2 exemplaires et 1 page |
 | Preuve à l'écran (`-ScenoProofLabels`) | 6 fixtures et 7 câbles : repères `COU-001` à `JAR-004` lisibles au milieu des tracés (capture `Saved/Screenshots/labels-viewport.png`) |
 | Planche vérifiée à l'image | 3 pages A4 de 14 cellules : repères `COU-001` à `COU-1000`, noms de type longs repliés, texte et pointillés de coupe à l'intérieur des cellules |
-| Suite `Sceno` | **186 tests**, 0 échec |
+| Suite `Sceno` | **189 tests**, 0 échec |
 
 ## 9. Limites
 

@@ -27,6 +27,7 @@ namespace
 		TEXT("011_add_fixture_type_metadata.sql"),
 		TEXT("012_add_collaboration.sql"),
 		TEXT("013_add_cable_label.sql"),
+		TEXT("014_add_checklists.sql"),
 	};
 	constexpr int32 MigrationCount = UE_ARRAY_COUNT(MigrationFiles);
 
