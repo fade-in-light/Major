@@ -1352,12 +1352,13 @@ void SScenoWorkspace::SetValidationRuleEnabled(const FString& RuleId, bool bEnab
 
 TSharedRef<SWidget> SScenoWorkspace::MakeExportPanel()
 {
+	// Le combo affiche les noms de ScenoLabelSheet::PaperChoices() : la meme liste sert a
+	// l'affichage et a l'enum, donc un format ajoute la-bas apparait ici et s'exporte.
 	if (LabelPaperOptions.Num() == 0)
 	{
-		static const TCHAR* const PaperNames[] = { TEXT("A4"), TEXT("A3"), TEXT("A2"), TEXT("A1"), TEXT("A0") };
-		for (const TCHAR* Name : PaperNames)
+		for (const FScenoPaperChoice& Choice : ScenoLabelSheet::PaperChoices())
 		{
-			LabelPaperOptions.Add(MakeShared<FString>(Name));
+			LabelPaperOptions.Add(MakeShared<FString>(FString(Choice.Name)));
 		}
 	}
 
@@ -1376,7 +1377,7 @@ TSharedRef<SWidget> SScenoWorkspace::MakeExportPanel()
 		[
 			SNew(STextBlock)
 			.Text(LOCTEXT("ExportHelp",
-				"Le PDF reprend les feuilles du Layout (une feuille A3 est creee si le document est vide). La planche d'etiquettes imprime le repere et les extremites de chaque cable, deux exemplaires par cable. Le JSON est le format canonique relisible ; les CSV utilisent un separateur configurable et un encodage UTF-8 avec BOM."))
+				"Le PDF reprend les feuilles du Layout (une feuille A3 est creee si le document est vide). La planche d'etiquettes imprime le repere et les extremites de chaque cable, sur le papier et avec le nombre d'exemplaires choisis. Le JSON est le format canonique relisible ; les CSV utilisent un separateur configurable et un encodage UTF-8 avec BOM."))
 			.AutoWrapText(true)
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(4.f)
@@ -1452,7 +1453,7 @@ TSharedRef<SWidget> SScenoWorkspace::MakeExportPanel()
 			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center).Padding(4.f, 0.f)
 			[
 				SNew(STextBlock)
-				.Text(LOCTEXT("ExportLabelsHelp", "PDF A4 : repere, depart, arrivee, connecteur et longueur - deux exemplaires par cable."))
+				.Text(LOCTEXT("ExportLabelsHelp", "PDF : repere, depart, arrivee, connecteur et longueur, sur le papier choisi."))
 				.ColorAndOpacity(FSlateColor(FLinearColor(0.62f, 0.64f, 0.68f)))
 			]
 		]
@@ -1550,11 +1551,12 @@ TSharedRef<SWidget> SScenoWorkspace::MakeExportPanel()
 
 FScenoLabelSheetOptions SScenoWorkspace::MakeLabelOptions() const
 {
-	static constexpr EScenoPaperSize Papers[] = { EScenoPaperSize::A4, EScenoPaperSize::A3,
-		EScenoPaperSize::A2, EScenoPaperSize::A1, EScenoPaperSize::A0 };
-
 	FScenoLabelSheetOptions Options;
-	Options.Paper = Papers[FMath::Clamp(LabelPaperIndex, 0, (int32)UE_ARRAY_COUNT(Papers) - 1)];
+	const TArray<FScenoPaperChoice>& Choices = ScenoLabelSheet::PaperChoices();
+	if (Choices.Num() > 0)
+	{
+		Options.Paper = Choices[FMath::Clamp(LabelPaperIndex, 0, Choices.Num() - 1)].Size;
+	}
 	Options.CopiesPerCable = FMath::Clamp(LabelCopiesPerCable, 1, 4);
 	Options.bCutMarks = bLabelCutMarks;
 	return Options;

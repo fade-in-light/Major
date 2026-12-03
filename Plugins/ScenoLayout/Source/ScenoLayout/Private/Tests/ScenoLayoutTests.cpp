@@ -560,6 +560,27 @@ bool FScenoLayoutCsvTest::RunTest(const FString& Parameters)
 		return false;
 	}
 
+	// Liste unique des papiers : le combo du panneau affiche ces noms, l'export lit ces enums.
+	const TArray<FScenoPaperChoice>& Papers = ScenoLabelSheet::PaperChoices();
+	TestEqual(TEXT("cinq formats papier"), Papers.Num(), 5);
+	TestEqual(TEXT("premier format A4"), Papers.Num() > 0 ? FString(Papers[0].Name) : FString(), FString(TEXT("A4")));
+	TestTrue(TEXT("A4 pointe sur A4"), Papers.Num() > 0 && Papers[0].Size == EScenoPaperSize::A4);
+	TestTrue(TEXT("A0 en dernier"), Papers.Num() == 5 && Papers[4].Size == EScenoPaperSize::A0);
+	for (int32 Index = 0; Index < Papers.Num(); ++Index)
+	{
+		for (int32 Other = Index + 1; Other < Papers.Num(); ++Other)
+		{
+			TestTrue(TEXT("formats distincts"), Papers[Index].Size != Papers[Other].Size);
+			TestTrue(TEXT("noms distincts"), FString(Papers[Index].Name) != FString(Papers[Other].Name));
+		}
+		if (Index > 0)
+		{
+			TestTrue(TEXT("du plus petit au plus grand"),
+				ScenoLayoutPaper::SizeMm(Papers[Index].Size, false).X
+					> ScenoLayoutPaper::SizeMm(Papers[Index - 1].Size, false).X);
+		}
+	}
+
 	FScenoProject Project;
 	if (!TestTrue(TEXT("projet cree"), CreateLayoutFixtureProject(Database, Project, Error)))
 	{

@@ -110,7 +110,12 @@ private:
 	TSharedRef<SWidget> MakeVersionsPanel();
 	TSharedRef<SWidget> MakeTeamPanel();
 
+
+public:
+	/** Bascule la fenetre sur une section (0 = Photometrie ... 7 = Export) : preuves automatisees. */
 	void ShowPanel(int32 Index);
+
+private:
 	void SetStatus(const FString& Message);
 	/** Reconstruit la liste des fiches techniques et le formulaire du type selectionne (T3). */
 	void RefreshTypesPanel(bool bRebuildFields = true);

@@ -73,7 +73,9 @@ Nouvel onglet **Export** :
 - cases **PDF plan**, **JSON scène**, **CSV matériel**, **CSV patch**, **CSV câblage**,
   **Planche d'étiquettes** ;
 - réglages de la planche, actifs quand la case est cochée : **exemplaires par câble** (1 à 4),
-  **format papier** (A4 à A0) et **traits de coupe** ;
+  **format papier** (A4 à A0) et **traits de coupe**. Les noms du combo et les enums exportés
+  viennent de la même liste, `ScenoLabelSheet::PaperChoices()` : un format ajouté là apparaît
+  dans le panneau et sort en PDF sans autre retouche ;
 - séparateur CSV (le premier caractère saisi est utilisé) ;
 - bouton **Exporter** ;
 - résultat détaillé : fichiers écrits, erreurs éventuelles, avertissements et dossier cible.
@@ -92,8 +94,17 @@ touché, la planche sort en A4, deux exemplaires par câble, traits de coupe act
 | `Sceno.Export.Json` | réussi : snapshot, aller-retour JSON, champs, fichier, version inconnue refusée |
 | `Sceno.Layout.Csv.Exports` | réussi : patch, inventaire, câblage, matériel agrégé, BOM, séparateur |
 | `Sceno.Workspace.Export` | réussi : 6 fichiers sur un chemin complet, planche A3 1 exemplaire sans traits de coupe, défauts A4 2 exemplaires avec traits, projet sans repère averti sans échec, dossier occupé par un fichier refusé |
+| Liste des papiers | `Sceno.Layout.Labels.Sheet` : 5 formats, A4 en tête, A0 en dernier, enums et noms distincts, largeurs croissantes |
+| Preuve `-ScenoProofExport` | `Saved/Screenshots/export-settings.png` (1240 × 822) : section Export ouverte, ligne de réglages lisible (2 exemplaires, A4, traits de coupe) et contrôles inactifs tant que la case est décochée |
 | Tests PDF existants | `Sceno.Layout.Pdf.*`, `Sceno.Layout.TitleBlock.Database`, `Sceno.Layout.Legend.Automatic` |
 | Suite `Sceno` | **186 tests**, 0 échec |
+
+**Preuve à l'écran.** `UnrealEditor.exe ScenoSuite.uproject -ScenoProofExport -windowed -log` ouvre
+la fenêtre ScenoSuite sur la section Export, attend que Slate ait calculé la mise en page, écrit
+`Saved/Screenshots/export-settings.png` puis ferme la fenêtre. La capture passe par
+`FSlateApplication::TakeScreenshot` sur le widget de la fenêtre : aucun clic, aucun handle de
+bureau. C'est une image de contrôle, pas une assertion : une régression visuelle ne la fait pas
+échouer.
 
 ## 6. Limites
 
@@ -105,7 +116,8 @@ touché, la planche sort en A4, deux exemplaires par câble, traits de coupe act
   writer ASCII existant.
 - **Widgets non cliqués** : aucun test ne clique la case ni les réglages de la planche. C'est la
   demande construite par l'onglet et `ScenoWorkspaceExport::Run` qui sont couverts
-  (`Sceno.Workspace.Export`), pas la géométrie Slate.
+  (`Sceno.Workspace.Export`), et `-ScenoProofExport` n'en donne qu'une image ; la géométrie
+  Slate et la valeur des contrôles ne sont pas vérifiées.
 - **Pas de mise en page automatique des feuilles** : le PDF suit le document du Layout ; seule
   la feuille A3 de secours est créée quand le document est vide.
 - **Pas de téléchargement cloud** : les fichiers restent dans le dossier choisi.

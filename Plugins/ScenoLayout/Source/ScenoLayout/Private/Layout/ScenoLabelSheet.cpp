@@ -43,6 +43,20 @@ namespace
 	}
 }
 
+const TArray<FScenoPaperChoice>& ScenoLabelSheet::PaperChoices()
+{
+	// Meme ordre que le combo du panneau : A4 en tete, A0 en fin, sans trou.
+	static const TArray<FScenoPaperChoice> Choices =
+	{
+		{ EScenoPaperSize::A4, TEXT("A4") },
+		{ EScenoPaperSize::A3, TEXT("A3") },
+		{ EScenoPaperSize::A2, TEXT("A2") },
+		{ EScenoPaperSize::A1, TEXT("A1") },
+		{ EScenoPaperSize::A0, TEXT("A0") },
+	};
+	return Choices;
+}
+
 double ScenoLabelSheet::HeaderBandMm()
 {
 	return HeaderBand;

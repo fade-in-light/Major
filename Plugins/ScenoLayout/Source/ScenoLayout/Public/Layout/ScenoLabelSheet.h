@@ -121,9 +121,24 @@ struct SCENOLAYOUT_API FScenoLabelCellMetrics
 	double BottomMarginMm = 3.5;
 };
 
+/** Un format de papier propose par la planche : le nom affiche et l'enum qui va avec. */
+struct SCENOLAYOUT_API FScenoPaperChoice
+{
+	EScenoPaperSize Size = EScenoPaperSize::A4;
+
+	const TCHAR* Name = TEXT("A4");
+};
+
 namespace ScenoLabelSheet
 {
 	/** Bande reservee en haut de chaque feuille (titre et pied de page) : 12 mm. */
+	/**
+	 * Formats proposes par l'onglet Export, du plus petit au plus grand. Une seule liste : le
+	 * combo affiche `Name`, l'export lit `Size`, donc l'affichage et l'enum ne peuvent pas
+	 * deriver l'un de l'autre.
+	 */
+	SCENOLAYOUT_API const TArray<FScenoPaperChoice>& PaperChoices();
+
 	SCENOLAYOUT_API double HeaderBandMm();
 
 	/** Metriques d'une cellule, partagees par la collecte et par l'ecriture PDF. */

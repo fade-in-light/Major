@@ -180,7 +180,9 @@ police Helvetica, noir et blanc.
 **Depuis l'application.** L'onglet **Export** de l'espace de travail porte la case
 **Planche d'étiquettes** : elle écrit `etiquettes.pdf` dans le dossier d'export, à côté du plan et
 des CSV. La ligne sous la case porte les réglages : **exemplaires par câble** (1 à 4), **format
-papier** (A4 à A0) et **traits de coupe**. Sans y toucher : A4, deux exemplaires, traits actifs. Un projet sans câble étiqueté n'échoue pas : la planche est signalée en avertissement
+papier** (A4 à A0) et **traits de coupe**. Sans y toucher : A4, deux exemplaires, traits actifs.
+Les noms affichés et les formats exportés sortent de `ScenoLabelSheet::PaperChoices()`, une seule
+liste : le combo ne peut pas proposer un papier que l'export ne connaît pas. Un projet sans câble étiqueté n'échoue pas : la planche est signalée en avertissement
 avec son motif, et les avertissements de troncature y figurent aussi.
 
 **Reste ouvert** : le préfixe reste dérivé du nom de calque ; le choisir par projet demanderait
