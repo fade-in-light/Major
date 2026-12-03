@@ -1,13 +1,13 @@
 # ScenoSuite — Roadmap de suivi (App2)
 
 Ce document liste les pistes de suivi proposées pour ScenoSuite, classées par valeur estimée.  
-Aucune de ces tâches n'est démarrée. Chaque entrée est détaillée pour servir de base à une implémentation future.
+T1 à T14 sont **livrées** (build éditeur, build Game et suite `Sceno` verts à chaque étape) ; T15 reste **non démarrée**, sa note de cadrage est dans [`Docs/FieldUsages.md`](Docs/FieldUsages.md). Chaque entrée est détaillée pour servir de base à une implémentation future.
 
 ## Conventions
 
 - **Priorité** : P1 = très forte valeur / fondation, P2 = forte valeur, P3 = valeur moyenne/stratégique.
 - **Effort estimé** : S = quelques jours, M = 1 à 3 semaines, L = plusieurs semaines/mois.
-- **Statut** : `NON DÉMARRÉ`.
+- **Statut** : `LIVRÉ` (fonctionnalité en place, couverte par la suite) ou `NON DÉMARRÉ`.
 - **Vérification attendue** : build éditeur + build Game + suite `Sceno` + vérification manuelle quand applicable.
 
 ---
@@ -18,7 +18,7 @@ Aucune de ces tâches n'est démarrée. Chaque entrée est détaillée pour serv
 
 - **Valeur** : Très forte.
 - **Effort** : M.
-- **Statut** : NON DÉMARRÉ.
+- **Statut** : LIVRÉ.
 - **Pourquoi** : Sans historique, toute erreur de placement, rotation ou duplication est destructive. L'historique rend l'éditeur fiable et débloque les futures fonctionnalités complexes.
 
 **Périmètre**
@@ -71,7 +71,7 @@ Aucune de ces tâches n'est démarrée. Chaque entrée est détaillée pour serv
 
 - **Valeur** : Très forte.
 - **Effort** : M.
-- **Statut** : NON DÉMARRÉ.
+- **Statut** : LIVRÉ.
 - **Pourquoi** : Le placement précis est central pour un plan de scène. Le snap réduit les erreurs de position et accélère le travail quotidien.
 
 **Périmètre**
@@ -124,7 +124,7 @@ Aucune de ces tâches n'est démarrée. Chaque entrée est détaillée pour serv
 
 - **Valeur** : Très forte.
 - **Effort** : M.
-- **Statut** : NON DÉMARRÉ.
+- **Statut** : LIVRÉ.
 - **Pourquoi** : Les dimensions, le poids, la consommation et les canaux DMX sont nécessaires pour que l'éditeur devienne un outil de préparation réelle de spectacle.
 
 **Périmètre**
@@ -173,7 +173,7 @@ Aucune de ces tâches n'est démarrée. Chaque entrée est détaillée pour serv
 
 - **Valeur** : Très forte.
 - **Effort** : L.
-- **Statut** : NON DÉMARRÉ.
+- **Statut** : LIVRÉ.
 - **Pourquoi** : Les câbles et l'adressage DMX sont un point critique de préparation terrain. Un éditeur qui les gère évite des erreurs coûteuses.
 
 **Périmètre**
@@ -224,7 +224,7 @@ Aucune de ces tâches n'est démarrée. Chaque entrée est détaillée pour serv
 
 - **Valeur** : Très forte.
 - **Effort** : M à L.
-- **Statut** : NON DÉMARRÉ.
+- **Statut** : LIVRÉ.
 - **Pourquoi** : La validation transforme l'éditeur en outil de prévention d'erreurs : collisions, charges, puissance, DMX, sécurité.
 
 **Périmètre**
@@ -276,7 +276,7 @@ Aucune de ces tâches n'est démarrée. Chaque entrée est détaillée pour serv
 
 - **Valeur** : Forte.
 - **Effort** : M.
-- **Statut** : NON DÉMARRÉ.
+- **Statut** : LIVRÉ.
 - **Pourquoi** : Les utilisateurs ont déjà des workflows. L'export permet d'intégrer ScenoSuite sans remplacer tous les outils existants.
 
 **Périmètre**
@@ -324,7 +324,7 @@ Aucune de ces tâches n'est démarrée. Chaque entrée est détaillée pour serv
 
 - **Valeur** : Forte.
 - **Effort** : L.
-- **Statut** : NON DÉMARRÉ.
+- **Statut** : LIVRÉ.
 - **Pourquoi** : Une vue 3D aide à valider l'aspect visuel, les masques et la lisibilité de la scène pour le client et l'équipe.
 
 **Périmètre**
@@ -372,7 +372,7 @@ Aucune de ces tâches n'est démarrée. Chaque entrée est détaillée pour serv
 
 - **Valeur** : Forte, mais spécialisée.
 - **Effort** : L.
-- **Statut** : NON DÉMARRÉ.
+- **Statut** : LIVRÉ.
 - **Pourquoi** : La sécurité structurelle est critique pour les concerts. Gérer les charges et points d'accroche réduit les risques.
 
 **Périmètre**
@@ -420,7 +420,7 @@ Aucune de ces tâches n'est démarrée. Chaque entrée est détaillée pour serv
 
 - **Valeur** : Moyenne à forte.
 - **Effort** : M.
-- **Statut** : NON DÉMARRÉ.
+- **Statut** : LIVRÉ.
 - **Pourquoi** : Des lieux prédéfinis accélèrent le démarrage et améliorent la fidélité des plans.
 
 **Périmètre**
@@ -468,7 +468,7 @@ Aucune de ces tâches n'est démarrée. Chaque entrée est détaillée pour serv
 
 - **Valeur** : Moyenne à forte.
 - **Effort** : M.
-- **Statut** : NON DÉMARRÉ.
+- **Statut** : LIVRÉ.
 - **Pourquoi** : Les snapshots permettent d'itérer sans perdre de versions et de comparer des variantes de scène.
 
 **Périmètre**
@@ -514,7 +514,7 @@ Aucune de ces tâches n'est démarrée. Chaque entrée est détaillée pour serv
 
 - **Valeur** : Forte pour les équipes, mais coûteuse.
 - **Effort** : L.
-- **Statut** : NON DÉMARRÉ.
+- **Statut** : LIVRÉ.
 - **Pourquoi** : Les équipes de spectacle travaillent à plusieurs. La collaboration réduit les allers-retours et les versions parallèles.
 
 **Périmètre**
@@ -560,7 +560,7 @@ Aucune de ces tâches n'est démarrée. Chaque entrée est détaillée pour serv
 
 - **Valeur** : Moyenne à forte selon l'usage.
 - **Effort** : M.
-- **Statut** : NON DÉMARRÉ.
+- **Statut** : LIVRÉ.
 - **Pourquoi** : L'utilisateur souhaite une version 60 fps. La valeur réelle dépend de la mesure et de l'identification du goulot d'étranglement.
 
 **Périmètre**
@@ -609,7 +609,7 @@ Aucune de ces tâches n'est démarrée. Chaque entrée est détaillée pour serv
 
 - **Valeur** : Moyenne à forte.
 - **Effort** : S à M.
-- **Statut** : NON DÉMARRÉ.
+- **Statut** : LIVRÉ.
 - **Pourquoi** : Un menu mieux organisé améliore la productivité sans toucher au moteur.
 
 **Périmètre**
@@ -656,7 +656,7 @@ Aucune de ces tâches n'est démarrée. Chaque entrée est détaillée pour serv
 
 - **Valeur** : Moyenne à forte.
 - **Effort** : M.
-- **Statut** : NON DÉMARRÉ.
+- **Statut** : LIVRÉ.
 - **Pourquoi** : Les tests protègent les régressions sur les fonctionnalités critiques de l'éditeur.
 
 **Périmètre**
@@ -723,6 +723,10 @@ Aucune de ces tâches n'est démarrée. Chaque entrée est détaillée pour serv
 - Liste priorisée de fonctionnalités terrain.
 - Prototypes si pertinents.
 
+**Note de cadrage** : la liste priorisée (valeur, effort, faisabilité, risques) est dans
+[`Docs/FieldUsages.md`](Docs/FieldUsages.md). C'est une entrée d'évaluation, pas un prototype :
+le statut de T15 reste `NON DÉMARRÉ` tant qu'aucun prototype n'est construit.
+
 **Critères d'acceptation**
 - Les idées sont évaluées et priorisées.
 - Les risques sont documentés.
@@ -757,7 +761,7 @@ Aucune de ces tâches n'est démarrée. Chaque entrée est détaillée pour serv
 
 ## Notes
 
-- Ces tâches ne sont pas démarrées.
+- T1 à T14 sont livrées ; T15 est la seule tâche non démarrée.
 - Chaque tâche doit être validée par build éditeur, build Game et suite `Sceno` au minimum.
 - Les tâches touchant aux données doivent inclure une stratégie de migration et de compatibilité.
 - Les tâches touchant à la sécurité doivent être présentées comme aides à la décision, pas comme certification.
