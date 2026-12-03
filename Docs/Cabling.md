@@ -147,8 +147,30 @@ préfixe se fait dans `MakePrefix` / `FormatLabel`, sans migration.
 - export JSON : champ `label` ; viewport : libellé affiché au milieu du câble quand les
   étiquettes sont visibles, surligné pour le câble sélectionné.
 
-**Reste à faire** (hors de ce lot) : la planche d'étiquettes A4 (texte + repère, via
-`ScenoLayout`) et un préfixe choisi par l'utilisateur au lieu du nom de calque.
+### 7.1 Planche d'étiquettes A4
+
+`ScenoLayoutExport::WriteLabelSheetPdf` imprime la planche du projet (`ScenoLabelSheet`,
+`Plugins/ScenoLayout/Source/ScenoLayout/Public/Layout/ScenoLabelSheet.h`). Chaque cellule porte
+le repère en gros (10 mm), puis `DE <type> <suffixe>`, `VERS <type> <suffixe>`, le connecteur et
+la longueur : les deux extrémités se lisent sur l'étiquette elle-même, sans ouvrir la fiche du
+câble.
+
+| Réglage (`FScenoLabelSheetOptions`) | Défaut | Effet |
+|---|---|---|
+| Papier | A4 portrait | `EScenoPaperSize` ; 12 mm de bande réservés au titre et au pied |
+| Cellule | 87 × 30 mm | deux colonnes sur A4, 4 mm d'écart |
+| Grille | calculée | 2 × 7 = 14 étiquettes par page, jamais de débordement |
+| Exemplaires | 2 par câble | un repère à chaque extrémité |
+| Traits de coupe | activés | pointillés autour de la cellule |
+
+Un câble sans repère (antérieur à la migration 013) n'est **pas** imprimé à blanc : il est compté
+dans `FScenoLabelSheetSummary::UnlabeledCount` et signalé par un avertissement. Un projet sans
+câble étiqueté fait échouer la sortie avec un message explicite, jamais un PDF muet. La planche
+utilise le même assembleur que le dossier technique (`SavePdfPages`) : une page par feuille,
+police Helvetica, noir et blanc.
+
+**Reste ouvert** : le préfixe reste dérivé du nom de calque ; le choisir par projet demanderait
+une colonne de réglage.
 
 ## 8. Vérifications
 
@@ -161,7 +183,9 @@ préfixe se fait dans `MakePrefix` / `FormatLabel`, sans migration.
 | `Sceno.Cabling.Commands` | réussi : **50 câbles** saisis, longueur mesurée 1,00 m, doublon/auto-liaison refusés, undo, CSV |
 | `Sceno.Viewport.Cabling` | réussi : câble 5,00 m, doublon/suppression, mode câble, conflits DMX, auto-patch |
 | `Sceno.Cabling.Labels` | réussi : préfixe/format, numéro jamais réutilisé, libellé importé conservé, persistance |
-| Suite `Sceno` | **184 tests**, 0 échec |
+| `Sceno.Layout.Labels.Sheet` | réussi : 3 câbles lus, 1 sans repère signalé, extrémités résolues, grille 2 × 7, PDF avec 2 exemplaires et 1 page |
+| Preuve à l'écran (`-ScenoProofLabels`) | 6 fixtures et 7 câbles : repères `COU-001` à `JAR-004` lisibles au milieu des tracés (capture `Saved/Screenshots/labels-viewport.png`) |
+| Suite `Sceno` | **185 tests**, 0 échec |
 
 ## 9. Limites
 
@@ -179,3 +203,9 @@ préfixe se fait dans `MakePrefix` / `FormatLabel`, sans migration.
 - **sACN seulement logique** : un câble réseau est classé `Network` mais ne crée pas de chaîne
   et n'est pas routé.
 - **Rien dans le MVR** : câbles et circuits ne sont ni lus ni exportés en MVR.
+- **Planche sans code** : le repère est du texte, pas un QR ni un code-barres ; un câble renommé
+  demande une réimpression.
+- **Pas de filtre** : la planche imprime tous les câbles étiquetés du projet, sans sélection par
+  calque, par univers ni par circuit.
+- **Deux exemplaires par défaut** : un choix, pas une règle ; `CopiesPerCable = 1` suffit pour un
+  câble très court.

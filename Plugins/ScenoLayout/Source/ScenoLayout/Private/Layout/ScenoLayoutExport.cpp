@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "Layout/ScenoLayoutExport.h"
+#include "Layout/ScenoLabelSheet.h"
 
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
@@ -503,6 +504,93 @@ bool ScenoLayoutExport::WriteCsvCabling(FScenoDatabase& Database, const FString&
 	return SaveUtf8Bom(JoinLines(Lines), Path, OutError);
 }
 
+namespace
+{
+	/**
+	 * Assemble un PDF multi-pages a partir de flux de contenu deja dessines (un par feuille,
+	 * taille en millimetres). Mutualise : le dossier technique et la planche d'etiquettes
+	 * produisent ainsi des fichiers au meme format.
+	 */
+	bool SavePdfPages(const TArray<FScenoVec2>& PageSizesMm, const TArray<FString>& PageContents,
+		const FString& Title, const FString& Subject, const FString& Path, FString& OutError)
+	{
+		const int32 PageCount = PageContents.Num();
+		if (PageCount == 0 || PageSizesMm.Num() != PageCount)
+		{
+			OutError = TEXT("aucune page a ecrire");
+			return false;
+		}
+
+		// Objets : 0 catalog, 1 pages, puis une page et son flux par feuille, puis la police.
+		const int32 FirstPageObject = 2;
+		const int32 ObjectsPerPage = 2;
+		const int32 TotalObjects = FirstPageObject + PageCount * ObjectsPerPage + 1;
+		const int32 FontObjectIndex = TotalObjects - 1;
+
+		TArray<FString> Objects;
+		Objects.SetNum(TotalObjects);
+
+		FString Kids;
+		for (int32 PageIndex = 0; PageIndex < PageCount; ++PageIndex)
+		{
+			const int32 PageObject = FirstPageObject + PageIndex * ObjectsPerPage;
+			const int32 ContentObject = PageObject + 1;
+			const FScenoVec2 Paper = PageSizesMm[PageIndex];
+
+			Objects[PageObject] = FString::Printf(
+				TEXT("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.3f %.3f] ")
+				TEXT("/Resources << /Font << /F1 %d 0 R >> >> /Contents %d 0 R >>"),
+				ScenoLayoutExport::MmToPoints(Paper.X), ScenoLayoutExport::MmToPoints(Paper.Y),
+				FontObjectIndex + 1, ContentObject + 1);
+
+			const FTCHARToUTF8 Utf8(*PageContents[PageIndex]);
+			Objects[ContentObject] = FString::Printf(TEXT("<< /Length %d >>\nstream\n%s\nendstream"),
+				Utf8.Length(), *PageContents[PageIndex]);
+
+			Kids += FString::Printf(TEXT("%d 0 R "), PageObject + 1);
+		}
+
+		Objects[1] = FString::Printf(TEXT("<< /Type /Pages /Kids [%s] /Count %d >>"), *Kids, PageCount);
+		Objects[0] = TEXT("<< /Type /Catalog /Pages 2 0 R >>");
+		Objects[FontObjectIndex] =
+			TEXT("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
+
+		TArray<uint8> Bytes;
+		AppendUtf8(Bytes, TEXT("%PDF-1.4\n"));
+
+		TArray<int32> Offsets;
+		for (int32 Index = 0; Index < Objects.Num(); ++Index)
+		{
+			Offsets.Add(Bytes.Num());
+			AppendUtf8(Bytes, FString::Printf(TEXT("%d 0 obj\n%s\nendobj\n"), Index + 1, *Objects[Index]));
+		}
+
+		const int32 InfoObjectNumber = Objects.Num() + 1;
+		Offsets.Add(Bytes.Num());
+		AppendUtf8(Bytes, FString::Printf(
+			TEXT("%d 0 obj\n<< /Title (%s) /Author (ScenoSuite) /Subject (%s) >>\nendobj\n"),
+			InfoObjectNumber, *EscapePdf(Title), *EscapePdf(Subject)));
+
+		const int32 XrefOffset = Bytes.Num();
+		AppendUtf8(Bytes, FString::Printf(TEXT("xref\n0 %d\n"), Objects.Num() + 2));
+		AppendUtf8(Bytes, TEXT("0000000000 65535 f \n"));
+		for (const int32 Offset : Offsets)
+		{
+			AppendUtf8(Bytes, FString::Printf(TEXT("%010d 00000 n \n"), Offset));
+		}
+		AppendUtf8(Bytes, FString::Printf(
+			TEXT("trailer\n<< /Size %d /Root 1 0 R /Info %d 0 R >>\nstartxref\n%d\n%%%%EOF\n"),
+			Objects.Num() + 2, InfoObjectNumber, XrefOffset));
+
+		if (!FFileHelper::SaveArrayToFile(Bytes, *Path))
+		{
+			OutError = FString::Printf(TEXT("ecriture PDF impossible : %s"), *Path);
+			return false;
+		}
+		return true;
+	}
+}
+
 bool ScenoLayoutExport::WriteDossierPdf(const FScenoSheetDocument& Document,
 	TFunctionRef<const FScenoDrawingView*(const FGuid&)> ResolveView,
 	const FString& Path, FString& OutError)
@@ -522,98 +610,128 @@ bool ScenoLayoutExport::WriteDossierPdf(const FScenoSheetDocument& Document,
 		PageContents.Add(MoveTemp(Content));
 	}
 
-	// Construction du PDF multi-pages.
-	TArray<FString> Objects;
-	// 0 : Catalog (placeholder, rempli apres)
-	Objects.Add(TEXT("")); // catalog
-	// 1 : Pages
-	Objects.Add(TEXT("")); // pages
-	// Page objects + content streams.
-	const int32 FirstPageObject = 2;
-	const int32 ObjectsPerPage = 2; // page + content
-	const int32 TotalObjects = 2 + PageCount * ObjectsPerPage + 1; // + font
-
-	// Font object index.
-	const int32 FontObjectIndex = TotalObjects - 1;
-
-	// Build page object strings.
-	TArray<int32> PageObjectIndices;
-	TArray<int32> ContentObjectIndices;
-	for (int32 PageIndex = 0; PageIndex < PageCount; ++PageIndex)
+	TArray<FScenoVec2> PageSizes;
+	PageSizes.Reserve(PageCount);
+	for (const FScenoSheet& Sheet : Document.Sheets())
 	{
-		const int32 PageObj = FirstPageObject + PageIndex * ObjectsPerPage;
-		const int32 ContentObj = PageObj + 1;
-		PageObjectIndices.Add(PageObj);
-		ContentObjectIndices.Add(ContentObj);
+		PageSizes.Add(Sheet.PaperSizeMm());
 	}
 
-	// Resize objects array.
-	Objects.SetNum(TotalObjects);
+	return SavePdfPages(PageSizes, PageContents, TEXT("ScenoSuite - Dossier technique"),
+		TEXT("Dossier technique"), Path, OutError);
+}
 
-	// Fill page objects.
-	for (int32 PageIndex = 0; PageIndex < PageCount; ++PageIndex)
+namespace
+{
+	/**
+	 * Une etiquette : le repere en gros, puis depart, arrivee, connecteur et longueur.
+	 * Les pointilles entourent la cellule : on decoupe autour, jamais sur le texte.
+	 */
+	void DrawLabelCellPdf(FString& Content, const FScenoCableLabel& Label, const FScenoVec2& Min,
+		const FScenoVec2& Size, bool bCutMarks)
 	{
-		const FScenoSheet& Sheet = Document.Sheets()[PageIndex];
-		const FScenoVec2 Paper = Sheet.PaperSizeMm();
-		const int32 PageObj = PageObjectIndices[PageIndex];
-		const int32 ContentObj = ContentObjectIndices[PageIndex];
+		if (bCutMarks)
+		{
+			Content += TEXT("[1.2 1.2] 0 d\n");
+			DrawRectPdf(Content, Min, Size, 0.15, FLinearColor(0.55f, 0.55f, 0.55f, 1.0f));
+			Content += TEXT("[] 0 d\n");
+		}
 
-		Objects[PageObj] = FString::Printf(
-			TEXT("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.3f %.3f] ")
-			TEXT("/Resources << /Font << /F1 %d 0 R >> >> /Contents %d 0 R >>"),
-			MmToPoints(Paper.X), MmToPoints(Paper.Y), FontObjectIndex + 1, ContentObj + 1);
+		TArray<FString> Lines;
+		ScenoLabelSheet::BuildCellLines(Label, Lines);
+		if (Lines.Num() == 0)
+		{
+			return;
+		}
 
-		const FTCHARToUTF8 Utf8(*PageContents[PageIndex]);
-		Objects[ContentObj] = FString::Printf(TEXT("<< /Length %d >>\nstream\n%s\nendstream"),
-			Utf8.Length(), *PageContents[PageIndex]);
+		const double Left = Min.X + 3.0;
+		// Le repere est le plus gros texte de la planche : lisible a un metre, dans le noir.
+		DrawTextPdf(Content, FScenoVec2(Left, Min.Y + Size.Y - 9.0), Lines[0], 10.0 * PointsPerMm);
+		double Y = Min.Y + Size.Y - 15.0;
+		for (int32 Index = 1; Index < Lines.Num(); ++Index)
+		{
+			DrawTextPdf(Content, FScenoVec2(Left, Y), Lines[Index], 2.8 * PointsPerMm);
+			Y -= 4.2;
+		}
 	}
+}
 
-	// Pages object.
-	FString Kids;
-	for (int32 Index : PageObjectIndices)
+bool ScenoLayoutExport::WriteLabelSheetPdf(FScenoDatabase& Database, const FString& ProjectId,
+	const FString& Path, const FScenoLabelSheetOptions& Options,
+	FScenoLabelSheetSummary& OutSummary, FString& OutError)
+{
+	TArray<FScenoCableLabel> Labels;
+	if (!ScenoLabelSheet::Collect(Database, ProjectId, Options, Labels, OutSummary, OutError))
 	{
-		Kids += FString::Printf(TEXT("%d 0 R "), Index + 1);
-	}
-	Objects[1] = FString::Printf(TEXT("<< /Type /Pages /Kids [%s] /Count %d >>"), *Kids, PageCount);
-
-	// Catalog.
-	Objects[0] = TEXT("<< /Type /Catalog /Pages 2 0 R >>");
-
-	// Font.
-	Objects[FontObjectIndex] = TEXT("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
-
-	// Write PDF.
-	TArray<uint8> Bytes;
-	AppendUtf8(Bytes, TEXT("%PDF-1.4\n"));
-
-	TArray<int32> Offsets;
-	for (int32 Index = 0; Index < Objects.Num(); ++Index)
-	{
-		Offsets.Add(Bytes.Num());
-		AppendUtf8(Bytes, FString::Printf(TEXT("%d 0 obj\n%s\nendobj\n"), Index + 1, *Objects[Index]));
-	}
-
-	// Info dictionary (metadata).
-	const int32 InfoObjectNumber = Objects.Num() + 1;
-	const int32 InfoOffset = Bytes.Num();
-	Offsets.Add(InfoOffset);
-	AppendUtf8(Bytes, FString::Printf(TEXT("%d 0 obj\n<< /Title (%s) /Author (%s) /Subject (Dossier technique) >>\nendobj\n"),
-		InfoObjectNumber, *EscapePdf(TEXT("ScenoSuite - Dossier technique")), *EscapePdf(TEXT("ScenoSuite"))));
-
-	const int32 XrefOffset = Bytes.Num();
-	AppendUtf8(Bytes, FString::Printf(TEXT("xref\n0 %d\n"), Objects.Num() + 2));
-	AppendUtf8(Bytes, TEXT("0000000000 65535 f \n"));
-	for (const int32 Offset : Offsets)
-	{
-		AppendUtf8(Bytes, FString::Printf(TEXT("%010d 00000 n \n"), Offset));
-	}
-	AppendUtf8(Bytes, FString::Printf(TEXT("trailer\n<< /Size %d /Root 1 0 R /Info %d 0 R >>\nstartxref\n%d\n%%%%EOF\n"),
-		Objects.Num() + 2, InfoObjectNumber, XrefOffset));
-
-	if (!FFileHelper::SaveArrayToFile(Bytes, *Path))
-	{
-		OutError = FString::Printf(TEXT("ecriture PDF impossible : %s"), *Path);
 		return false;
 	}
-	return true;
+
+	FScenoProject Project;
+	FScenoProjectRepo Projects(Database);
+	const FString ProjectName = Projects.GetById(ProjectId, Project) && !Project.Name.IsEmpty()
+		? Project.Name : ProjectId;
+
+	// Deux exemplaires par defaut : un cable se repere a chaque extremite.
+	const int32 Copies = FMath::Max(1, Options.CopiesPerCable);
+	TArray<FScenoCableLabel> Repeated;
+	Repeated.Reserve(Labels.Num() * Copies);
+	for (const FScenoCableLabel& Label : Labels)
+	{
+		for (int32 Copy = 0; Copy < Copies; ++Copy)
+		{
+			Repeated.Add(Label);
+		}
+	}
+
+	const FScenoVec2 Paper = ScenoLayoutPaper::SizeMm(Options.Paper, Options.bLandscape);
+	const double Gutter = FMath::Max(0.0, Options.GutterMm);
+	const double CellWidth = FMath::Max(10.0, Options.LabelWidthMm);
+	const double CellHeight = FMath::Max(10.0, Options.LabelHeightMm);
+	const int32 Columns = FMath::Max(1, OutSummary.Columns);
+	const int32 Rows = FMath::Max(1, OutSummary.Rows);
+	const int32 PerPage = Columns * Rows;
+	const int32 PageCount = FMath::Max(1, OutSummary.PageCount);
+	const double Top = Paper.Y - Options.MarginMm - ScenoLabelSheet::HeaderBandMm();
+
+	const FString Header = FString::Printf(TEXT("Planche d'etiquettes - %s - %s"),
+		*ProjectName, *FDateTime::Now().ToString(TEXT("%d/%m/%Y")));
+	const int32 PrintedCables = OutSummary.CableCount - OutSummary.UnlabeledCount;
+
+	TArray<FScenoVec2> PageSizes;
+	TArray<FString> Pages;
+	PageSizes.Reserve(PageCount);
+	Pages.Reserve(PageCount);
+
+	for (int32 PageIndex = 0; PageIndex < PageCount; ++PageIndex)
+	{
+		FString Content;
+		DrawRectPdf(Content, FScenoVec2(0.0, 0.0), Paper, 0.5, FLinearColor::Black);
+		DrawTextPdf(Content, FScenoVec2(Options.MarginMm, Paper.Y - 6.0), Header, 3.2 * PointsPerMm);
+
+		for (int32 Slot = 0; Slot < PerPage; ++Slot)
+		{
+			const int32 LabelIndex = PageIndex * PerPage + Slot;
+			if (!Repeated.IsValidIndex(LabelIndex))
+			{
+				break;
+			}
+			const int32 Column = Slot % Columns;
+			const int32 Row = Slot / Columns;
+			const FScenoVec2 CellMin(Options.MarginMm + Column * (CellWidth + Gutter),
+				Top - (Row + 1) * CellHeight - Row * Gutter);
+			DrawLabelCellPdf(Content, Repeated[LabelIndex], CellMin,
+				FScenoVec2(CellWidth, CellHeight), Options.bCutMarks);
+		}
+
+		const FString Footer = FString::Printf(
+			TEXT("Page %d/%d - %d cable(s), %d etiquette(s) - reperes attribues a la creation, jamais recalcules"),
+			PageIndex + 1, PageCount, PrintedCables, OutSummary.LabelCount);
+		DrawTextPdf(Content, FScenoVec2(Options.MarginMm, 6.0), Footer, 2.4 * PointsPerMm);
+
+		Pages.Add(MoveTemp(Content));
+		PageSizes.Add(Paper);
+	}
+
+	return SavePdfPages(PageSizes, Pages, TEXT("ScenoSuite - Planche d'etiquettes"),
+		TEXT("Planche d'etiquettes des cables"), Path, OutError);
 }

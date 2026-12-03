@@ -75,7 +75,7 @@ sont rechargés. Les acteurs dont la fixture n’existe plus sont détruits.
 | Build Game | exit 0 |
 | `Sceno.Snapshot.Versions` | création, liste, comparaison, restauration, refus d’un JSON corrompu, conservation du blob GDTF et préservation d’un type global non utilisé |
 | `Sceno.Snapshot.RestoreRollback` | échec réel de clé primaire en fin de transaction, scène et projet voisin intacts après rollback |
-| Suite `Sceno` | **184 tests**, 0 échec |
+| Suite `Sceno` | **185 tests**, 0 échec |
 
 Le test enregistre une scène avec un calque, un type, un circuit, une fixture et un câble,
 crée un premier snapshot, déplace la fixture et en ajoute une seconde, puis vérifie la

@@ -9,6 +9,7 @@
 #include "HAL/FileManager.h"
 #include "Layout/ScenoLayoutExport.h"
 #include "Layout/ScenoLegend.h"
+#include "Layout/ScenoLabelSheet.h"
 #include "Layout/ScenoSheet.h"
 #include "Layout/ScenoSheetEditor.h"
 #include "Misc/FileHelper.h"
@@ -946,6 +947,164 @@ bool FScenoLayoutRevisionDiffTest::RunTest(const FString& Parameters)
 
 	AddInfo(FString::Printf(TEXT("Revisions : R01 enregistree en %.3f ms, %d lignes, hash %s ; diff R01->R02 %d ajout / %d retrait"),
 		RecordMs, R01.Listing.Num(), *R01.Hash.Left(8), Diff.Added.Num(), Diff.Removed.Num()));
+
+	Database.Close();
+	return true;
+}
+
+/**
+ * Planche d'etiquettes (P1) : une etiquette par cable et par extremite, repere imprime en clair,
+ * depart et arrivee resolus, grille qui tient sur la feuille, et cables sans repere signales.
+ */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FScenoLayoutLabelSheetTest,
+	"Sceno.Layout.Labels.Sheet",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FScenoLayoutLabelSheetTest::RunTest(const FString& Parameters)
+{
+	const FString Directory = MakeLayoutTestDirectory(TEXT("etiquettes"));
+
+	FScenoDatabase Database;
+	FString Error;
+	if (!TestTrue(TEXT("base ouverte"), Database.Open(Directory / TEXT("layout.db"), Error)))
+	{
+		AddError(Error);
+		return false;
+	}
+
+	FScenoProject Project;
+	if (!TestTrue(TEXT("projet cree"), CreateLayoutFixtureProject(Database, Project, Error)))
+	{
+		AddError(Error);
+		Database.Close();
+		return false;
+	}
+
+	// Le cable du montage de test recoit son repere ; un second cable et un cable sans repere suivent.
+	FScenoCableRepo Cables(Database);
+	TArray<FScenoCable> Rows;
+	Cables.ListByProject(Project.Id, Rows);
+	if (!TestEqual(TEXT("un cable au depart"), Rows.Num(), 1))
+	{
+		Database.Close();
+		return false;
+	}
+	Rows[0].Label = TEXT("COU-001");
+	TestTrue(TEXT("repere ecrit"), Cables.Update(Rows[0]));
+
+	FScenoFixtureRepo Fixtures(Database);
+	TArray<FScenoFixture> FixtureRows;
+	Fixtures.ListByProject(Project.Id, FixtureRows);
+	if (!TestEqual(TEXT("3 fixtures"), FixtureRows.Num(), 3))
+	{
+		Database.Close();
+		return false;
+	}
+
+	FScenoCable Second;
+	Second.ProjectId = Project.Id;
+	Second.FromFixture = FixtureRows[1].Id;
+	Second.ToFixture = FixtureRows[2].Id;
+	Second.Connector = TEXT("Schuko");
+	Second.LengthM = 4.5;
+	Second.Label = TEXT("JAR-001");
+	TestTrue(TEXT("second cable ecrit"), Cables.Create(Second));
+
+	FScenoCable Third;
+	Third.ProjectId = Project.Id;
+	Third.FromFixture = FixtureRows[0].Id;
+	Third.ToFixture = FixtureRows[2].Id;
+	Third.Connector = TEXT("XLR5");
+	Third.LengthM = 7.0;
+	TestTrue(TEXT("cable sans repere ecrit"), Cables.Create(Third));
+
+	FScenoLabelSheetOptions Options;
+	FScenoLabelSheetSummary Summary;
+	TArray<FScenoCableLabel> Labels;
+	TestTrue(TEXT("collecte"), ScenoLabelSheet::Collect(Database, Project.Id, Options, Labels, Summary, Error));
+	TestEqual(TEXT("3 cables lus"), Summary.CableCount, 3);
+	TestEqual(TEXT("2 etiquettes"), Labels.Num(), 2);
+	TestEqual(TEXT("1 cable sans repere"), Summary.UnlabeledCount, 1);
+	TestEqual(TEXT("un avertissement"), Summary.Warnings.Num(), 1);
+	TestEqual(TEXT("tri par repere"), Labels[0].Label, FString(TEXT("COU-001")));
+	TestEqual(TEXT("second repere"), Labels[1].Label, FString(TEXT("JAR-001")));
+	TestTrue(TEXT("depart resolu"), Labels[0].From.StartsWith(TEXT("PAR 64 ")));
+	TestTrue(TEXT("arrivee resolue"), Labels[0].To.StartsWith(TEXT("Wash LED ")));
+	TestEqual(TEXT("connecteur du second"), Labels[1].Connector, FString(TEXT("Schuko")));
+
+	// Lignes imprimees dans une cellule : repere, depart, arrivee, connecteur et longueur.
+	TArray<FString> Lines;
+	ScenoLabelSheet::BuildCellLines(Labels[0], Lines);
+	TestEqual(TEXT("4 lignes par etiquette"), Lines.Num(), 4);
+	TestEqual(TEXT("repere en premier"), Lines[0], FString(TEXT("COU-001")));
+	TestTrue(TEXT("depart en clair"), Lines[1].StartsWith(TEXT("DE ")));
+	TestTrue(TEXT("arrivee en clair"), Lines[2].StartsWith(TEXT("VERS ")));
+	TestEqual(TEXT("detail du cable"), Lines[3], FString(TEXT("XLR5 - 12.5 m")));
+	TestEqual(TEXT("nom d'extremite"), ScenoLabelSheet::EndpointName(TEXT("3f2a1b0c9f1e4a2b8c3d0123456789ab"), TEXT("PAR 64")),
+		FString(TEXT("PAR 64 3f2a1b0c")));
+
+	// Grille A4 portrait par defaut : deux colonnes, sept lignes, deux exemplaires par cable.
+	int32 Columns = 0;
+	int32 RowsPerPage = 0;
+	ScenoLabelSheet::ComputeGrid(Options, Columns, RowsPerPage);
+	TestEqual(TEXT("2 colonnes"), Columns, 2);
+	TestEqual(TEXT("7 lignes"), RowsPerPage, 7);
+	TestEqual(TEXT("4 etiquettes"), Summary.LabelCount, 4);
+	TestEqual(TEXT("1 page"), Summary.PageCount, 1);
+	TestEqual(TEXT("pages pour 30 etiquettes"), ScenoLabelSheet::ComputePageCount(30, Options), 3);
+	TestEqual(TEXT("aucune page sans etiquette"), ScenoLabelSheet::ComputePageCount(0, Options), 0);
+
+	// Planche ecrite : chaque repere figure une fois par exemplaire, avec ses extremites.
+	const FString PdfPath = Directory / TEXT("etiquettes.pdf");
+	TestTrue(TEXT("planche ecrite"), ScenoLayoutExport::WriteLabelSheetPdf(Database, Project.Id,
+		PdfPath, Options, Summary, Error));
+	FString Pdf;
+	TestTrue(TEXT("planche relue"), FFileHelper::LoadFileToString(Pdf, *PdfPath));
+	TestTrue(TEXT("titre present"), Pdf.Contains(TEXT("Planche d'etiquettes")));
+	TestTrue(TEXT("nom du projet"), Pdf.Contains(TEXT("Dossier Test")));
+	TestTrue(TEXT("repere imprime"), Pdf.Contains(TEXT("COU-001")));
+	TestTrue(TEXT("second repere imprime"), Pdf.Contains(TEXT("JAR-001")));
+	TestTrue(TEXT("depart imprime"), Pdf.Contains(TEXT("DE PAR 64")));
+	TestTrue(TEXT("arrivee imprimee"), Pdf.Contains(TEXT("VERS Wash LED")));
+	TestTrue(TEXT("detail imprime"), Pdf.Contains(TEXT("Schuko - 4.5 m")));
+	TestTrue(TEXT("une page"), Pdf.Contains(TEXT("/Count 1")));
+
+	int32 Occurrences = 0;
+	for (int32 Index = Pdf.Find(TEXT("COU-001")); Index != INDEX_NONE;
+		Index = Pdf.Find(TEXT("COU-001"), ESearchCase::CaseSensitive, ESearchDir::FromStart, Index + 1))
+	{
+		++Occurrences;
+	}
+	TestEqual(TEXT("deux exemplaires par cable"), Occurrences, 2);
+
+	// Le format se regle : une copie par cable suffit quand les deux extremites sont proches.
+	FScenoLabelSheetOptions Single = Options;
+	Single.CopiesPerCable = 1;
+	FScenoLabelSheetSummary SingleSummary;
+	TArray<FScenoCableLabel> SingleLabels;
+	TestTrue(TEXT("collecte une copie"), ScenoLabelSheet::Collect(Database, Project.Id, Single,
+		SingleLabels, SingleSummary, Error));
+	TestEqual(TEXT("2 etiquettes une copie"), SingleSummary.LabelCount, 2);
+
+	// Projet sans cable etiquete : refus explicite, jamais un PDF muet.
+	FScenoProjectRepo Projects(Database);
+	FScenoProject Empty;
+	Empty.Name = TEXT("Projet vide");
+	TestTrue(TEXT("projet vide cree"), Projects.Create(Empty));
+	FScenoLabelSheetSummary EmptySummary;
+	TArray<FScenoCableLabel> EmptyLabels;
+	TestFalse(TEXT("rien a imprimer"), ScenoLabelSheet::Collect(Database, Empty.Id, Options,
+		EmptyLabels, EmptySummary, Error));
+	TestTrue(TEXT("erreur explicite"), Error.Contains(TEXT("cable")));
+	const FString EmptyPath = Directory / TEXT("vide.pdf");
+	TestFalse(TEXT("pas de PDF vide"), ScenoLayoutExport::WriteLabelSheetPdf(Database, Empty.Id,
+		EmptyPath, Options, EmptySummary, Error));
+	TestFalse(TEXT("aucun fichier ecrit"), IFileManager::Get().FileExists(*EmptyPath));
+	TestEqual(TEXT("0 page"), EmptySummary.PageCount, 0);
+
+	AddInfo(FString::Printf(TEXT("Planche d'etiquettes : %d cables, %d etiquettes, %d page(s) %dx%d, %lld o"),
+		Summary.CableCount, Summary.LabelCount, Summary.PageCount, Summary.Columns, Summary.Rows,
+		IFileManager::Get().FileSize(*PdfPath)));
 
 	Database.Close();
 	return true;

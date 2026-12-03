@@ -14,6 +14,7 @@
 #include "Misc/Paths.h"
 #include "Panels/SScenoPanels.h"
 #include "Scene/ScenoAccessoryWorkspace.h"
+#include "Scene/ScenoCableLabels.h"
 #include "Viewport/SScenoViewport.h"
 #include "Viewport/ScenoViewportClient.h"
 #include "ScenoViewportBridge.h"
@@ -74,6 +75,31 @@ namespace
 				Cli->GenerateDemoScene(300, 200.0);
 				UE_LOG(LogTemp, Display, TEXT("[ScenoProof] scene demo : %d fixtures, %d cables"),
 					Cli->GetFixtureCount(), Cli->GetCableCount());
+			}
+		}
+
+		// P1 : etiquettes de cables lisibles au milieu du trace, capturees par `-ScenoProofLabels`.
+		if (FParse::Param(FCommandLine::Get(), TEXT("ScenoProofLabels")))
+		{
+			const TSharedRef<SScenoViewport> LabelViewport =
+				StaticCastSharedRef<SScenoViewport>(GScenoViewportWindow->GetContent());
+			const TSharedPtr<FScenoViewportClient> LabelClient = LabelViewport->GetClient();
+			if (LabelClient.IsValid())
+			{
+				LabelClient->GenerateDemoScene(6, 200.0);
+				TArray<FScenoViewportCable> LabelCables = LabelClient->GetCables();
+				TArray<FString> UsedLabels;
+				for (FScenoViewportCable& Cable : LabelCables)
+				{
+					// Meme regle qu'a la creation : prefixe du calque de depart, jamais de reemploi.
+					Cable.Label = ScenoCableLabels::NextLabel(UsedLabels,
+						UsedLabels.Num() < 3 ? TEXT("Cour") : TEXT("Jardin"));
+					UsedLabels.Add(Cable.Label);
+				}
+				LabelClient->SetCables(LabelCables);
+				LabelClient->SetLabelsVisible(true);
+				UE_LOG(LogTemp, Display, TEXT("[ScenoProofLabels] %d fixtures, %d cables etiquetes"),
+					LabelClient->GetFixtureCount(), LabelCables.Num());
 			}
 		}
 
@@ -504,6 +530,32 @@ namespace
 		}), 0.5f);
 	}
 
+	/** Preuve P1 : capture le viewport avec les etiquettes de cables affichees. */
+	void StartLabelProofTicker()
+	{
+		const double Start = FPlatformTime::Seconds();
+		const FString Shots = FPaths::ProjectSavedDir() / TEXT("Screenshots");
+
+		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda(
+			[Start, Shots](float) mutable
+			{
+				static bool bShot = false;
+				const double Elapsed = FPlatformTime::Seconds() - Start;
+				if (Elapsed > 6.0 && !bShot)
+				{
+					bShot = true;
+					if (GScenoViewportWindow.IsValid())
+					{
+						SaveWidgetShot(GScenoViewportWindow->GetContent(),
+							Shots / TEXT("labels-viewport.png"));
+					}
+					UE_LOG(LogTemp, Display, TEXT("[ScenoProofLabels] capture apres %.1f s"), Elapsed);
+					return false;
+				}
+				return Elapsed < 20.0;
+			}), 0.5f);
+	}
+
 	void CloseScenoPanelsWindow()
 	{
 		if (GScenoPanelWindow.IsValid())
@@ -677,6 +729,12 @@ public:
 				// Preuve du menu de placement (T13) : entrees reelles et captures a chaque etape.
 				OpenScenoViewportWindow();
 				StartPlacementProofTicker();
+			}
+			if (FParse::Param(FCommandLine::Get(), TEXT("ScenoProofLabels")))
+			{
+				// Preuve de l'etiquette de cable (P1) : scene courte, etiquettes visibles, capture.
+				OpenScenoViewportWindow();
+				StartLabelProofTicker();
 			}
 		});
 	}

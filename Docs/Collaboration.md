@@ -84,7 +84,7 @@ La fenêtre se déclare présente à l’ouverture de la session et quitte la sc
 | Build Game | exit 0 |
 | `Sceno.Collab.PresenceLocks` | deux pairs, réutilisation du même nom, refus d’un projet inconnu, verrou refusé puis renouvelé, journalisation bloquée sous verrou, reprise après bail échu, sortie qui libère les verrous, purge de présence |
 | `Sceno.Collab.Changes` | déplacement accepté puis appliqué, journal incrémental, conflit sur révision périmée sans écrasement, conflit résolu, nouvelle modification acceptée depuis la révision courante, types d’entité et pairs inconnus refusés |
-| Suite `Sceno` | **184 tests**, 0 échec |
+| Suite `Sceno` | **185 tests**, 0 échec |
 
 ## 7. Limites
 

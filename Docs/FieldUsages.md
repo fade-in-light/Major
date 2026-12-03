@@ -3,7 +3,7 @@
 Note de cadrage pour **T15** de [`App2.md`](../App2.md). Elle évalue les cinq usages terrain de la
 roadmap (repérage par QR, mode hors ligne, checklists de conformité, étiquetage des câbles,
 substitution de matériel) et les classe. C'était une **entrée de décision** ; depuis, P1 a été
-livrée en prototype (voir §3), les quatre autres usages restent à ouvrir.
+livrée avec sa planche d'étiquettes (voir §3), les quatre autres usages restent à ouvrir.
 
 ---
 
@@ -24,13 +24,13 @@ Briques disponibles aujourd'hui (vérifiées dans le code) : base SQLite locale 
 001→013, métadonnées de types (T3), câbles typés avec longueur, patch DMX (`Sceno.Patch.*`),
 rigging et charges (T8), validation à 5 règles (T5), exports PDF/CSV/JSON (T6), plans vectoriels
 et planches (`ScenoVector`, `ScenoLayout`), snapshots (T10), nommage des fixtures
-(`Sceno.FixtureNaming.*`), suite de 184 tests.
+(`Sceno.FixtureNaming.*`), planche d'étiquettes des câbles, suite de 185 tests.
 
 ## 2. Classement
 
 | # | Usage | Valeur | Effort | Faisabilité | Décision proposée |
 |---|---|---|---|---|---|
-| **P1** | Étiquetage automatique des câbles | 4/5 | S | Haute | **Livré** en prototype (§3) ; planche d'étiquettes en suite |
+| **P1** | Étiquetage automatique des câbles | 4/5 | S | Haute | **Livré** (§3) : repère, viewport, planche A4 |
 | **P2** | Checklists de conformité | 5/5 | M | Moyenne-haute | Contenu à valider par un professionnel avant prototype |
 | **P3** | Substitution de matériel assistée | 4/5 | M | Moyenne | Prototype en « suggestion », jamais automatique |
 | **P4** | Repérage par QR | 3/5 | M-L | Moyenne-basse | À confirmer par un retour terrain avant d'ouvrir |
@@ -61,12 +61,14 @@ numéro sur trois chiffres pris comme `max(existant) + 1` pour ce préfixe. Exem
 `JAR-001`, `CAB-007`. Ce n'est pas une contrainte de schéma : la règle vit dans
 `ScenoCableLabels` (`MakePrefix` / `FormatLabel`) et se change sans migration.
 
-**État : livré en prototype.** Le libellé est attribué à la création dans
+**État : livré.** Le libellé est attribué à la création dans
 `FScenoCableCommands::CreateCable` (colonne `cable.label`, migration 013), l'unicité est garantie
 par un index partiel `(project_id, label) WHERE label <> ''`, et le repère est exporté en JSON
 et affiché au milieu du câble dans le viewport. Un libellé fourni (import, reprise d'une
-étiquette collée) est conservé tel quel. Restent la planche d'étiquettes imprimable et le choix
-du préfixe par l'équipe.
+étiquette collée) est conservé tel quel. La planche d'étiquettes A4 (`ScenoLayout`,
+`WriteLabelSheetPdf`) imprime le repère et les deux extrémités, deux exemplaires par câble
+(voir [`Cabling.md`](Cabling.md) §7). Reste le choix du préfixe par l'équipe, aujourd'hui dérivé
+du nom de calque.
 
 **Risques.**
 - *Numérotation instable* : si le libellé est recalculé à chaque tri, les étiquettes déjà collées

@@ -5,6 +5,8 @@
 #include "CoreMinimal.h"
 #include "Db/ScenoDatabase.h"
 #include "Layout/ScenoSheet.h"
+
+#include "Layout/ScenoLabelSheet.h"
 #include "Vector/ScenoVecTypes.h"
 #include "Vector/ScenoDrawing.h"
 
@@ -47,6 +49,15 @@ namespace ScenoLayoutExport
 	/** Ecrit le cablage CSV : De, Vers, Connecteur, Longueur, Notes. */
 	SCENOLAYOUT_API bool WriteCsvCabling(FScenoDatabase& Database, const FString& ProjectId,
 		const FString& Path, TCHAR Separator, FString& OutError);
+
+	/**
+	 * Ecrit la planche d'etiquettes des cables : une cellule par etiquette (repere en gros,
+	 * depart, arrivee, connecteur, longueur), `CopiesPerCable` fois par cable.
+	 * Les cables sans repere sont comptes dans `OutSummary` et ne sont pas imprimes.
+	 */
+	SCENOLAYOUT_API bool WriteLabelSheetPdf(FScenoDatabase& Database, const FString& ProjectId,
+		const FString& Path, const FScenoLabelSheetOptions& Options,
+		FScenoLabelSheetSummary& OutSummary, FString& OutError);
 
 	/**
 	 * Ecrit le dossier PDF multi-pages. Le resolvant fournit la vue 2D d'un viewport (etape 13) ;
