@@ -184,6 +184,10 @@ public:
 	int32 GetPlacementSelectedIndex() const { return PlacementSelectedIndex; }
 	/** Favoris charges depuis `Saved/ScenoPlacementFavorites.json`. */
 	const TSet<FString>& GetPlacementFavorites() const { return PlacementFavorites; }
+	/** Zones ecran calculees au dernier dessin : lignes, filtres et etoiles du menu (T13). */
+	const TArray<FVector2D>& GetPlacementRowScreenPos() const { return MenuItemScreenPos; }
+	const TArray<FVector2D>& GetPlacementFacetScreenPos() const { return PlacementFacetScreenPos; }
+	const TArray<FVector2D>& GetPlacementStarScreenPos() const { return PlacementStarScreenPos; }
 	/** Filtre courant, reconstruit a chaque changement. */
 	FScenoPlacementFilter GetPlacementFilter() const;
 	/** Recalcule la liste visible et recadre la selection. */

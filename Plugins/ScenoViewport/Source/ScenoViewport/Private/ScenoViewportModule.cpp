@@ -18,6 +18,7 @@
 #include "Viewport/ScenoViewportClient.h"
 #include "ScenoViewportBridge.h"
 #include "Db/ScenoDatabase.h"
+#include "Repo/ScenoFixtureRepo.h"
 #include "Binding/ScenoChangeBus.h"
 #include "Widgets/SWindow.h"
 
@@ -173,6 +174,264 @@ namespace
 			Client->GetLastVolumeCount(), Client->GetLastFixtureCount(), Client->GetLastCableCount(),
 			Client->GetLastPreviewMs(),
 			FMath::RoundToInt(Client->GetViewportSize().X), FMath::RoundToInt(Client->GetViewportSize().Y));
+	}
+
+	// --- Preuve du menu de placement (T13) ---------------------------------
+	// `-ScenoProofMenu` ouvre une base de demonstration, branche le viewport dessus, puis rejoue
+	// recherche, filtre, favori et clics en capturant l'image rendue a chaque etape. Les entrees
+	// passent par les memes methodes que Slate (`OnKeyDown`, `OnMouseButtonDown`) : c'est le
+	// chemin reel, pas une simulation a cote.
+
+	TUniquePtr<FScenoDatabase> GProofMenuDb;
+
+	FScenoViewportClient* ProofMenuClient()
+	{
+		if (!GScenoViewportWindow.IsValid())
+		{
+			return nullptr;
+		}
+		const TSharedRef<SScenoViewport> Viewport =
+			StaticCastSharedRef<SScenoViewport>(GScenoViewportWindow->GetContent());
+		return Viewport->GetClient().Get();
+	}
+
+	void SeedProofTypes(FScenoDatabase& Database)
+	{
+		FScenoFixtureRepo Repo(Database);
+		struct FDemoType
+		{
+			const TCHAR* Id;
+			const TCHAR* Manufacturer;
+			const TCHAR* Name;
+			const TCHAR* Category;
+			int32 Footprint;
+			double Width;
+			double Height;
+			double Depth;
+			double Weight;
+			double Power;
+			const TCHAR* Connectors;
+		};
+		// Six modeles, deux fabricants, trois classes, des valeurs manquantes volontairement.
+		const FDemoType Demo[] =
+		{
+			{TEXT("type.par.etc"), TEXT("ETC"), TEXT("ColorSource PAR"), TEXT("PAR"), 7, 20.0, 25.0, 20.0, 3.2, 120.0, TEXT("PowerCON / XLR5")},
+			{TEXT("type.luciole"), TEXT("ETC"), TEXT("Luciole"), TEXT("Projecteur"), 3, 0.0, 0.0, 0.0, 2.0, 0.0, TEXT("XLR3")},
+			{TEXT("type.mover"), TEXT("Clay Paky"), TEXT("Moving Head 300"), TEXT("Moving head"), 24, 39.0, 54.0, 34.0, 21.4, 480.0, TEXT("PowerCON TRUE1 / XLR5")},
+			{TEXT("type.sharpy"), TEXT("Clay Paky"), TEXT("Sharpy"), TEXT("Moving head"), 16, 33.0, 47.0, 27.0, 18.0, 350.0, TEXT("PowerCON / XLR5")},
+			{TEXT("type.strobe"), TEXT("Martin"), TEXT("Atomic 3000"), TEXT("Strobe"), 4, 34.0, 24.0, 22.0, 8.7, 1500.0, TEXT("PowerCON TRUE1")},
+			{TEXT("type.fresnel"), TEXT("Robert Juliat"), TEXT("Fresnel 2 kW"), TEXT("Projecteur"), 0, 0.0, 0.0, 0.0, 0.0, 0.0, TEXT("")},
+		};
+
+		for (const FDemoType& Entry : Demo)
+		{
+			FScenoFixtureTypeRow Type;
+			Type.Id = Entry.Id;
+			Type.Manufacturer = Entry.Manufacturer;
+			Type.Name = Entry.Name;
+			Type.Category = Entry.Category;
+			Type.Footprint = Entry.Footprint;
+			Type.WidthCm = Entry.Width;
+			Type.HeightCm = Entry.Height;
+			Type.DepthCm = Entry.Depth;
+			Type.WeightKg = Entry.Weight;
+			Type.PowerWatts = Entry.Power;
+			Type.Connectors = Entry.Connectors;
+			if (!Repo.UpsertType(Type))
+			{
+				UE_LOG(LogTemp, Warning, TEXT("[ScenoProofMenu] type non ecrit : %s"), Entry.Id);
+			}
+		}
+	}
+
+	void LogPlacementMenu(FScenoViewportClient& Client, const TCHAR* When)
+	{
+		UE_LOG(LogTemp, Display,
+			TEXT("[ScenoProofMenu] %s : ouvert=%d · requete='%s' · fabricant='%s' · classe='%s' ")
+			TEXT("· visibles=%d/%d · choisi=%s · favoris=%d · lignes=%d · fixtures=%d"),
+			When, Client.IsPlacementMenuOpen() ? 1 : 0, *Client.GetPlacementQuery(),
+			*Client.GetPlacementManufacturer(), *Client.GetPlacementCategory(),
+			Client.GetPlacementMatches().Num(), Client.GetFixtureTypes().Num(),
+			*Client.GetPlacementTypeId(), Client.GetPlacementFavorites().Num(),
+			Client.GetPlacementRowScreenPos().Num(), Client.GetFixtureCount());
+	}
+
+	void SetupProofMenu()
+	{
+		FScenoViewportClient* Client = ProofMenuClient();
+		if (Client == nullptr)
+		{
+			UE_LOG(LogTemp, Error, TEXT("[ScenoProofMenu] pas de client de viewport"));
+			return;
+		}
+
+		const FString DbPath = FPaths::ProjectSavedDir() / TEXT("ScenoData/ProofPlacement.db");
+		IFileManager::Get().Delete(*DbPath, false, true, true);
+		GProofMenuDb = MakeUnique<FScenoDatabase>();
+		FString Error;
+		if (!GProofMenuDb->Open(DbPath, Error))
+		{
+			UE_LOG(LogTemp, Error, TEXT("[ScenoProofMenu] base impossible : %s"), *Error);
+			GProofMenuDb.Reset();
+			return;
+		}
+		SeedProofTypes(*GProofMenuDb);
+
+		Client->SetDatabase(GProofMenuDb.Get(), TEXT("proof"), nullptr);
+		Client->GenerateDemoScene(120, 150.0);
+		Client->LoadFixtureTypes();
+		Client->TogglePlacementMenu();
+		UE_LOG(LogTemp, Display, TEXT("[ScenoProofMenu] base prete : %d types, menu ouvert=%d"),
+			Client->GetFixtureTypes().Num(), Client->IsPlacementMenuOpen() ? 1 : 0);
+	}
+
+	void ClickAt(FScenoViewportClient& Client, const FVector2D& Position)
+	{
+		Client.OnMouseButtonDown(0, Position);
+		Client.OnMouseButtonUp(0);
+	}
+
+	void StartPlacementProofTicker()
+	{
+		const double Start = FPlatformTime::Seconds();
+		const FString Shots = FPaths::ProjectSavedDir() / TEXT("Screenshots");
+		double NextAction = 6.0;
+		int32 Action = 0;
+
+		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda(
+			[Start, NextAction, Action, Shots](float) mutable
+		{
+				const double Elapsed = FPlatformTime::Seconds() - Start;
+				if (Elapsed < 40.0 && Elapsed >= NextAction)
+				{
+					NextAction += 1.0;
+					FScenoViewportClient* Client = ProofMenuClient();
+					if (Client == nullptr)
+					{
+						return false;
+					}
+					// Une etape d'entree, puis une etape de capture : l'image montre l'etat rendu.
+					switch (Action++)
+					{
+					case 0:
+						SetupProofMenu();
+						break;
+					case 1:
+						if (GScenoViewportWindow.IsValid())
+						{
+							SaveWidgetShot(GScenoViewportWindow->GetContent(), Shots / TEXT("menu-01-ouvert.png"));
+						}
+						LogPlacementMenu(*Client, TEXT("ouvert"));
+						break;
+					case 2:
+						for (const TCHAR* Ch : { TEXT("m"), TEXT("o"), TEXT("v"), TEXT("i"), TEXT("n"), TEXT("g") })
+						{
+							Client->OnKeyDown(Ch);
+						}
+						break;
+					case 3:
+						if (GScenoViewportWindow.IsValid())
+						{
+							SaveWidgetShot(GScenoViewportWindow->GetContent(), Shots / TEXT("menu-02-recherche.png"));
+						}
+						LogPlacementMenu(*Client, TEXT("recherche moving"));
+						break;
+					case 4:
+						for (int32 Index = 0; Index < 6; ++Index)
+						{
+							Client->OnKeyDown(TEXT("backspace"));
+						}
+						Client->OnKeyDown(TEXT("tab"));
+						break;
+					case 5:
+						if (GScenoViewportWindow.IsValid())
+						{
+							SaveWidgetShot(GScenoViewportWindow->GetContent(), Shots / TEXT("menu-03-filtre.png"));
+						}
+						LogPlacementMenu(*Client, TEXT("Tab fabricant"));
+						break;
+					case 6:
+					{
+						const TArray<FVector2D>& Stars = Client->GetPlacementStarScreenPos();
+						if (Stars.Num() > 0)
+						{
+							ClickAt(*Client, Stars[0] + FVector2D(4.0, 4.0));
+						}
+						break;
+					}
+					case 7:
+						if (GScenoViewportWindow.IsValid())
+						{
+							SaveWidgetShot(GScenoViewportWindow->GetContent(), Shots / TEXT("menu-04-favori.png"));
+						}
+						LogPlacementMenu(*Client, TEXT("clic etoile"));
+						break;
+					case 8:
+					{
+						const TArray<FVector2D>& Chips = Client->GetPlacementFacetScreenPos();
+						if (Chips.Num() > 1)
+						{
+							ClickAt(*Client, Chips[1] + FVector2D(40.0, 4.0));
+						}
+						break;
+					}
+					case 9:
+						if (GScenoViewportWindow.IsValid())
+						{
+							SaveWidgetShot(GScenoViewportWindow->GetContent(), Shots / TEXT("menu-05-clic-classe.png"));
+						}
+						LogPlacementMenu(*Client, TEXT("clic classe"));
+						break;
+					case 10:
+					{
+						const TArray<FVector2D>& Rows = Client->GetPlacementRowScreenPos();
+						if (Rows.Num() > 1)
+						{
+							ClickAt(*Client, Rows[1] + FVector2D(200.0, 4.0));
+						}
+						break;
+					}
+					case 11:
+						if (GScenoViewportWindow.IsValid())
+						{
+							SaveWidgetShot(GScenoViewportWindow->GetContent(), Shots / TEXT("menu-06-choix.png"));
+						}
+						LogPlacementMenu(*Client, TEXT("clic ligne"));
+						break;
+					case 12:
+						Client->OnKeyDown(TEXT("m"));
+						ClickAt(*Client, FVector2D(420.0, 600.0));
+						break;
+					case 13:
+						if (GScenoViewportWindow.IsValid())
+						{
+							SaveWidgetShot(GScenoViewportWindow->GetContent(), Shots / TEXT("menu-07-placement.png"));
+						}
+						LogPlacementMenu(*Client, TEXT("clic sol"));
+						break;
+					case 14:
+						// Meme etat, une seconde plus tard : distingue une image transitoire d'un fantome.
+						if (GScenoViewportWindow.IsValid())
+						{
+							SaveWidgetShot(GScenoViewportWindow->GetContent(), Shots / TEXT("menu-08-stable.png"));
+						}
+						break;
+					case 15:
+						Client->OnKeyDown(TEXT("escape"));
+						break;
+					case 16:
+						if (GScenoViewportWindow.IsValid())
+						{
+							SaveWidgetShot(GScenoViewportWindow->GetContent(), Shots / TEXT("menu-09-ferme.png"));
+						}
+						LogPlacementMenu(*Client, TEXT("echap"));
+						break;
+					default:
+						return false;
+					}
+				}
+				return Elapsed < 40.0;
+			}), 0.25f);
 	}
 
 	void StartProofTicker()
@@ -412,6 +671,12 @@ public:
 				OpenScenoViewportWindow();
 				OpenScenoPanelsWindow();
 				StartProofTicker();
+			}
+			if (FParse::Param(FCommandLine::Get(), TEXT("ScenoProofMenu")))
+			{
+				// Preuve du menu de placement (T13) : entrees reelles et captures a chaque etape.
+				OpenScenoViewportWindow();
+				StartPlacementProofTicker();
 			}
 		});
 	}

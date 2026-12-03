@@ -1731,18 +1731,30 @@ void FScenoViewportClient::OnMouseWheel(double Delta)
 
 bool FScenoViewportClient::OnKeyDown(const FString& KeyName)
 {
-	EScenoViewPreset Preset;
-	if (ScenoViewportInput::PresetForKeyName(KeyName, Preset))
+	// Menu de placement ouvert : les touches servent la saisie et la navigation. Les vues
+	// predefinies (pave numerique, et `7` du pave principal) ne s'appliquent donc pas, sinon
+	// taper « 3000 » changerait la camera au milieu d'une recherche.
+	if (!bPlacementMenuOpen)
 	{
-		ScenoViewport::SetPreset(Camera, Preset);
-		NormalizeCamera();
-		return true;
+		EScenoViewPreset Preset;
+		if (ScenoViewportInput::PresetForKeyName(KeyName, Preset))
+		{
+			ScenoViewport::SetPreset(Camera, Preset);
+			NormalizeCamera();
+			return true;
+		}
 	}
 
 	const FString Key = KeyName.ToLower();
 	// "m" = touche M (QWERTY et AZERTY via caractere). "comma" = position physique QWERTY
 	// de la touche marquee M sur un clavier AZERTY (UE envoie le nom de la touche physique).
-	if (KeyIs(Key, TEXT("m")) || KeyIs(Key, TEXT("comma"))) { TogglePlacementMenu(); return true; }
+	// Menu ferme seulement : ouvert, M est une lettre de recherche comme une autre (« moving »),
+	// et ce sont Echap / Entree qui ferment le menu.
+	if (!bPlacementMenuOpen && (KeyIs(Key, TEXT("m")) || KeyIs(Key, TEXT("comma"))))
+	{
+		TogglePlacementMenu();
+		return true;
+	}
 	if (KeyIs(Key, TEXT("k")))
 	{
 		if (bCableMode)
@@ -1807,11 +1819,8 @@ bool FScenoViewportClient::OnKeyDown(const FString& KeyName)
 			RefreshPlacementFilter();
 			return true;
 		}
-		if (KeyIs(Key, TEXT("f")))
-		{
-			TogglePlacementFavorite();
-			return true;
-		}
+		// Les favoris se basculent au clic sur l'etoile : une lettre tapee va a la recherche, donc
+		// aucune lettre ne peut servir de raccourci tant que la saisie est prioritaire.
 		// Menu modal : les autres raccourcis de scene ne s'appliquent pas tant qu'il est ouvert.
 		return true;
 	}
@@ -1897,6 +1906,15 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 	if (ViewportSize.X <= 0.0 || ViewportSize.Y <= 0.0)
 	{
 		return;
+	}
+
+	// Le viewport ne nettoie pas son fond entre deux images : ce qui a ete dessine reste.
+	// Sans cet aplat, un panneau qui retrecit (menu de placement filtre) laisse ses anciennes
+	// lignes visibles sous les nouvelles.
+	{
+		FCanvasTileItem BackgroundTile(FVector2D::ZeroVector, ViewportSize, FLinearColor::Black);
+		BackgroundTile.BlendMode = SE_BLEND_Opaque;
+		Canvas->DrawItem(BackgroundTile);
 	}
 
 	// T12 : une seule matrice de vue pour toute l'image (grille, guides, cables, volumes).
@@ -2185,8 +2203,11 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 			+ DetailLines.Num() * 16.0f + HintCount * 14.0f + 18.0f;
 
 		// Fond semi-transparent.
+		// Fond quasi opaque et sombre : en translucide, la grille claire traverse le panneau et
+		// rend les lignes secondaires (fiche, raccourcis) illisibles ; en gris moyen, le texte
+		// blanc perd son contraste.
 		FCanvasTileItem Bg(FVector2D(10.0, 10.0), FVector2D(520.0, MenuHeight),
-			FLinearColor(0.05f, 0.05f, 0.1f, 0.88f));
+			FLinearColor(0.006f, 0.008f, 0.014f, 0.98f));
 		Bg.BlendMode = SE_BLEND_Translucent;
 		Canvas->DrawItem(Bg);
 
@@ -2200,28 +2221,28 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 			: FString::Printf(TEXT("Recherche : %s_"), *PlacementQuery);
 		FCanvasTextItem QueryItem(FVector2D(15.0, 30.0), FText::FromString(QueryLine),
 			GEngine->GetSmallFont(),
-			PlacementQuery.IsEmpty() ? FLinearColor(0.6f, 0.65f, 0.7f) : FLinearColor(0.95f, 0.95f, 0.6f));
+			PlacementQuery.IsEmpty() ? FLinearColor(0.74f, 0.78f, 0.82f) : FLinearColor(0.95f, 0.95f, 0.6f));
 		Canvas->DrawItem(QueryItem);
 
 		// Filtres cliquables : « tous » puis chaque valeur, en boucle.
 		FCanvasTextItem ManufacturerChip(FVector2D(15.0, 50.0),
 			FText::FromString(ScenoPlacementMenu::DescribeFacet(TEXT("Fabricant"), PlacementManufacturer)),
 			GEngine->GetSmallFont(),
-			PlacementManufacturer.IsEmpty() ? FLinearColor(0.6f, 0.65f, 0.7f) : FLinearColor(0.55f, 0.85f, 1.0f));
+			PlacementManufacturer.IsEmpty() ? FLinearColor(0.74f, 0.78f, 0.82f) : FLinearColor(0.55f, 0.85f, 1.0f));
 		Canvas->DrawItem(ManufacturerChip);
 		PlacementFacetScreenPos.Add(FVector2D(10.0, 50.0));
 
 		FCanvasTextItem CategoryChip(FVector2D(15.0, 70.0),
 			FText::FromString(ScenoPlacementMenu::DescribeFacet(TEXT("Classe"), PlacementCategory)),
 			GEngine->GetSmallFont(),
-			PlacementCategory.IsEmpty() ? FLinearColor(0.6f, 0.65f, 0.7f) : FLinearColor(0.55f, 0.85f, 1.0f));
+			PlacementCategory.IsEmpty() ? FLinearColor(0.74f, 0.78f, 0.82f) : FLinearColor(0.55f, 0.85f, 1.0f));
 		Canvas->DrawItem(CategoryChip);
 		PlacementFacetScreenPos.Add(FVector2D(10.0, 70.0));
 
 		const FString CountLine = ScenoPlacementMenu::DescribeCount(PlacementFilteredIndices.Num(),
 			FixtureTypes.Num());
 		FCanvasTextItem CountItem(FVector2D(15.0, 92.0), FText::FromString(CountLine),
-			GEngine->GetSmallFont(), FLinearColor(0.7f, 0.72f, 0.75f));
+			GEngine->GetSmallFont(), FLinearColor(0.82f, 0.84f, 0.88f));
 		Canvas->DrawItem(CountItem);
 
 		float Y = 112.0f;
@@ -2267,7 +2288,7 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 			for (const FString& Line : DetailLines)
 			{
 				FCanvasTextItem Detail(FVector2D(15.0, Y), FText::FromString(Line),
-					GEngine->GetSmallFont(), FLinearColor(0.72f, 0.86f, 1.0f, 1.0f));
+					GEngine->GetSmallFont(), FLinearColor(0.78f, 0.90f, 1.0f, 1.0f));
 				Canvas->DrawItem(Detail);
 				Y += 16.0f;
 			}
@@ -2278,7 +2299,7 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 		for (const TCHAR* Hint : Hints)
 		{
 			FCanvasTextItem HintItem(FVector2D(15.0, Y), FText::FromString(Hint),
-				GEngine->GetSmallFont(), FLinearColor(0.62f, 0.66f, 0.70f));
+				GEngine->GetSmallFont(), FLinearColor(0.80f, 0.83f, 0.87f));
 			Canvas->DrawItem(HintItem);
 			Y += 14.0f;
 		}

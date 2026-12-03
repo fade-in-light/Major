@@ -213,3 +213,14 @@ Les mesures ci-dessus ont été refaites avec la scène de démonstration réell
 0,16 ms en test isolé, et le travail CPU par image de 1,2 ms à 0,65 ms dans la fenêtre. La
 cadence reste plafonnée par le pipeline (~31 fps sur ce poste). Détail, compromis et limites :
 [`Performance.md`](Performance.md).
+
+### Correctif T13 (3 décembre 2026)
+
+Le viewport ne vidait pas son fond entre deux images : tout ce qui avait été dessiné restait, et
+un panneau qui rétrécissait (menu de placement filtré) laissait ses anciennes lignes visibles
+sous les nouvelles. `Draw` commence maintenant par un aplat noir opaque qui couvre le viewport,
+avant la grille et les volumes ; le coût est d'un quad plein écran par image, négligeable devant
+les 300 volumes, et mesuré par `Sceno.Perf.ViewportVolumes` sans changement de seuil.
+
+Preuve : captures `menu-02` à `menu-09` de `-ScenoProofMenu`, où l'ancien texte du menu ne
+réapparaît plus après un changement de filtre ni après la fermeture.
