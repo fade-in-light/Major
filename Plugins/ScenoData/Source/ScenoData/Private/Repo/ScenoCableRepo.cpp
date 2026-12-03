@@ -16,6 +16,7 @@ namespace
 		OutCable.Connector = ScenoRepo::ReadString(Statement, TEXT("connector"));
 		OutCable.LengthM = ScenoRepo::ReadDouble(Statement, TEXT("length_m"));
 		OutCable.Notes = ScenoRepo::ReadString(Statement, TEXT("notes"));
+		OutCable.Label = ScenoRepo::ReadString(Statement, TEXT("label"));
 		OutCable.Revision = ScenoRepo::ReadInt(Statement, TEXT("revision"));
 	}
 }
@@ -33,8 +34,8 @@ bool FScenoCableRepo::Create(FScenoCable& InOutCable)
 	}
 
 	FSQLitePreparedStatement Statement = Database.GetHandle().PrepareStatement(
-		TEXT("INSERT INTO cable (id, project_id, from_fixture, to_fixture, connector, length_m, notes) ")
-		TEXT("VALUES (:id, :project, :from, :to, :connector, :length, :notes);"));
+		TEXT("INSERT INTO cable (id, project_id, from_fixture, to_fixture, connector, length_m, notes, label) ")
+		TEXT("VALUES (:id, :project, :from, :to, :connector, :length, :notes, :label);"));
 	if (!Statement.IsValid())
 	{
 		return false;
@@ -47,6 +48,7 @@ bool FScenoCableRepo::Create(FScenoCable& InOutCable)
 	Statement.SetBindingValueByName(TEXT(":connector"), InOutCable.Connector);
 	Statement.SetBindingValueByName(TEXT(":length"), InOutCable.LengthM);
 	Statement.SetBindingValueByName(TEXT(":notes"), InOutCable.Notes);
+	Statement.SetBindingValueByName(TEXT(":label"), InOutCable.Label);
 	return Statement.Execute();
 }
 
@@ -54,7 +56,7 @@ bool FScenoCableRepo::Update(const FScenoCable& Cable)
 {
 	FSQLitePreparedStatement Statement = Database.GetHandle().PrepareStatement(
 		TEXT("UPDATE cable SET from_fixture = :from, to_fixture = :to, connector = :connector, ")
-		TEXT("length_m = :length, notes = :notes, revision = revision + 1 WHERE id = :id;"));
+		TEXT("length_m = :length, notes = :notes, label = :label, revision = revision + 1 WHERE id = :id;"));
 	if (!Statement.IsValid())
 	{
 		return false;
@@ -65,6 +67,7 @@ bool FScenoCableRepo::Update(const FScenoCable& Cable)
 	Statement.SetBindingValueByName(TEXT(":connector"), Cable.Connector);
 	Statement.SetBindingValueByName(TEXT(":length"), Cable.LengthM);
 	Statement.SetBindingValueByName(TEXT(":notes"), Cable.Notes);
+	Statement.SetBindingValueByName(TEXT(":label"), Cable.Label);
 	Statement.SetBindingValueByName(TEXT(":id"), Cable.Id);
 	return Statement.Execute();
 }
@@ -72,8 +75,8 @@ bool FScenoCableRepo::Update(const FScenoCable& Cable)
 bool FScenoCableRepo::GetById(const FString& Id, FScenoCable& OutCable)
 {
 	FSQLitePreparedStatement Statement = Database.GetHandle().PrepareStatement(
-		TEXT("SELECT id, project_id, from_fixture, to_fixture, connector, length_m, notes, revision ")
-		TEXT("FROM cable WHERE id = :id;"));
+		TEXT("SELECT id, project_id, from_fixture, to_fixture, connector, length_m, notes, label, ")
+		TEXT("revision FROM cable WHERE id = :id;"));
 	if (!Statement.IsValid())
 	{
 		return false;
@@ -105,8 +108,8 @@ bool FScenoCableRepo::Delete(const FString& Id)
 int32 FScenoCableRepo::ListByProject(const FString& ProjectId, TArray<FScenoCable>& OutCables)
 {
 	FSQLitePreparedStatement Statement = Database.GetHandle().PrepareStatement(
-		TEXT("SELECT id, project_id, from_fixture, to_fixture, connector, length_m, notes, revision ")
-		TEXT("FROM cable WHERE project_id = :project ORDER BY id;"));
+		TEXT("SELECT id, project_id, from_fixture, to_fixture, connector, length_m, notes, label, ")
+		TEXT("revision FROM cable WHERE project_id = :project ORDER BY id;"));
 	if (!Statement.IsValid())
 	{
 		return 0;

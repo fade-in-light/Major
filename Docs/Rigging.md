@@ -79,7 +79,7 @@ sauvegardée sous `rigging:scene` dans `sceno_state`, comme la démonstration so
 | Build Game | exit 0 |
 | `Sceno.Rigging.Scene.Loads` | réussi : deux calques → deux ponts, poids des types, positions, palans, calcul, alerte de surcharge, refus d’un poids inconnu |
 | Tests `Sceno.Rigging.*` existants | solveur, sécurité, rapport, overlay |
-| Suite `Sceno` | **183 tests**, 0 échec |
+| Suite `Sceno` | **184 tests**, 0 échec |
 
 Exemple mesuré par le test : deux ponts (8 m et 6 m), quatre palans, **494 kg** avec poids
 propre, utilisation maximale **5,8 %** pour la section d’exemple et 1000 kg par palan.

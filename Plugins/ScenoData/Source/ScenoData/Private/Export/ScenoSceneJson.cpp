@@ -192,6 +192,7 @@ namespace
 		Object->SetStringField(TEXT("connector"), Cable.Connector);
 		Object->SetNumberField(TEXT("length_m"), Cable.LengthM);
 		Object->SetStringField(TEXT("notes"), Cable.Notes);
+		Object->SetStringField(TEXT("label"), Cable.Label);
 		Object->SetNumberField(TEXT("revision"), Cable.Revision);
 		return Object;
 	}

@@ -84,7 +84,7 @@ La validation est aussi relancée automatiquement à l'ouverture de l'onglet.
 | Build Game | exit 0 |
 | `Sceno.Validation.Rules` | réussi : DMX, plage, collision/rotation, marge, surcharge, puissance inconnue, circuit absent, désactivation, tri, scène inchangée |
 | `Sceno.Validation.Loader` | réussi : dimensions, puissance, footprint et circuit lus depuis SQLite |
-| Suite `Sceno` | **183 tests**, 0 échec |
+| Suite `Sceno` | **184 tests**, 0 échec |
 
 ## 6. Limites
 

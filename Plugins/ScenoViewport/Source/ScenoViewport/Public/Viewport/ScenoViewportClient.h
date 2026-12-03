@@ -53,6 +53,8 @@ struct SCENOVIEWPORT_API FScenoViewportCable
 	FString Connector;
 	double LengthM = 0.0;
 	FString Notes;
+	/** Etiquette terrain du cable (`COU-001`), vide pour les cables anterieurs (P1). */
+	FString Label;
 	FVector Start = FVector::ZeroVector;
 	FVector End = FVector::ZeroVector;
 	FLinearColor Color = FLinearColor(0.8f, 0.8f, 0.8f, 0.9f);

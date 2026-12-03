@@ -217,6 +217,11 @@ struct SCENODATA_API FScenoCable
 	FString Connector;
 	double LengthM = 0.0;
 	FString Notes;
+	/**
+	 * Etiquette terrain (`L1-024`), attribuee a la creation et **jamais recalculee** : un cable
+	 * etiquette puis deplace garde son repere (migration 013). Vide pour les cables anterieurs.
+	 */
+	FString Label;
 	/** Incrementee a chaque ecriture (migration 003). */
 	int32 Revision = 0;
 };

@@ -118,7 +118,39 @@ du patch peut être sélectionnée pour saisir son univers et son adresse ; le b
 Les conflits affichés utilisent le footprint du mode DMX actif (`ScenoTypeModes::ResolveFootprint`),
 pas seulement le début de l'adresse.
 
-## 7. Vérifications
+## 7. Étiquettes terrain (P1)
+
+Chaque câble reçoit à sa création un libellé lisible sur le terrain, attribué **une seule fois** :
+il n'est jamais recalculé, ni lors d'un déplacement, ni lors d'un tri.
+
+**Hypothèse de numérotation (modifiable).** `<PRÉFIXE>-<NNN>` :
+
+- **Préfixe** : trois caractères majuscules tirés du nom du calque de la fixture de départ
+  (« Cour » → `COU`, « jardin 2 » → `JAR`) ; séparateurs ignorés, nom vide → `CAB`.
+- **Numéro** : premier libre pour ce préfixe dans le projet, sur trois chiffres (`COU-001`) ;
+  au-delà de 999 il garde tous ses chiffres (`COU-1000`).
+- **Jamais de réemploi** : le suivant est `max(existant) + 1`. Supprimer `COU-001` ne
+  redistribue pas son numéro, sinon l'étiquette restée collée désignerait un autre câble.
+- **Une série par préfixe** : deux câbles partis de calques différents ouvrent deux séries
+  (`COU-001`, `JAR-001`) ; un câble qui arrive avec un libellé le conserve.
+
+Rien de tout cela n'est figé au-delà de la colonne : la règle vit dans `ScenoCableLabels`
+(`Plugins/ScenoData/Source/ScenoData/Public/Scene/ScenoCableLabels.h`) ; changer le format ou le
+préfixe se fait dans `MakePrefix` / `FormatLabel`, sans migration.
+
+**Mise en œuvre.**
+
+- migration **013** : colonne `cable.label` (vide pour les câbles antérieurs) et index unique
+  partiel `(project_id, label) WHERE label <> ''` ;
+- `FScenoCableCommands::CreateCable` remplit le libellé si l'appelant n'en fournit pas : c'est
+  le seul point d'attribution, donc viewport, imports et tests passent tous par lui ;
+- export JSON : champ `label` ; viewport : libellé affiché au milieu du câble quand les
+  étiquettes sont visibles, surligné pour le câble sélectionné.
+
+**Reste à faire** (hors de ce lot) : la planche d'étiquettes A4 (texte + repère, via
+`ScenoLayout`) et un préfixe choisi par l'utilisateur au lieu du nom de calque.
+
+## 8. Vérifications
 
 | Contrôle | Résultat |
 |---|---|
@@ -128,9 +160,10 @@ pas seulement le début de l'adresse.
 | `Sceno.Cabling.Chains` | réussi : ordre du signal, coupure d'univers, boucle, secteur hors DMX, > 32 appareils |
 | `Sceno.Cabling.Commands` | réussi : **50 câbles** saisis, longueur mesurée 1,00 m, doublon/auto-liaison refusés, undo, CSV |
 | `Sceno.Viewport.Cabling` | réussi : câble 5,00 m, doublon/suppression, mode câble, conflits DMX, auto-patch |
-| Suite `Sceno` | **163 tests** |
+| `Sceno.Cabling.Labels` | réussi : préfixe/format, numéro jamais réutilisé, libellé importé conservé, persistance |
+| Suite `Sceno` | **184 tests**, 0 échec |
 
-## 8. Limites
+## 9. Limites
 
 - **Tracé en ligne droite** : le viewport relie les centres des fixtures, sans chemin de câble
   ni spline ; la longueur affichée reste la distance à vol d'oiseau.

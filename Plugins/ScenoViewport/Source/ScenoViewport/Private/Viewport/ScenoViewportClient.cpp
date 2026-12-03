@@ -471,6 +471,7 @@ void FScenoViewportClient::LoadScene()
 			VC.Connector = DbCable.Connector;
 			VC.LengthM = DbCable.LengthM;
 			VC.Notes = DbCable.Notes;
+			VC.Label = DbCable.Label;
 			VC.Start = ViewportFixtures[*FromIdx].Position;
 			VC.End = ViewportFixtures[*ToIdx].Position;
 			VC.Color = CableColor(DbCable.Connector);
@@ -2059,6 +2060,17 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 					? FLinearColor(1.0f, 0.95f, 0.25f, 1.0f) : Cable.Color);
 				Item.LineThickness = CableIndex == SelectedCableIndex ? 3.0f : 1.0f;
 				Canvas->DrawItem(Item);
+
+				// P1 : etiquette terrain au milieu du cable, pour lire le repere sans la fiche.
+				if (bLabelsVisible && !Cable.Label.IsEmpty())
+				{
+					const FVector2D Middle = (StartScreen + EndScreen) * 0.5;
+					FCanvasTextItem LabelItem(Middle + FVector2D(6.0, -8.0), FText::FromString(Cable.Label),
+						GEngine->GetSmallFont(), CableIndex == SelectedCableIndex
+							? FLinearColor::Yellow : FLinearColor(0.92f, 0.92f, 0.92f, 1.0f));
+					LabelItem.EnableShadow(FLinearColor(0.0f, 0.0f, 0.0f, 0.85f));
+					Canvas->DrawItem(LabelItem);
+				}
 				++DrawnCables;
 			}
 		}

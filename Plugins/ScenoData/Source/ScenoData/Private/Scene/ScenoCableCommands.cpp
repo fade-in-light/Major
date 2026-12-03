@@ -7,6 +7,8 @@
 #include "Db/ScenoDatabase.h"
 #include "Repo/ScenoCableRepo.h"
 #include "Repo/ScenoFixtureRepo.h"
+#include "Repo/ScenoLayerRepo.h"
+#include "Scene/ScenoCableLabels.h"
 #include "ScenoDataLog.h"
 #include "Scene/ScenoCabling.h"
 
@@ -23,6 +25,7 @@ namespace
 		Values.Add(TEXT("connector"), Cable.Connector);
 		Values.Add(TEXT("length_m"), AsCableNumber(Cable.LengthM));
 		Values.Add(TEXT("notes"), Cable.Notes);
+		Values.Add(TEXT("label"), Cable.Label);
 		return Values;
 	}
 }
@@ -112,6 +115,21 @@ EScenoCommandStatus FScenoCableCommands::CreateCable(FScenoCable& InOutCable,
 	}
 
 	InOutCable.Connector = InOutCable.Connector.TrimStartAndEnd();
+
+	// P1 : etiquette terrain, attribuee a la creation seulement. Le prefixe vient du calque de
+	// la fixture de depart ; un cable qui arrive avec un libelle le garde tel quel (import).
+	if (InOutCable.Label.IsEmpty())
+	{
+		FString LayerName;
+		FScenoLayerRepo Layers(Database);
+		FScenoLayer Layer;
+		if (!From.LayerId.IsEmpty() && Layers.GetById(From.LayerId, Layer))
+		{
+			LayerName = Layer.Name;
+		}
+		ScenoCableLabels::AssignLabel(InOutCable, Existing, LayerName);
+	}
+
 	if (!Cables.Create(InOutCable))
 	{
 		OutError = FString::Printf(TEXT("cable non enregistre : %s"), *Database.GetLastError());

@@ -284,6 +284,9 @@ namespace
 				{ TEXT("connector"), { TEXT("connector"), false } },
 				{ TEXT("length_m"), { TEXT("length_m"), true } },
 				{ TEXT("notes"), { TEXT("notes"), false } },
+				// Etiquette terrain (P1) : sans elle, le retablissement d'un cable supprime
+				// perdrait son repere et le redo d'une creation echouerait.
+				{ TEXT("label"), { TEXT("label"), false } },
 			};
 			Found = Columns.Find(Field);
 			break;
