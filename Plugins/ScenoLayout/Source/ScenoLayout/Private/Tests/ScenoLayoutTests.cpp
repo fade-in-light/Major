@@ -57,11 +57,25 @@ namespace
 		FScenoFixtureTypeRow Par;
 		Par.Id = TEXT("type.par");
 		Par.Name = TEXT("PAR 64");
+		Par.Manufacturer = TEXT("Sceno");
+		Par.Category = TEXT("PAR");
 		Par.Footprint = 1;
+		Par.WidthCm = 25.0;
+		Par.HeightCm = 40.0;
+		Par.DepthCm = 25.0;
+		Par.WeightKg = 3.5;
+		Par.PowerWatts = 1000.0;
 		FScenoFixtureTypeRow Wash;
 		Wash.Id = TEXT("type.wash");
 		Wash.Name = TEXT("Wash LED");
+		Wash.Manufacturer = TEXT("Sceno");
+		Wash.Category = TEXT("Wash");
 		Wash.Footprint = 16;
+		Wash.WidthCm = 32.0;
+		Wash.HeightCm = 41.0;
+		Wash.DepthCm = 24.0;
+		Wash.WeightKg = 8.5;
+		Wash.PowerWatts = 250.0;
 		if (!Fixtures.UpsertType(Par) || !Fixtures.UpsertType(Wash))
 		{
 			OutError = TEXT("types non crees");
@@ -608,6 +622,17 @@ bool FScenoLayoutCsvTest::RunTest(const FString& Parameters)
 	FString CommaPatch;
 	FFileHelper::LoadFileToString(CommaPatch, *CommaPath);
 	TestTrue(TEXT("entete virgule"), CommaPatch.Contains(TEXT("Fixture,Type,Univers,Adresse,Footprint,Calque")));
+
+	// Liste de materiel agregee : quantites, puissance totale, poids et inventaire.
+	const FString EquipmentPath = Directory / TEXT("materiel.csv");
+	TestTrue(TEXT("materiel ecrit"), ScenoLayoutExport::WriteCsvEquipment(Database, Project.Id,
+		EquipmentPath, TEXT(';'), Error));
+	FString Equipment;
+	TestTrue(TEXT("materiel relu"), FFileHelper::LoadFileToString(Equipment, *EquipmentPath));
+	TestTrue(TEXT("entete materiel"), Equipment.Contains(TEXT(
+		"Type;Fabricant;Categorie;Quantite;PuissanceUnitaireW;PuissanceTotaleW;PoidsKg;LargeurCm;HauteurCm;ProfondeurCm;Prestataire;TauxJournalier")));
+	TestTrue(TEXT("wash agrege"), Equipment.Contains(TEXT("Wash LED;Sceno;Wash;2;250.0;500.0;8.50;32.0;41.0;24.0;Prestataire;35.00")));
+	TestTrue(TEXT("par agrege"), Equipment.Contains(TEXT("PAR 64;Sceno;PAR;1;1000.0;1000.0;3.50")));
 
 	Database.Close();
 	return true;

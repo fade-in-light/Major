@@ -72,7 +72,7 @@ private:
 	TSharedPtr<class SBorder> Border;
 };
 
-/** Fenetre principale : Photometrie, Layout, Rigging, Fixtures, fiches, cablage, validation et Marketplace. */
+/** Fenetre principale : Photometrie, Layout, Rigging, Fixtures, fiches, cablage, validation, export et Marketplace. */
 class SScenoWorkspace : public SCompoundWidget
 {
 public:
@@ -98,6 +98,7 @@ private:
 	TSharedRef<SWidget> MakeTypesPanel();
 	TSharedRef<SWidget> MakeCablesPanel();
 	TSharedRef<SWidget> MakeValidationPanel();
+	TSharedRef<SWidget> MakeExportPanel();
 	TSharedRef<SWidget> MakeMarketPanel();
 
 	void ShowPanel(int32 Index);
@@ -123,6 +124,10 @@ private:
 	FReply OnRunValidation();
 	FReply OnEnableAllValidationRules();
 	void SetValidationRuleEnabled(const FString& RuleId, bool bEnabled);
+	/** Ecrit les formats selectionnes dans le dossier d'export (T6). */
+	void RunExport();
+	FReply OnExport();
+	FReply OnOpenExportFolder();
 
 	void RunPhotometry();
 	void AddSheet();
@@ -165,6 +170,16 @@ private:
 	TArray<FScenoValidationRuleInfo> ValidationRuleInfos;
 	TArray<FScenoValidationIssue> ValidationIssues;
 	TSet<FString> DisabledValidationRules;
+	bool bExportPdf = true;
+	bool bExportJson = true;
+	bool bExportEquipment = true;
+	bool bExportPatch = false;
+	bool bExportCabling = false;
+	FString ExportDirectory;
+	FString ExportSeparator = TEXT(";");
+	TSharedPtr<class SEditableTextBox> ExportDirectoryBox;
+	TSharedPtr<class SEditableTextBox> ExportSeparatorBox;
+	TSharedPtr<STextBlock> ExportStatus;
 	FScenoSheetDocument Document;
 	int32 DroppedFixtures = 0;
 

@@ -30,6 +30,13 @@ namespace ScenoLayoutExport
 		const FString& Path, TCHAR Separator, FString& OutError);
 
 	/**
+	 * Ecrit la liste de materiel agregee par type present en scene : quantite, puissance, poids,
+	 * dimensions et informations d'inventaire (prestataire, taux).
+	 */
+	SCENOLAYOUT_API bool WriteCsvEquipment(FScenoDatabase& Database, const FString& ProjectId,
+		const FString& Path, TCHAR Separator, FString& OutError);
+
+	/**
 	 * Lignes du listing complet (patch, inventaire, cablage) prefixees par fichier
 	 * (`patch | Fixture;...`), sans fin de ligne : c'est l'instantane stocke dans les revisions
 	 * et compare par `DiffRevisions`.

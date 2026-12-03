@@ -9,6 +9,7 @@
 #include "Calc/ScenoRiggingPersistence.h"
 #include "Calc/TrussSolver.h"
 #include "Db/ScenoDatabase.h"
+#include "Export/ScenoSceneJson.h"
 #include "HAL/FileManager.h"
 #include "Repo/ScenoFixtureNaming.h"
 #include "Repo/ScenoFixtureRepo.h"
@@ -19,11 +20,14 @@
 #include "Patch/ScenoPatchAllocator.h"
 #include "Scene/ScenoCableCommands.h"
 #include "Validation/ScenoValidation.h"
+#include "Vector/ScenoDrawing.h"
+#include "Vector/ScenoProjection.h"
 #include "Editor.h"
 #include "EngineUtils.h"
 #include "Framework/Application/SlateApplication.h"
 #include "HAL/PlatformProcess.h"
 #include "Layout/ScenoSheetEditor.h"
+#include "Layout/ScenoLayoutExport.h"
 #include "Market/ScenoPluginInstaller.h"
 #include "Misc/Paths.h"
 #include "Photo/ScenoLuxSurfaceActor.h"
@@ -172,6 +176,7 @@ void SScenoWorkspace::Construct(const FArguments& InArgs)
 			+ SWidgetSwitcher::Slot()[MakeTypesPanel()]
 			+ SWidgetSwitcher::Slot()[MakeCablesPanel()]
 			+ SWidgetSwitcher::Slot()[MakeValidationPanel()]
+			+ SWidgetSwitcher::Slot()[MakeExportPanel()]
 			+ SWidgetSwitcher::Slot()[MakeMarketPanel()]
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(6.f)
@@ -225,7 +230,8 @@ TSharedRef<SWidget> SScenoWorkspace::MakeToolbar()
 		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Types", "Fiches techniques"), 4)]
 		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Cables", "Cables & DMX"), 5)]
 		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Validation", "Validation"), 6)]
-		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Market", "Marketplace"), 7)];
+		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Export", "Export"), 7)]
+		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Market", "Marketplace"), 8)];
 }
 
 TSharedRef<SWidget> SScenoWorkspace::MakePhotometryPanel()
@@ -1244,6 +1250,298 @@ void SScenoWorkspace::SetValidationRuleEnabled(const FString& RuleId, bool bEnab
 		DisabledValidationRules.Add(RuleId);
 	}
 	RunValidation();
+}
+
+TSharedRef<SWidget> SScenoWorkspace::MakeExportPanel()
+{
+	if (ExportDirectory.IsEmpty())
+	{
+		ExportDirectory = FPaths::ConvertRelativePathToFull(
+			FPaths::ProjectSavedDir() / TEXT("ScenoExports"));
+	}
+
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(4.f)
+		[
+			Label(LOCTEXT("ExportTitle", "Export PDF, CSV et JSON"), true)
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(4.f)
+		[
+			SNew(STextBlock)
+			.Text(LOCTEXT("ExportHelp",
+				"Le PDF reprend les feuilles du Layout (une feuille A3 est creee si le document est vide). Le JSON est le format canonique relisible ; les CSV utilisent un separateur configurable et un encodage UTF-8 avec BOM."))
+			.AutoWrapText(true)
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(4.f)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 6.f, 0.f)
+			[ Label(LOCTEXT("ExportDirectoryLabel", "Dossier")) ]
+			+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0.f, 0.f, 6.f, 0.f)
+			[
+				SAssignNew(ExportDirectoryBox, SEditableTextBox)
+				.Text(FText::FromString(ExportDirectory))
+				.OnTextChanged_Lambda([this](const FText& Text)
+				{
+					ExportDirectory = Text.ToString();
+				})
+			]
+			+ SHorizontalBox::Slot().AutoWidth()
+			[
+				SNew(SButton)
+				.Text(LOCTEXT("OpenExportFolder", "Ouvrir"))
+				.OnClicked(FOnClicked::CreateSP(this, &SScenoWorkspace::OnOpenExportFolder))
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(4.f)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)
+			[
+				SNew(SCheckBox)
+				.IsChecked_Lambda([this]() { return bExportPdf ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+				.OnCheckStateChanged_Lambda([this](ECheckBoxState State) { bExportPdf = State == ECheckBoxState::Checked; })
+				[ SNew(STextBlock).Text(LOCTEXT("ExportPdf", "PDF plan")) ]
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)
+			[
+				SNew(SCheckBox)
+				.IsChecked_Lambda([this]() { return bExportJson ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+				.OnCheckStateChanged_Lambda([this](ECheckBoxState State) { bExportJson = State == ECheckBoxState::Checked; })
+				[ SNew(STextBlock).Text(LOCTEXT("ExportJson", "JSON scene")) ]
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)
+			[
+				SNew(SCheckBox)
+				.IsChecked_Lambda([this]() { return bExportEquipment ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+				.OnCheckStateChanged_Lambda([this](ECheckBoxState State) { bExportEquipment = State == ECheckBoxState::Checked; })
+				[ SNew(STextBlock).Text(LOCTEXT("ExportEquipment", "CSV materiel")) ]
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)
+			[
+				SNew(SCheckBox)
+				.IsChecked_Lambda([this]() { return bExportPatch ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+				.OnCheckStateChanged_Lambda([this](ECheckBoxState State) { bExportPatch = State == ECheckBoxState::Checked; })
+				[ SNew(STextBlock).Text(LOCTEXT("ExportPatch", "CSV patch")) ]
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)
+			[
+				SNew(SCheckBox)
+				.IsChecked_Lambda([this]() { return bExportCabling ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+				.OnCheckStateChanged_Lambda([this](ECheckBoxState State) { bExportCabling = State == ECheckBoxState::Checked; })
+				[ SNew(STextBlock).Text(LOCTEXT("ExportCabling", "CSV cablage")) ]
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(4.f)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 6.f, 0.f)
+			[ Label(LOCTEXT("ExportSeparatorLabel", "Separateur CSV")) ]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 6.f, 0.f)
+			[
+				SAssignNew(ExportSeparatorBox, SEditableTextBox)
+				.Text(FText::FromString(ExportSeparator))
+				.OnTextChanged_Lambda([this](const FText& Text)
+				{
+					ExportSeparator = Text.ToString();
+				})
+			]
+			+ SHorizontalBox::Slot().AutoWidth()
+			[
+				SNew(SButton)
+				.Text(LOCTEXT("RunExport", "Exporter"))
+				.OnClicked(FOnClicked::CreateSP(this, &SScenoWorkspace::OnExport))
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(4.f)
+		[
+			SAssignNew(ExportStatus, STextBlock)
+			.Text(LOCTEXT("ExportNotRun", "Aucun export lance."))
+			.AutoWrapText(true)
+			.ColorAndOpacity(FSlateColor(FLinearColor(0.62f, 0.64f, 0.68f)))
+		]
+		+ SVerticalBox::Slot().FillHeight(1.f).Padding(4.f)
+		[
+			SNew(STextBlock)
+			.Text(LOCTEXT("ExportFormats",
+				"PDF : plan des feuilles et cartouches. JSON : projet, calques, types, fixtures, patch, circuits et cables, versionne et relisible. CSV materiel : quantites, puissance totale, poids, dimensions et inventaire."))
+			.AutoWrapText(true)
+			.ColorAndOpacity(FSlateColor(FLinearColor(0.70f, 0.74f, 0.80f)))
+		];
+}
+
+void SScenoWorkspace::RunExport()
+{
+	if (!EnsureDataSession() || !Database.IsValid())
+	{
+		SetStatus(TEXT("Export impossible : base indisponible."));
+		return;
+	}
+
+	FString Directory = ExportDirectory.TrimStartAndEnd();
+	if (Directory.IsEmpty())
+	{
+		Directory = FPaths::ProjectSavedDir() / TEXT("ScenoExports");
+	}
+	Directory = FPaths::ConvertRelativePathToFull(Directory);
+	if (!IFileManager::Get().MakeDirectory(*Directory, true))
+	{
+		SetStatus(FString::Printf(TEXT("Export impossible : dossier %s."), *Directory));
+		return;
+	}
+
+	const TCHAR Separator = ExportSeparator.IsEmpty() ? TEXT(';') : ExportSeparator[0];
+	TArray<FString> Written;
+	TArray<FString> Errors;
+	FString Error;
+
+	if (bExportJson)
+	{
+		const FString Path = Directory / TEXT("scene.json");
+		if (ScenoSceneJson::WriteFile(*Database, DataProjectId, Path, Error))
+		{
+			Written.Add(Path);
+		}
+		else
+		{
+			Errors.Add(FString::Printf(TEXT("JSON : %s"), *Error));
+		}
+	}
+	if (bExportEquipment)
+	{
+		const FString Path = Directory / TEXT("materiel.csv");
+		if (ScenoLayoutExport::WriteCsvEquipment(*Database, DataProjectId, Path, Separator, Error))
+		{
+			Written.Add(Path);
+		}
+		else
+		{
+			Errors.Add(FString::Printf(TEXT("CSV materiel : %s"), *Error));
+		}
+	}
+	if (bExportPatch)
+	{
+		const FString Path = Directory / TEXT("patch.csv");
+		if (ScenoLayoutExport::WriteCsvPatch(*Database, DataProjectId, Path, Separator, Error))
+		{
+			Written.Add(Path);
+		}
+		else
+		{
+			Errors.Add(FString::Printf(TEXT("CSV patch : %s"), *Error));
+		}
+	}
+	if (bExportCabling)
+	{
+		const FString Path = Directory / TEXT("cablage.csv");
+		if (ScenoLayoutExport::WriteCsvCabling(*Database, DataProjectId, Path, Separator, Error))
+		{
+			Written.Add(Path);
+		}
+		else
+		{
+			Errors.Add(FString::Printf(TEXT("CSV cablage : %s"), *Error));
+		}
+	}
+	if (bExportPdf)
+	{
+		FScenoDrawing Drawing;
+		const FScenoDrawingView* DefaultView = nullptr;
+		FString DrawingError;
+		if (Drawing.LoadSceneFromDatabase(*Database, DataProjectId, DrawingError))
+		{
+			const FScenoProjectionSettings Settings;
+			DefaultView = Drawing.GetView(Settings, DrawingError);
+		}
+
+		FScenoSheetDocument ExportDocument = Document;
+		if (ExportDocument.NumSheets() == 0)
+		{
+			FScenoSheet* Sheet = ExportDocument.AddSheet(TEXT("Plan"), EScenoPaperSize::A3, true);
+			if (Sheet != nullptr)
+			{
+				FScenoViewport Viewport;
+				ScenoSheetEditor::AddViewport(*Sheet, FGuid::NewGuid(), TEXT("Vue generale"),
+					FScenoVec2(20.0, 20.0), FScenoVec2(260.0, 160.0), 5.0, Viewport, Error);
+				FScenoTitleBlock TitleBlock;
+				const FScenoVec2 Paper = Sheet->PaperSizeMm();
+				TitleBlock.RectSizeMm = FScenoVec2(FMath::Min(180.0, Paper.X - 20.0), 70.0);
+				TitleBlock.RectMinMm = FScenoVec2(Paper.X - TitleBlock.RectSizeMm.X - 10.0,
+					Paper.Y - TitleBlock.RectSizeMm.Y - 10.0);
+				Sheet->TitleBlocks.Add(TitleBlock);
+			}
+		}
+		for (FScenoSheet& Sheet : ExportDocument.Sheets())
+		{
+			if (Sheet.TitleBlocks.Num() == 0)
+			{
+				const FScenoVec2 Paper = Sheet.PaperSizeMm();
+				FScenoTitleBlock TitleBlock;
+				TitleBlock.RectSizeMm = FScenoVec2(FMath::Min(180.0, Paper.X - 20.0), 70.0);
+				TitleBlock.RectMinMm = FScenoVec2(Paper.X - TitleBlock.RectSizeMm.X - 10.0,
+					Paper.Y - TitleBlock.RectSizeMm.Y - 10.0);
+				Sheet.TitleBlocks.Add(TitleBlock);
+			}
+			for (FScenoTitleBlock& TitleBlock : Sheet.TitleBlocks)
+			{
+				ScenoLayoutExport::FillTitleBlock(*Database, DataProjectId, TEXT("R01"), TitleBlock, Error);
+			}
+		}
+
+		const FString Path = Directory / TEXT("plan.pdf");
+		if (ScenoLayoutExport::WriteDossierPdf(ExportDocument,
+			[DefaultView](const FGuid&) -> const FScenoDrawingView* { return DefaultView; }, Path, Error))
+		{
+			Written.Add(Path);
+		}
+		else
+		{
+			Errors.Add(FString::Printf(TEXT("PDF : %s"), *Error));
+		}
+	}
+
+	FString Message;
+	if (Written.Num() > 0)
+	{
+		Message = FString::Printf(TEXT("Export termine : %d fichier(s) dans %s.\n%s"),
+			Written.Num(), *Directory, *FString::Join(Written, TEXT("\n")));
+	}
+	if (Errors.Num() > 0)
+	{
+		if (!Message.IsEmpty())
+		{
+			Message += TEXT("\n");
+		}
+		Message += FString::Printf(TEXT("Echecs :\n%s"), *FString::Join(Errors, TEXT("\n")));
+	}
+	if (Message.IsEmpty())
+	{
+		Message = TEXT("Aucun format selectionne.");
+	}
+	if (ExportStatus.IsValid())
+	{
+		ExportStatus->SetText(FText::FromString(Message));
+	}
+	SetStatus(Message);
+}
+
+FReply SScenoWorkspace::OnExport()
+{
+	RunExport();
+	return FReply::Handled();
+}
+
+FReply SScenoWorkspace::OnOpenExportFolder()
+{
+	FString Directory = ExportDirectory.TrimStartAndEnd();
+	if (Directory.IsEmpty())
+	{
+		Directory = FPaths::ProjectSavedDir() / TEXT("ScenoExports");
+	}
+	Directory = FPaths::ConvertRelativePathToFull(Directory);
+	IFileManager::Get().MakeDirectory(*Directory, true);
+	FPlatformProcess::ExploreFolder(*Directory);
+	return FReply::Handled();
 }
 
 TSharedRef<SWidget> SScenoWorkspace::MakeMarketPanel()

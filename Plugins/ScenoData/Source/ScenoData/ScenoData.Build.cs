@@ -15,6 +15,7 @@ public class ScenoData : ModuleRules
 		{
 			"Core", "CoreUObject", "Engine", "Projects", "SQLiteCore", "ScenoCore"
 		});
+		PrivateDependencyModuleNames.Add("Json");
 
 		// Les migrations sont lues a l'execution : elles suivent le plugin dans le build.
 		string MigrationsDir = Path.Combine(ModuleDirectory, "Private", "Db", "Migrations");

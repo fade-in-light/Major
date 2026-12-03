@@ -369,6 +369,70 @@ namespace
 		}
 	}
 
+	/** Liste de materiel agregee : une ligne par type effectivement present en scene. */
+	void BuildEquipmentLines(FScenoDatabase& Database, const FString& ProjectId, TCHAR Separator,
+		TArray<FString>& OutLines)
+	{
+		FScenoFixtureRepo Fixtures(Database);
+		TArray<FScenoFixture> Rows;
+		Fixtures.ListByProject(ProjectId, Rows);
+
+		TArray<FScenoFixtureTypeRow> Types;
+		Fixtures.ListTypes(Types);
+		TMap<FString, FScenoFixtureTypeRow> TypeById;
+		for (const FScenoFixtureTypeRow& Type : Types)
+		{
+			TypeById.Add(Type.Id, Type);
+		}
+
+		TMap<FString, int32> CountByType;
+		for (const FScenoFixture& Fixture : Rows)
+		{
+			CountByType.FindOrAdd(Fixture.TypeId)++;
+		}
+
+		FScenoInventoryRepo Inventory(Database);
+		TArray<FScenoInventoryItem> Items;
+		Inventory.ListByProject(ProjectId, Items);
+		TMap<FString, FScenoInventoryItem> InventoryByType;
+		for (const FScenoInventoryItem& Item : Items)
+		{
+			InventoryByType.Add(Item.TypeId, Item);
+		}
+
+		TArray<FString> TypeIds;
+		CountByType.GetKeys(TypeIds);
+		TypeIds.Sort();
+
+		OutLines.Add(FString::Printf(
+			TEXT("Type%cFabricant%cCategorie%cQuantite%cPuissanceUnitaireW%cPuissanceTotaleW%cPoidsKg%cLargeurCm%cHauteurCm%cProfondeurCm%cPrestataire%cTauxJournalier"),
+			Separator, Separator, Separator, Separator, Separator, Separator, Separator, Separator,
+			Separator, Separator, Separator));
+
+		for (const FString& TypeId : TypeIds)
+		{
+			const FScenoFixtureTypeRow* Type = TypeById.Find(TypeId);
+			const FScenoInventoryItem* Item = InventoryByType.Find(TypeId);
+			const int32 Quantity = CountByType[TypeId];
+			const double UnitPower = Type != nullptr ? Type->PowerWatts : 0.0;
+
+			FString Line;
+			Line += CsvEscape(Type != nullptr ? Type->Name : TypeId, Separator) + Separator;
+			Line += CsvEscape(Type != nullptr ? Type->Manufacturer : FString(), Separator) + Separator;
+			Line += CsvEscape(Type != nullptr ? Type->Category : FString(), Separator) + Separator;
+			Line += FString::Printf(TEXT("%d"), Quantity) + Separator;
+			Line += FString::Printf(TEXT("%.1f"), UnitPower) + Separator;
+			Line += FString::Printf(TEXT("%.1f"), UnitPower * Quantity) + Separator;
+			Line += FString::Printf(TEXT("%.2f"), Type != nullptr ? Type->WeightKg : 0.0) + Separator;
+			Line += FString::Printf(TEXT("%.1f"), Type != nullptr ? Type->WidthCm : 0.0) + Separator;
+			Line += FString::Printf(TEXT("%.1f"), Type != nullptr ? Type->HeightCm : 0.0) + Separator;
+			Line += FString::Printf(TEXT("%.1f"), Type != nullptr ? Type->DepthCm : 0.0) + Separator;
+			Line += CsvEscape(Item != nullptr ? Item->Owner : FString(), Separator) + Separator;
+			Line += FString::Printf(TEXT("%.2f"), Item != nullptr ? Item->DailyRate : 0.0);
+			OutLines.Add(Line);
+		}
+	}
+
 	FString JoinLines(const TArray<FString>& Lines)
 	{
 		FString Content;
@@ -420,6 +484,14 @@ bool ScenoLayoutExport::WriteCsvInventory(FScenoDatabase& Database, const FStrin
 {
 	TArray<FString> Lines;
 	BuildInventoryLines(Database, ProjectId, Separator, Lines);
+	return SaveUtf8Bom(JoinLines(Lines), Path, OutError);
+}
+
+bool ScenoLayoutExport::WriteCsvEquipment(FScenoDatabase& Database, const FString& ProjectId,
+	const FString& Path, TCHAR Separator, FString& OutError)
+{
+	TArray<FString> Lines;
+	BuildEquipmentLines(Database, ProjectId, Separator, Lines);
 	return SaveUtf8Bom(JoinLines(Lines), Path, OutError);
 }
 
