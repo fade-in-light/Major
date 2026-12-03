@@ -143,6 +143,29 @@ FReply SScenoViewport::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& I
 		return FReply::Unhandled();
 	}
 
+	// Historique d'edition : Ctrl+Z / Ctrl+Y (et Ctrl+Shift+Z), independant de la disposition.
+	if (InKeyEvent.IsControlDown())
+	{
+		const FKey Key = InKeyEvent.GetKey();
+		if (Key == EKeys::Z)
+		{
+			if (InKeyEvent.IsShiftDown())
+			{
+				Client->Redo();
+			}
+			else
+			{
+				Client->Undo();
+			}
+			return FReply::Handled();
+		}
+		if (Key == EKeys::Y)
+		{
+			Client->Redo();
+			return FReply::Handled();
+		}
+	}
+
 	// Robustesse aux dispositions non-QWERTY (AZERTY, QWERTZ...) : la touche physique qui
 	// produit une lettre donne un nom de touche different selon l'OS (ex. sur AZERTY, la
 	// touche marquee M est a la position de la virgule en QWERTY et UE l'envoie comme

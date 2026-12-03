@@ -424,4 +424,140 @@ bool FScenoViewportColorTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// ---------------------------------------------------------------------------
+// Sceno.Viewport.UndoRedo — T1 : historique des actions d'edition.
+//
+// Chaque commande est rejouee contre la base : l'annulation et le retablissement
+// doivent laisser la scene exactement dans l'etat attendu.
+// ---------------------------------------------------------------------------
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FScenoViewportUndoRedoTest, "Sceno.Viewport.UndoRedo",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FScenoViewportUndoRedoTest::RunTest(const FString& Parameters)
+{
+	const FString Directory = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Automation"),
+		TEXT("ScenoViewportUndoRedo"));
+	IFileManager::Get().MakeDirectory(*Directory, true);
+	const FString DatabasePath = FPaths::Combine(Directory, TEXT("undo.db"));
+	IFileManager::Get().Delete(*DatabasePath, false, true);
+
+	FScenoDatabase Database;
+	FString Error;
+	if (!TestTrue(TEXT("base ouverte"), Database.Open(DatabasePath, Error)))
+	{
+		IFileManager::Get().DeleteDirectory(*Directory, false, true);
+		return false;
+	}
+
+	FScenoProjectRepo Projects(Database);
+	FScenoProject Project;
+	Project.Name = TEXT("Projet undo");
+	if (!TestTrue(TEXT("projet cree"), Projects.Create(Project)))
+	{
+		Database.Close();
+		IFileManager::Get().DeleteDirectory(*Directory, false, true);
+		return false;
+	}
+
+	FScenoLayerRepo Layers(Database);
+	FScenoLayer Layer;
+	Layer.ProjectId = Project.Id;
+	Layer.Name = TEXT("Calque undo");
+	if (!TestTrue(TEXT("calque cree"), Layers.Create(Layer)))
+	{
+		Database.Close();
+		IFileManager::Get().DeleteDirectory(*Directory, false, true);
+		return false;
+	}
+
+	FScenoFixtureTypeRow Type;
+	Type.Id = TEXT("type.undo");
+	Type.Name = TEXT("Fixture undo");
+	Type.Manufacturer = TEXT("Sceno");
+	Type.Footprint = 16;
+	FScenoFixtureRepo Fixtures(Database);
+	if (!TestTrue(TEXT("type cree"), Fixtures.UpsertType(Type)))
+	{
+		Database.Close();
+		IFileManager::Get().DeleteDirectory(*Directory, false, true);
+		return false;
+	}
+
+	FScenoViewportClient Client;
+	Client.SetViewportSize(FVector2D(1280.0, 720.0));
+	Client.SetDatabase(&Database, Project.Id, nullptr);
+	Client.SetPlacementTypeId(TEXT("type.undo"));
+
+	TestFalse(TEXT("historique vide au depart"), Client.CanUndo());
+	TestFalse(TEXT("pas de redo au depart"), Client.CanRedo());
+
+	// --- placement / undo / redo --------------------------------------------
+	TestTrue(TEXT("fixture placee"), Client.PlaceFixture(FVector(100.0, 100.0, 0.0)));
+	TestEqual(TEXT("une fixture apres placement"), Client.GetFixtureCount(), 1);
+	TestTrue(TEXT("placement annulable"), Client.CanUndo());
+	TestTrue(TEXT("undo placement"), Client.Undo());
+	TestEqual(TEXT("plus de fixture apres undo"), Client.GetFixtureCount(), 0);
+	TestEqual(TEXT("undo deplace vers redo"), Client.GetRedoCount(), 1);
+	TestFalse(TEXT("plus rien a annuler"), Client.CanUndo());
+	TestTrue(TEXT("redo placement"), Client.Redo());
+	TestEqual(TEXT("fixture restauree"), Client.GetFixtureCount(), 1);
+	TestFalse(TEXT("redo consomme"), Client.CanRedo());
+
+	// --- rotation / undo / redo ---------------------------------------------
+	Client.SelectFixture(0);
+	const double YawBefore = Client.GetFixtures()[0].Rotation.Yaw;
+	TestTrue(TEXT("rotation appliquee"), Client.RotateSelected(15.0f));
+	TestEqual(TEXT("rotation visible"), Client.GetFixtures()[0].Rotation.Yaw, YawBefore + 15.0, 1e-3);
+	TestTrue(TEXT("undo rotation"), Client.Undo());
+	TestEqual(TEXT("rotation annulee"), Client.GetFixtures()[0].Rotation.Yaw, YawBefore, 1e-3);
+	TestTrue(TEXT("redo rotation"), Client.Redo());
+	TestEqual(TEXT("rotation retablie"), Client.GetFixtures()[0].Rotation.Yaw, YawBefore + 15.0, 1e-3);
+
+	// --- deplacement / undo / redo ------------------------------------------
+	Client.SelectFixture(0);
+	const FVector LocationBefore = Client.GetFixtures()[0].Position;
+	TestTrue(TEXT("deplacement applique"), Client.MoveSelected(FVector(100.0, 0.0, 0.0)));
+	TestEqual(TEXT("X deplace"), Client.GetFixtures()[0].Position.X, LocationBefore.X + 100.0, 1e-3);
+	TestTrue(TEXT("undo deplacement"), Client.Undo());
+	TestEqual(TEXT("X annule"), Client.GetFixtures()[0].Position.X, LocationBefore.X, 1e-3);
+	TestTrue(TEXT("redo deplacement"), Client.Redo());
+	TestEqual(TEXT("X retabli"), Client.GetFixtures()[0].Position.X, LocationBefore.X + 100.0, 1e-3);
+
+	// --- duplication / undo / redo ------------------------------------------
+	Client.SelectFixture(0);
+	TestTrue(TEXT("duplication"), Client.DuplicateSelected());
+	TestEqual(TEXT("deux fixtures"), Client.GetFixtureCount(), 2);
+	TestTrue(TEXT("undo duplication"), Client.Undo());
+	TestEqual(TEXT("une fixture apres undo"), Client.GetFixtureCount(), 1);
+	TestTrue(TEXT("redo duplication"), Client.Redo());
+	TestEqual(TEXT("deux fixtures apres redo"), Client.GetFixtureCount(), 2);
+
+	// --- suppression / undo / redo ------------------------------------------
+	Client.SelectFixture(0);
+	TestTrue(TEXT("suppression"), Client.DeleteSelected());
+	TestEqual(TEXT("une fixture apres suppression"), Client.GetFixtureCount(), 1);
+	TestTrue(TEXT("undo suppression"), Client.Undo());
+	TestEqual(TEXT("fixture restauree apres undo"), Client.GetFixtureCount(), 2);
+	TestTrue(TEXT("redo suppression"), Client.Redo());
+	TestEqual(TEXT("fixture resupprimee apres redo"), Client.GetFixtureCount(), 1);
+
+	// --- une nouvelle action apres undo efface le redo ---------------------
+	TestTrue(TEXT("undo avant nouvelle action"), Client.Undo());
+	TestTrue(TEXT("redo disponible"), Client.CanRedo());
+	TestTrue(TEXT("nouvelle fixture"), Client.PlaceFixture(FVector(300.0, 300.0, 0.0)));
+	TestFalse(TEXT("redo efface par une nouvelle action"), Client.CanRedo());
+
+	// --- limite d'historique ------------------------------------------------
+	Client.ClearHistory();
+	Client.SetHistoryLimit(2);
+	TestTrue(TEXT("placement limite 1"), Client.PlaceFixture(FVector(400.0, 0.0, 0.0)));
+	TestTrue(TEXT("placement limite 2"), Client.PlaceFixture(FVector(500.0, 0.0, 0.0)));
+	TestTrue(TEXT("placement limite 3"), Client.PlaceFixture(FVector(600.0, 0.0, 0.0)));
+	TestEqual(TEXT("historique borne"), Client.GetUndoCount(), 2);
+
+	Database.Close();
+	IFileManager::Get().DeleteDirectory(*Directory, false, true);
+	return true;
+}
+
 #endif

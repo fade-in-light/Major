@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Templates/Function.h"
 #include "Scene/ScenoViewportGrid.h"
 #include "Scene/ScenoViewportInput.h"
 #include "Scene/ScenoFrameStats.h"
@@ -132,6 +133,24 @@ public:
 	/** Convertit une position ecran en position monde (intersection avec le sol Z=0). */
 	bool ScreenToWorld(const FVector2D& ScreenPos, FVector& OutWorld) const;
 
+	// --- historique d'edition (T1) ----------------------------------------
+	/** Annule la derniere action d'edition (placement, duplication, rotation, deplacement, suppression). */
+	bool Undo();
+	/** Retablit la derniere action annulee. */
+	bool Redo();
+	bool CanUndo() const { return UndoHistory.Num() > 0; }
+	bool CanRedo() const { return RedoHistory.Num() > 0; }
+	int32 GetUndoCount() const { return UndoHistory.Num(); }
+	int32 GetRedoCount() const { return RedoHistory.Num(); }
+	/** Efface l'historique (changement de projet ou rechargement externe). */
+	void ClearHistory();
+	void SetHistoryLimit(int32 InLimit);
+
+	/** Deplace la fixture selectionnee de Delta (cm). */
+	bool MoveSelected(const FVector& Delta);
+	/** Supprime la fixture selectionnee. */
+	bool DeleteSelected();
+
 	// --- entrees ----------------------------------------------------------
 	void OnMouseButtonDown(int32 Button, const FVector2D& Position);
 	void OnMouseButtonUp(int32 Button);
@@ -160,6 +179,14 @@ public:
 	const FScenoFrameStats& GetFrameStats() const { return FrameStats; }
 
 private:
+	/** Une action annulable : deux fonctions capables de rejouer l'etat precedent/suivant. */
+	struct FHistoryAction
+	{
+		FString Description;
+		TFunction<bool()> UndoFn;
+		TFunction<bool()> RedoFn;
+	};
+
 	/** Etat des touches de vol libre. */
 	struct FKeyState
 	{
@@ -200,6 +227,20 @@ private:
 	int32 SelectedFixtureIndex = -1;
 	/** Positions ecran des items du menu de placement (pour clic). */
 	TArray<FVector2D> MenuItemScreenPos;
+
+	/** Historique d'edition (T1). */
+	TArray<FHistoryAction> UndoHistory;
+	TArray<FHistoryAction> RedoHistory;
+	int32 HistoryLimit = 50;
+	/** Id de la fixture selectionnee (survit aux rechargements qui reordonnent la liste). */
+	FString SelectedFixtureId;
+
+	bool IsSceneEditable() const;
+	FString GetSelectedFixtureId() const { return SelectedFixtureId; }
+	void SelectFixtureById(const FString& Id);
+	bool SetFixtureRotation(const FString& Id, const FRotator& InRotation);
+	bool SetFixtureLocation(const FString& Id, const FVector& InLocation);
+	void PushHistory(const FString& Description, TFunction<bool()> UndoFn, TFunction<bool()> RedoFn);
 
 	/** Depot facultatif : sans lui la camera ne vit qu'en memoire. */
 	FScenoViewportCameraRepo* CameraRepoRaw = nullptr;
