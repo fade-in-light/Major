@@ -1043,6 +1043,38 @@ bool FScenoLayoutLabelSheetTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("nom d'extremite"), ScenoLabelSheet::EndpointName(TEXT("3f2a1b0c9f1e4a2b8c3d0123456789ab"), TEXT("PAR 64")),
 		FString(TEXT("PAR 64 3f2a1b0c")));
 
+	// Metriques Helvetica : un nom trop long ne doit jamais sortir de la cellule.
+	TestTrue(TEXT("largeur mesuree"), FMath::IsNearlyEqual(
+		ScenoLabelSheet::TextWidthMm(TEXT("COU-001"), 10.0), 42.23, 0.05));
+
+	const FString LongName = TEXT("DE Moving Head Spot Robe BMFL Blade 1400W Wash Zoom Extended");
+	TArray<FString> Wrapped;
+	ScenoLabelSheet::WrapText(LongName, 81.0, 2.6, 2, Wrapped);
+	TestEqual(TEXT("nom long replie sur deux lignes"), Wrapped.Num(), 2);
+	for (const FString& WrappedLine : Wrapped)
+	{
+		TestTrue(TEXT("ligne repliee dans la cellule"),
+			ScenoLabelSheet::TextWidthMm(WrappedLine, 2.6) <= 81.0);
+	}
+	TestFalse(TEXT("nom replie non tronque"), Wrapped.Last().EndsWith(TEXT("...")));
+
+	// Nom enorme : deux lignes au plus, la derniere tronquee et signalee.
+	FString VeryLong;
+	for (int32 Word = 0; Word < 60; ++Word)
+	{
+		VeryLong += TEXT("Ww ");
+	}
+	VeryLong.TrimEndInline();
+
+	TArray<FString> TooLong;
+	ScenoLabelSheet::WrapText(VeryLong, 81.0, 2.6, 2, TooLong);
+	TestEqual(TEXT("nom enorme sur deux lignes"), TooLong.Num(), 2);
+	TestTrue(TEXT("troncature signalee"), TooLong.Last().EndsWith(TEXT("...")));
+	TestTrue(TEXT("ligne tronquee dans la cellule"),
+		ScenoLabelSheet::TextWidthMm(TooLong.Last(), 2.6) <= 81.0);
+	TestTrue(TEXT("repere retreci jusqu'au plancher"),
+		ScenoLabelSheet::FitFontSizeMm(VeryLong, 81.0, 10.0, 5.0) <= 5.0);
+
 	// Grille A4 portrait par defaut : deux colonnes, sept lignes, deux exemplaires par cable.
 	int32 Columns = 0;
 	int32 RowsPerPage = 0;

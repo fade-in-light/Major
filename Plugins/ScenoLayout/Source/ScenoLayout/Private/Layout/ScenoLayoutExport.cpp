@@ -625,7 +625,13 @@ namespace
 {
 	/**
 	 * Une etiquette : le repere en gros, puis depart, arrivee, connecteur et longueur.
-	 * Les pointilles entourent la cellule : on decoupe autour, jamais sur le texte.
+	 *
+	 * Rien n'est ecrit sans avoir ete mesure : un nom de type reel depasse souvent la cellule, et
+	 * un texte qui sort de son cadre rend la planche fausse au decoupage. Le repere retrecit
+	 * pour tenir, les extremites passent sur deux lignes au plus, puis sont tronquees avec `...`.
+	 * L'interligne se resserre quand il y a plus de lignes, pour que la derniere reste toujours
+	 * a 3,5 mm du bord bas. Les pointilles entourent la cellule : on decoupe autour, jamais sur
+	 * le texte.
 	 */
 	void DrawLabelCellPdf(FString& Content, const FScenoCableLabel& Label, const FScenoVec2& Min,
 		const FScenoVec2& Size, bool bCutMarks)
@@ -639,20 +645,49 @@ namespace
 
 		TArray<FString> Lines;
 		ScenoLabelSheet::BuildCellLines(Label, Lines);
-		if (Lines.Num() == 0)
+		if (Lines.Num() < 4)
 		{
 			return;
 		}
 
+		constexpr double DetailSizeMm = 2.6;
+		const double UsableWidth = FMath::Max(10.0, Size.X - 6.0);
 		const double Left = Min.X + 3.0;
-		// Le repere est le plus gros texte de la planche : lisible a un metre, dans le noir.
-		DrawTextPdf(Content, FScenoVec2(Left, Min.Y + Size.Y - 9.0), Lines[0], 10.0 * PointsPerMm);
-		double Y = Min.Y + Size.Y - 15.0;
-		for (int32 Index = 1; Index < Lines.Num(); ++Index)
+
+		// Le repere est le plus gros texte de la planche : lisible a un metre, dans le noir,
+		// et retreci seulement s'il ne tient pas.
+		const double LabelSizeMm = ScenoLabelSheet::FitFontSizeMm(Lines[0], UsableWidth, 10.0, 5.0);
+		DrawTextPdf(Content, FScenoVec2(Left, Min.Y + Size.Y - 9.0), Lines[0], LabelSizeMm * PointsPerMm);
+
+		TArray<FString> FromLines;
+		TArray<FString> ToLines;
+		TArray<FString> DetailLines;
+		ScenoLabelSheet::WrapText(Lines[1], UsableWidth, DetailSizeMm, 2, FromLines);
+		ScenoLabelSheet::WrapText(Lines[2], UsableWidth, DetailSizeMm, 2, ToLines);
+		ScenoLabelSheet::WrapText(Lines[3], UsableWidth, DetailSizeMm, 1, DetailLines);
+
+		const int32 Count = FromLines.Num() + ToLines.Num() + DetailLines.Num();
+		if (Count == 0)
 		{
-			DrawTextPdf(Content, FScenoVec2(Left, Y), Lines[Index], 2.8 * PointsPerMm);
-			Y -= 4.2;
+			return;
 		}
+
+		const double FirstBaseline = Min.Y + Size.Y - 14.0;
+		const double Room = FMath::Max(0.0, FirstBaseline - (Min.Y + 3.5));
+		const double Step = Count > 1 ? FMath::Min(3.6, Room / (Count - 1)) : 0.0;
+
+		double Y = FirstBaseline;
+		auto DrawBlock = [&Content, &Y, Left, Step, DetailSizeMm](const TArray<FString>& Block)
+		{
+			for (const FString& Line : Block)
+			{
+				DrawTextPdf(Content, FScenoVec2(Left, Y), Line, DetailSizeMm * PointsPerMm);
+				Y -= Step;
+			}
+		};
+		DrawBlock(FromLines);
+		DrawBlock(ToLines);
+		DrawBlock(DetailLines);
 	}
 }
 

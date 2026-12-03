@@ -19,6 +19,11 @@ class FScenoDatabase;
  * du dossier (A4 portrait par defaut), deux exemplaires par cable (un par extremite), et des
  * traits de coupe optionnels. Rien n'est fige : les dimensions, le nombre de copies et le
  * nombre de colonnes se reglent dans `FScenoLabelSheetOptions`.
+ *
+ * Aucun texte n'est dessine sans avoir ete mesure : les noms de types reels depassent souvent la
+ * largeur d'une cellule, et un nom qui deborde sur l'etiquette voisine rend la planche fausse.
+ * `TextWidthMm` donne la largeur avec les metriques de la police du PDF (Helvetica) ; le repere
+ * retrecit pour tenir, les extremites passent sur deux lignes au plus, puis sont tronquees.
  */
 
 /** Une etiquette a imprimer : le repere terrain d'un cable et ses deux extremites. */
@@ -49,7 +54,7 @@ struct SCENOLAYOUT_API FScenoLabelSheetOptions
 
 	double LabelWidthMm = 87.0;
 
-	double LabelHeightMm = 30.0;
+	double LabelHeightMm = 32.0;
 
 	double GutterMm = 4.0;
 
@@ -78,6 +83,9 @@ struct SCENOLAYOUT_API FScenoLabelSheetSummary
 
 	int32 Rows = 0;
 
+	/** Etiquettes dont un texte a du etre tronque (nom de type trop long pour la cellule). */
+	int32 TruncatedCount = 0;
+
 	TArray<FString> Warnings;
 };
 
@@ -94,6 +102,20 @@ namespace ScenoLabelSheet
 
 	/** Nom imprime d'une extremite : nom de type puis suffixe stable de l'identifiant. */
 	SCENOLAYOUT_API FString EndpointName(const FString& FixtureId, const FString& TypeName);
+
+	/** Largeur d'une ligne en millimetres, metriques Helvetica (police du PDF). */
+	SCENOLAYOUT_API double TextWidthMm(const FString& Text, double HeightMm);
+
+	/** Plus grande taille (au plus `PreferredMm`) qui tient dans `MaxWidthMm`, jamais sous `MinHeightMm`. */
+	SCENOLAYOUT_API double FitFontSizeMm(const FString& Text, double MaxWidthMm,
+		double PreferredMm, double MinHeightMm);
+
+	/** `Text` raccourci avec `...` pour tenir dans la largeur ; inchange s'il tient deja. */
+	SCENOLAYOUT_API FString FitText(const FString& Text, double MaxWidthMm, double HeightMm);
+
+	/** Coupe aux espaces en `MaxLines` lignes au plus ; la derniere est tronquee si besoin. */
+	SCENOLAYOUT_API void WrapText(const FString& Text, double MaxWidthMm, double HeightMm,
+		int32 MaxLines, TArray<FString>& OutLines);
 
 	/** Grille qui tient reellement sur la feuille (au moins 1 x 1, jamais de debordement). */
 	SCENOLAYOUT_API void ComputeGrid(const FScenoLabelSheetOptions& Options,

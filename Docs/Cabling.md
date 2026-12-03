@@ -158,10 +158,18 @@ câble.
 | Réglage (`FScenoLabelSheetOptions`) | Défaut | Effet |
 |---|---|---|
 | Papier | A4 portrait | `EScenoPaperSize` ; 12 mm de bande réservés au titre et au pied |
-| Cellule | 87 × 30 mm | deux colonnes sur A4, 4 mm d'écart |
+| Cellule | 87 × 32 mm | deux colonnes sur A4, 4 mm d'écart |
 | Grille | calculée | 2 × 7 = 14 étiquettes par page, jamais de débordement |
 | Exemplaires | 2 par câble | un repère à chaque extrémité |
 | Traits de coupe | activés | pointillés autour de la cellule |
+
+Les textes sont **mesurés avant d'être écrits** : `ScenoLabelSheet::TextWidthMm` applique les
+métriques Helvetica de la police du PDF. Un repère trop large rétrécit (10 mm au plus, 5 mm au
+moins), un nom de type long passe sur deux lignes à 2,6 mm, et au-delà il est tronqué avec `...`
+plutôt que de déborder sur l'étiquette voisine ; les cas tronqués sont comptés dans
+`FScenoLabelSheetSummary::TruncatedCount` et signalés dans les avertissements. L'interligne se
+resserre quand un nom est replié, pour que la dernière ligne reste toujours à 3,5 mm du bord bas
+de la cellule.
 
 Un câble sans repère (antérieur à la migration 013) n'est **pas** imprimé à blanc : il est compté
 dans `FScenoLabelSheetSummary::UnlabeledCount` et signalé par un avertissement. Un projet sans
@@ -185,6 +193,7 @@ une colonne de réglage.
 | `Sceno.Cabling.Labels` | réussi : préfixe/format, numéro jamais réutilisé, libellé importé conservé, persistance |
 | `Sceno.Layout.Labels.Sheet` | réussi : 3 câbles lus, 1 sans repère signalé, extrémités résolues, grille 2 × 7, PDF avec 2 exemplaires et 1 page |
 | Preuve à l'écran (`-ScenoProofLabels`) | 6 fixtures et 7 câbles : repères `COU-001` à `JAR-004` lisibles au milieu des tracés (capture `Saved/Screenshots/labels-viewport.png`) |
+| Planche vérifiée à l'image | 3 pages A4 de 14 cellules : repères `COU-001` à `COU-1000`, noms de type longs repliés, texte et pointillés de coupe à l'intérieur des cellules |
 | Suite `Sceno` | **185 tests**, 0 échec |
 
 ## 9. Limites
