@@ -14,6 +14,7 @@ instantané de scène relisible.
 | CSV matériel | `ScenoLayoutExport::WriteCsvEquipment` | quantités par type, puissance, poids, dimensions, inventaire |
 | CSV patch | `ScenoLayoutExport::WriteCsvPatch` | une ligne par fixture avec univers, adresse, footprint et calque |
 | CSV câblage | `ScenoLayoutExport::WriteCsvCabling` | câbles, connecteurs, longueurs et notes |
+| Planche d'étiquettes | `ScenoLayoutExport::WriteLabelSheetPdf` | repère et extrémités de chaque câble, A4, deux exemplaires par câble |
 | JSON scène | `ScenoSceneJson::WriteFile` | format canonique versionné, relisible par l'application |
 
 Les CSV sont écrits en UTF-8 avec BOM, avec un séparateur configurable (`;` par défaut). Les
@@ -69,12 +70,15 @@ ou du JSON.
 Nouvel onglet **Export** :
 
 - dossier de sortie éditable, avec bouton **Ouvrir** ;
-- cases **PDF plan**, **JSON scène**, **CSV matériel**, **CSV patch**, **CSV câblage** ;
+- cases **PDF plan**, **JSON scène**, **CSV matériel**, **CSV patch**, **CSV câblage**,
+  **Planche d'étiquettes** ;
 - séparateur CSV (le premier caractère saisi est utilisé) ;
 - bouton **Exporter** ;
-- résultat détaillé : fichiers écrits, erreurs éventuelles et dossier cible.
+- résultat détaillé : fichiers écrits, erreurs éventuelles, avertissements et dossier cible.
 
-Les fichiers sont nommés `plan.pdf`, `scene.json`, `materiel.csv`, `patch.csv` et `cablage.csv`.
+Les fichiers sont nommés `plan.pdf`, `scene.json`, `materiel.csv`, `patch.csv`, `cablage.csv` et
+`etiquettes.pdf`. Un projet sans câble étiqueté ne fait pas échouer l'export : la planche est
+signalée en avertissement, avec le motif (« aucun câble étiqueté à imprimer »).
 
 ## 5. Vérifications
 
@@ -95,6 +99,9 @@ Les fichiers sont nommés `plan.pdf`, `scene.json`, `materiel.csv`, `patch.csv` 
   n'y a pas encore de sélection viewport -> vue personnalisée dans cet onglet.
 - **Pas de PDF photoréaliste** : traits, symboles et textes uniquement, avec les limites du
   writer ASCII existant.
+- **Case « Planche d'étiquettes » sans test d'interface** : le panneau n'est pas exercé par
+  un test Slate ; la case appelle exactement `ScenoLayoutExport::WriteLabelSheetPdf`, couvert
+  par `Sceno.Layout.Labels.Sheet`.
 - **Pas de mise en page automatique des feuilles** : le PDF suit le document du Layout ; seule
   la feuille A3 de secours est créée quand le document est vide.
 - **Pas de téléchargement cloud** : les fichiers restent dans le dossier choisi.

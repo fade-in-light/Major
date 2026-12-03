@@ -89,10 +89,48 @@ struct SCENOLAYOUT_API FScenoLabelSheetSummary
 	TArray<FString> Warnings;
 };
 
+/**
+ * Metriques d'une cellule d'etiquette. Definies une fois ici : la collecte (qui compte les
+ * textes tronques) et l'ecriture PDF mesurent avec les memes nombres, sinon la planche et le
+ * compte rendu divergent.
+ */
+struct SCENOLAYOUT_API FScenoLabelCellMetrics
+{
+	/** Marge interieure gauche et droite : le texte n'approche jamais des pointilles. */
+	double PaddingMm = 3.0;
+
+	/** Hauteur de police des extremites, du connecteur et de la longueur. */
+	double DetailSizeMm = 2.6;
+
+	/** Hauteur de police du repere quand il tient dans la largeur. */
+	double LabelSizeMm = 10.0;
+
+	/** Plancher du repere : en dessous, il vaut mieux tronquer. */
+	double MinLabelSizeMm = 5.0;
+
+	/** Ligne de base du repere, depuis le haut de la cellule. */
+	double LabelBaselineFromTopMm = 9.0;
+
+	/** Ligne de base du premier detail, depuis le haut de la cellule. */
+	double FirstDetailFromTopMm = 14.0;
+
+	/** Ecart maximal entre deux lignes de detail (resserre si la cellule est pleine). */
+	double MaxLineStepMm = 3.6;
+
+	/** Garde sous la derniere ligne, meme repliee. */
+	double BottomMarginMm = 3.5;
+};
+
 namespace ScenoLabelSheet
 {
 	/** Bande reservee en haut de chaque feuille (titre et pied de page) : 12 mm. */
 	SCENOLAYOUT_API double HeaderBandMm();
+
+	/** Metriques d'une cellule, partagees par la collecte et par l'ecriture PDF. */
+	SCENOLAYOUT_API FScenoLabelCellMetrics CellMetrics();
+
+	/** Largeur reellement disponible pour le texte dans une cellule de cette largeur. */
+	SCENOLAYOUT_API double UsableWidthMm(double CellWidthMm);
 
 	/** Lignes d'une etiquette : repere, depart, arrivee, connecteur et longueur. */
 	SCENOLAYOUT_API void BuildCellLines(const FScenoCableLabel& Label, TArray<FString>& OutLines);

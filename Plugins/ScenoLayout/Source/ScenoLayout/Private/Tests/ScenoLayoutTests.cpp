@@ -1046,6 +1046,11 @@ bool FScenoLayoutLabelSheetTest::RunTest(const FString& Parameters)
 	// Metriques Helvetica : un nom trop long ne doit jamais sortir de la cellule.
 	TestTrue(TEXT("largeur mesuree"), FMath::IsNearlyEqual(
 		ScenoLabelSheet::TextWidthMm(TEXT("COU-001"), 10.0), 42.23, 0.05));
+	// Metriques partagees : la collecte et le PDF mesurent avec la meme largeur utile.
+	TestTrue(TEXT("largeur utile de la cellule"), FMath::IsNearlyEqual(
+		ScenoLabelSheet::UsableWidthMm(87.0), 81.0, 0.01));
+	TestTrue(TEXT("marge interieure"), FMath::IsNearlyEqual(
+		ScenoLabelSheet::CellMetrics().PaddingMm, 3.0, 0.01));
 
 	const FString LongName = TEXT("DE Moving Head Spot Robe BMFL Blade 1400W Wash Zoom Extended");
 	TArray<FString> Wrapped;

@@ -1363,7 +1363,7 @@ TSharedRef<SWidget> SScenoWorkspace::MakeExportPanel()
 		[
 			SNew(STextBlock)
 			.Text(LOCTEXT("ExportHelp",
-				"Le PDF reprend les feuilles du Layout (une feuille A3 est creee si le document est vide). Le JSON est le format canonique relisible ; les CSV utilisent un separateur configurable et un encodage UTF-8 avec BOM."))
+				"Le PDF reprend les feuilles du Layout (une feuille A3 est creee si le document est vide). La planche d'etiquettes imprime le repere et les extremites de chaque cable, deux exemplaires par cable. Le JSON est le format canonique relisible ; les CSV utilisent un separateur configurable et un encodage UTF-8 avec BOM."))
 			.AutoWrapText(true)
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(4.f)
@@ -1429,6 +1429,23 @@ TSharedRef<SWidget> SScenoWorkspace::MakeExportPanel()
 		+ SVerticalBox::Slot().AutoHeight().Padding(4.f)
 		[
 			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)
+			[
+				SNew(SCheckBox)
+				.IsChecked_Lambda([this]() { return bExportLabels ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+				.OnCheckStateChanged_Lambda([this](ECheckBoxState State) { bExportLabels = State == ECheckBoxState::Checked; })
+				[ SNew(STextBlock).Text(LOCTEXT("ExportLabels", "Planche d'etiquettes")) ]
+			]
+			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center).Padding(4.f, 0.f)
+			[
+				SNew(STextBlock)
+				.Text(LOCTEXT("ExportLabelsHelp", "PDF A4 : repere, depart, arrivee, connecteur et longueur - deux exemplaires par cable."))
+				.ColorAndOpacity(FSlateColor(FLinearColor(0.62f, 0.64f, 0.68f)))
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(4.f)
+		[
+			SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 6.f, 0.f)
 			[ Label(LOCTEXT("ExportSeparatorLabel", "Separateur CSV")) ]
 			+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 6.f, 0.f)
@@ -1487,6 +1504,7 @@ void SScenoWorkspace::RunExport()
 	const TCHAR Separator = ExportSeparator.IsEmpty() ? TEXT(';') : ExportSeparator[0];
 	TArray<FString> Written;
 	TArray<FString> Errors;
+	TArray<FString> Warnings;
 	FString Error;
 
 	if (bExportJson)
@@ -1593,6 +1611,27 @@ void SScenoWorkspace::RunExport()
 			Errors.Add(FString::Printf(TEXT("PDF : %s"), *Error));
 		}
 	}
+	if (bExportLabels)
+	{
+		const FString Path = Directory / TEXT("etiquettes.pdf");
+		FScenoLabelSheetSummary LabelSummary;
+		if (ScenoLayoutExport::WriteLabelSheetPdf(*Database, DataProjectId, Path,
+			FScenoLabelSheetOptions(), LabelSummary, Error))
+		{
+			Written.Add(FString::Printf(TEXT("%s (%d etiquette(s), %d page(s))"), *Path,
+				LabelSummary.LabelCount, LabelSummary.PageCount));
+			Warnings.Append(LabelSummary.Warnings);
+		}
+		else if (LabelSummary.CableCount == LabelSummary.UnlabeledCount)
+		{
+			// Projet sans repere : ce n'est pas une panne, il faut d'abord cabler.
+			Warnings.Add(FString::Printf(TEXT("planche d'etiquettes non ecrite : %s"), *Error));
+		}
+		else
+		{
+			Errors.Add(FString::Printf(TEXT("Planche d'etiquettes : %s"), *Error));
+		}
+	}
 
 	FString Message;
 	if (Written.Num() > 0)
@@ -1607,6 +1646,14 @@ void SScenoWorkspace::RunExport()
 			Message += TEXT("\n");
 		}
 		Message += FString::Printf(TEXT("Echecs :\n%s"), *FString::Join(Errors, TEXT("\n")));
+	}
+	if (Warnings.Num() > 0)
+	{
+		if (!Message.IsEmpty())
+		{
+			Message += TEXT("\n");
+		}
+		Message += FString::Printf(TEXT("Avertissements :\n%s"), *FString::Join(Warnings, TEXT("\n")));
 	}
 	if (Message.IsEmpty())
 	{

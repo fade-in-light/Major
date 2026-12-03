@@ -230,6 +230,7 @@ private:
 	bool bExportEquipment = true;
 	bool bExportPatch = false;
 	bool bExportCabling = false;
+	bool bExportLabels = false;
 	FString ExportDirectory;
 	FString ExportSeparator = TEXT(";");
 	TSharedPtr<class SEditableTextBox> ExportDirectoryBox;

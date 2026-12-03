@@ -177,6 +177,11 @@ câble étiqueté fait échouer la sortie avec un message explicite, jamais un P
 utilise le même assembleur que le dossier technique (`SavePdfPages`) : une page par feuille,
 police Helvetica, noir et blanc.
 
+**Depuis l'application.** L'onglet **Export** de l'espace de travail porte la case
+**Planche d'étiquettes** : elle écrit `etiquettes.pdf` dans le dossier d'export, à côté du plan et
+des CSV. Un projet sans câble étiqueté n'échoue pas : la planche est signalée en avertissement
+avec son motif, et les avertissements de troncature y figurent aussi.
+
 **Reste ouvert** : le préfixe reste dérivé du nom de calque ; le choisir par projet demanderait
 une colonne de réglage.
 

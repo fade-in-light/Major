@@ -48,6 +48,16 @@ double ScenoLabelSheet::HeaderBandMm()
 	return HeaderBand;
 }
 
+FScenoLabelCellMetrics ScenoLabelSheet::CellMetrics()
+{
+	return FScenoLabelCellMetrics();
+}
+
+double ScenoLabelSheet::UsableWidthMm(double CellWidthMm)
+{
+	return FMath::Max(10.0, CellWidthMm - 2.0 * CellMetrics().PaddingMm);
+}
+
 FString ScenoLabelSheet::EndpointName(const FString& FixtureId, const FString& TypeName)
 {
 	const FString Suffix = ScenoFixtureNaming::IdSuffix(FixtureId);
@@ -267,10 +277,10 @@ bool ScenoLabelSheet::Collect(FScenoDatabase& Database, const FString& ProjectId
 	}
 
 	// Textes qui ne tiennent pas dans la cellule, meme repliees : compte, pour que l'appelant
-	// le sache plutot que de decouvrir un nom coupe sur le papier.
-	const double UsableWidth = FMath::Max(10.0, Options.LabelWidthMm - 6.0);
-	constexpr double DetailSizeMm = 2.6;
-	auto Truncates = [UsableWidth](const FString& Line, int32 MaxLines)
+	// le sache plutot que de decouvrir un nom coupe sur le papier. Memes metriques que le PDF.
+	const double UsableWidth = UsableWidthMm(Options.LabelWidthMm);
+	const double DetailSizeMm = CellMetrics().DetailSizeMm;
+	auto Truncates = [UsableWidth, DetailSizeMm](const FString& Line, int32 MaxLines)
 	{
 		TArray<FString> Wrapped;
 		WrapText(Line, UsableWidth, DetailSizeMm, MaxLines, Wrapped);

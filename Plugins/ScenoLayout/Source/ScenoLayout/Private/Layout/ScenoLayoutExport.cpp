@@ -650,21 +650,23 @@ namespace
 			return;
 		}
 
-		constexpr double DetailSizeMm = 2.6;
-		const double UsableWidth = FMath::Max(10.0, Size.X - 6.0);
-		const double Left = Min.X + 3.0;
+		const FScenoLabelCellMetrics Metrics = ScenoLabelSheet::CellMetrics();
+		const double UsableWidth = ScenoLabelSheet::UsableWidthMm(Size.X);
+		const double Left = Min.X + Metrics.PaddingMm;
 
 		// Le repere est le plus gros texte de la planche : lisible a un metre, dans le noir,
 		// et retreci seulement s'il ne tient pas.
-		const double LabelSizeMm = ScenoLabelSheet::FitFontSizeMm(Lines[0], UsableWidth, 10.0, 5.0);
-		DrawTextPdf(Content, FScenoVec2(Left, Min.Y + Size.Y - 9.0), Lines[0], LabelSizeMm * PointsPerMm);
+		const double LabelSizeMm = ScenoLabelSheet::FitFontSizeMm(Lines[0], UsableWidth,
+			Metrics.LabelSizeMm, Metrics.MinLabelSizeMm);
+		DrawTextPdf(Content, FScenoVec2(Left, Min.Y + Size.Y - Metrics.LabelBaselineFromTopMm),
+			Lines[0], LabelSizeMm * PointsPerMm);
 
 		TArray<FString> FromLines;
 		TArray<FString> ToLines;
 		TArray<FString> DetailLines;
-		ScenoLabelSheet::WrapText(Lines[1], UsableWidth, DetailSizeMm, 2, FromLines);
-		ScenoLabelSheet::WrapText(Lines[2], UsableWidth, DetailSizeMm, 2, ToLines);
-		ScenoLabelSheet::WrapText(Lines[3], UsableWidth, DetailSizeMm, 1, DetailLines);
+		ScenoLabelSheet::WrapText(Lines[1], UsableWidth, Metrics.DetailSizeMm, 2, FromLines);
+		ScenoLabelSheet::WrapText(Lines[2], UsableWidth, Metrics.DetailSizeMm, 2, ToLines);
+		ScenoLabelSheet::WrapText(Lines[3], UsableWidth, Metrics.DetailSizeMm, 1, DetailLines);
 
 		const int32 Count = FromLines.Num() + ToLines.Num() + DetailLines.Num();
 		if (Count == 0)
@@ -672,16 +674,17 @@ namespace
 			return;
 		}
 
-		const double FirstBaseline = Min.Y + Size.Y - 14.0;
-		const double Room = FMath::Max(0.0, FirstBaseline - (Min.Y + 3.5));
-		const double Step = Count > 1 ? FMath::Min(3.6, Room / (Count - 1)) : 0.0;
+		const double FirstBaseline = Min.Y + Size.Y - Metrics.FirstDetailFromTopMm;
+		const double Room = FMath::Max(0.0, FirstBaseline - (Min.Y + Metrics.BottomMarginMm));
+		const double Step = Count > 1
+			? FMath::Min(Metrics.MaxLineStepMm, Room / (Count - 1)) : 0.0;
 
 		double Y = FirstBaseline;
-		auto DrawBlock = [&Content, &Y, Left, Step, DetailSizeMm](const TArray<FString>& Block)
+		auto DrawBlock = [&Content, &Y, Left, Step, Metrics](const TArray<FString>& Block)
 		{
 			for (const FString& Line : Block)
 			{
-				DrawTextPdf(Content, FScenoVec2(Left, Y), Line, DetailSizeMm * PointsPerMm);
+				DrawTextPdf(Content, FScenoVec2(Left, Y), Line, Metrics.DetailSizeMm * PointsPerMm);
 				Y -= Step;
 			}
 		};
