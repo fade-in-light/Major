@@ -37,43 +37,71 @@ namespace
 	}
 }
 
-bool ScenoViewport::ProjectToScreen(const FScenoViewportCamera& Camera, const FVector& World,
-	const FVector2D& ViewportSize, double Fov, FVector2D& OutScreen, double& OutDepth)
+void ScenoViewport::FScenoScreenProjector::Init(const FScenoViewportCamera& Camera,
+	const FVector2D& InViewportSize, double Fov)
+{
+	ViewportSize = InViewportSize;
+	bOrtho = Camera.bOrtho;
+	FocalPixels = 0.0;
+	PixelsPerCm = 0.0;
+	bValid = ViewportSize.X > 0.0 && ViewportSize.Y > 0.0;
+
+	if (!bValid)
+	{
+		return;
+	}
+
+	View = ScenoViewport::ViewMatrix(Camera);
+	if (bOrtho)
+	{
+		PixelsPerCm = Camera.OrthoWidth > 0.0 ? ViewportSize.X / Camera.OrthoWidth : 0.0;
+		bValid = PixelsPerCm > 0.0;
+		return;
+	}
+
+	FocalPixels = (ViewportSize.Y * 0.5) / FMath::Tan(FMath::DegreesToRadians(Fov * 0.5));
+}
+
+bool ScenoViewport::FScenoScreenProjector::Project(const FVector& World, FVector2D& OutScreen,
+	double& OutDepth) const
 {
 	OutScreen = FVector2D::ZeroVector;
 	OutDepth = 0.0;
 
-	if (ViewportSize.X <= 0.0 || ViewportSize.Y <= 0.0)
+	if (!bValid)
 	{
 		return false;
 	}
 
 	// Espace camera : X devant, Y a droite, Z en haut (convention des rotations du moteur).
-	const FVector InView = ViewMatrix(Camera).TransformPosition(World);
+	const FVector InView = View.TransformPosition(World);
 	if (InView.X <= NearClipCm)
 	{
 		return false;
 	}
 	OutDepth = InView.X;
 
-	if (Camera.bOrtho)
+	if (bOrtho)
 	{
-		if (Camera.OrthoWidth <= 0.0)
-		{
-			return false;
-		}
-		const double PixelsPerCm = ViewportSize.X / Camera.OrthoWidth;
 		OutScreen = FVector2D(
 			ViewportSize.X * 0.5 + InView.Y * PixelsPerCm,
 			ViewportSize.Y * 0.5 - InView.Z * PixelsPerCm);
 		return true;
 	}
 
-	const double FocalPixels = (ViewportSize.Y * 0.5) / FMath::Tan(FMath::DegreesToRadians(Fov * 0.5));
 	OutScreen = FVector2D(
 		ViewportSize.X * 0.5 + InView.Y * FocalPixels / InView.X,
 		ViewportSize.Y * 0.5 - InView.Z * FocalPixels / InView.X);
 	return true;
+}
+
+bool ScenoViewport::ProjectToScreen(const FScenoViewportCamera& Camera, const FVector& World,
+	const FVector2D& ViewportSize, double Fov, FVector2D& OutScreen, double& OutDepth)
+{
+	// Meme resultat que le projecteur precalcule, pour un seul point.
+	FScenoScreenProjector Projector;
+	Projector.Init(Camera, ViewportSize, Fov);
+	return Projector.Project(World, OutScreen, OutDepth);
 }
 
 FScenoGrid ScenoViewport::BuildGrid(const FScenoViewportCamera& Camera,

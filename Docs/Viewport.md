@@ -205,3 +205,11 @@ reste en place pour re-mesurer après optimisation.
 
 À refaire quand le viewport dessinera la scène (E18) : même sonde, même log, avec un compteur de
 fixtures affichées.
+
+### Mise à jour T12 (3 décembre 2026)
+
+Les mesures ci-dessus ont été refaites avec la scène de démonstration réelle (300 fixtures,
+565 câbles) et l'optimisation de projection de T12 : la passe des volumes passe de 0,53 ms à
+0,16 ms en test isolé, et le travail CPU par image de 1,2 ms à 0,65 ms dans la fenêtre. La
+cadence reste plafonnée par le pipeline (~31 fps sur ce poste). Détail, compromis et limites :
+[`Performance.md`](Performance.md).

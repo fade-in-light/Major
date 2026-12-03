@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Scene/ScenoViewportGrid.h"
 #include "Scene/ScenoViewportModel.h"
 
 /**
@@ -34,6 +35,53 @@ struct SCENODATA_API FScenoPreviewProjectedBox
 	int32 VisibleCount = 0;
 	FVector2D CenterScreen = FVector2D::ZeroVector;
 	double CenterDistance = 0.0;
+};
+
+/**
+ * Lot de volumes projetes, reutilise d'une image a l'autre (T12).
+ *
+ * Les tableaux gardent leur capacite : apres la premiere image, 300 volumes ne provoquent plus
+ * aucune allocation. `AddBox` projette les huit coins sans boite temporaire et `End` trie des
+ * indices, pas des structures de rendu. Le resultat est identique a `MakeBox` + `ProjectBox`.
+ */
+struct SCENODATA_API FScenoPreviewBatch
+{
+	/** Coin `boite * 8 + coin`, dans l'ordre de `MakeBox`. */
+	TArray<FVector2D> CornerScreen;
+	/** Profondeur du coin ; 0 = coin derriere la camera ou hors champ. */
+	TArray<double> CornerDepth;
+	TArray<FVector2D> CenterScreen;
+	TArray<double> CenterDistance;
+	/** Indices des boites visibles, du plus loin au plus pres. */
+	TArray<int32> DrawOrder;
+	int32 BoxCount = 0;
+
+	/** Vide le lot en gardant la memoire allouee. */
+	void Reset();
+
+	/**
+	 * Prepare `MaxBoxes` volumes pour une camera.
+	 *
+	 * La matrice de vue et la focale sont calculees ici, une seule fois pour toute l'image :
+	 * c'est ce qui distingue le lot de `ProjectToScreen`, qui la reconstruit a chaque point.
+	 */
+	void Begin(const FScenoViewportCamera& Camera, const FVector2D& ViewportSize, double Fov,
+		int32 MaxBoxes);
+
+	/**
+	 * Ajoute un volume.
+	 * @return indice de la boite (`BoxCount` avant l'appel), ou `INDEX_NONE` si aucun coin n'est
+	 *         visible. La boite reste dans les tableaux : son indice est stable.
+	 */
+	int32 AddBox(const FVector& Position, const FRotator& Rotation, double WidthCm,
+		double DepthCm, double HeightCm, double FallbackSizeCm = 20.0);
+
+	/** Trie `DrawOrder` du plus loin au plus pres (tri stable par indice). */
+	void End();
+
+private:
+	ScenoViewport::FScenoScreenProjector Projector;
+	FVector CameraLocation = FVector::ZeroVector;
 };
 
 namespace ScenoPreview

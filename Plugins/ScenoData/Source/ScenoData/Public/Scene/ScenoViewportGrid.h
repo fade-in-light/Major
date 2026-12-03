@@ -41,6 +41,29 @@ namespace ScenoViewport
 	constexpr int32 MaxAutoHalfLines = 120;
 
 	/**
+	 * Projecteur precalcule (T12) : matrice de vue, focale et pixels par centimetre calcules une
+	 * seule fois pour une camera et une taille de viewport.
+	 *
+	 * `ProjectToScreen` reconstruit la matrice de vue a chaque point : sur 300 volumes (2400
+	 * points par image) c'est le poste de cout principal du viewport. Le projecteur donne
+	 * exactement le meme resultat, pour un cout constant par point.
+	 */
+	struct SCENODATA_API FScenoScreenProjector
+	{
+		FMatrix View = FMatrix::Identity;
+		FVector2D ViewportSize = FVector2D(1280.0, 720.0);
+		double FocalPixels = 0.0;
+		double PixelsPerCm = 0.0;
+		bool bOrtho = false;
+		bool bValid = false;
+
+		void Init(const FScenoViewportCamera& Camera, const FVector2D& InViewportSize, double Fov);
+
+		/** Projection d'un point ; false si le point est derriere la camera ou la vue invalide. */
+		bool Project(const FVector& World, FVector2D& OutScreen, double& OutDepth) const;
+	};
+
+	/**
 	 * Projette un point du monde en pixels ecran (origine en haut a gauche).
 	 * `OutDepth` est la profondeur camera en centimetres. Renvoie false si le point est derriere.
 	 */

@@ -1728,6 +1728,10 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 		return;
 	}
 
+	// T12 : une seule matrice de vue pour toute l'image (grille, guides, cables, volumes).
+	ScenoViewport::FScenoScreenProjector FrameProjector;
+	FrameProjector.Init(Camera, ViewportSize, ScenoViewport::DefaultFov);
+
 	const double TGridStart = FPlatformTime::Seconds();
 	FScenoGrid Grid;
 	const bool bDrawGridNow = bGridVisible && CVarScenoViewportDrawGrid.GetValueOnGameThread() != 0;
@@ -1822,10 +1826,8 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 		FVector2D GuideEnd;
 		double StartDepth = 0.0;
 		double EndDepth = 0.0;
-		if (ScenoViewport::ProjectToScreen(Camera, Guide.Start, ViewportSize,
-			ScenoViewport::DefaultFov, GuideStart, StartDepth)
-			&& ScenoViewport::ProjectToScreen(Camera, Guide.End, ViewportSize,
-				ScenoViewport::DefaultFov, GuideEnd, EndDepth)
+		if (FrameProjector.Project(Guide.Start, GuideStart, StartDepth)
+			&& FrameProjector.Project(Guide.End, GuideEnd, EndDepth)
 			&& StartDepth > ScenoViewport::NearClipCm && EndDepth > ScenoViewport::NearClipCm)
 		{
 			FCanvasLineItem Item(GuideStart, GuideEnd);
@@ -1844,8 +1846,8 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 			const FScenoViewportCable& Cable = Cables[CableIndex];
 			FVector2D StartScreen, EndScreen;
 			double StartDepth, EndDepth;
-			if (ScenoViewport::ProjectToScreen(Camera, Cable.Start, ViewportSize, ScenoViewport::DefaultFov, StartScreen, StartDepth)
-				&& ScenoViewport::ProjectToScreen(Camera, Cable.End, ViewportSize, ScenoViewport::DefaultFov, EndScreen, EndDepth)
+			if (FrameProjector.Project(Cable.Start, StartScreen, StartDepth)
+				&& FrameProjector.Project(Cable.End, EndScreen, EndDepth)
 				&& StartDepth > ScenoViewport::NearClipCm && EndDepth > ScenoViewport::NearClipCm)
 			{
 				FCanvasLineItem Item(StartScreen, EndScreen);
@@ -1869,8 +1871,8 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 			}
 			FVector2D StartScreen;
 			double Depth = 0.0;
-			if (ScenoViewport::ProjectToScreen(Camera, Fixture.Position, ViewportSize,
-				ScenoViewport::DefaultFov, StartScreen, Depth) && Depth > ScenoViewport::NearClipCm)
+			if (FrameProjector.Project(Fixture.Position, StartScreen, Depth)
+				&& Depth > ScenoViewport::NearClipCm)
 			{
 				FCanvasLineItem Preview(StartScreen, LastMousePosition);
 				Preview.SetColor(FLinearColor(1.0f, 0.95f, 0.25f, 0.85f));
@@ -1886,82 +1888,69 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 	LastVolumeCount = 0;
 	if (bPreview3DEnabled && CVarScenoViewportDrawVolumes.GetValueOnGameThread() != 0)
 	{
-		struct FPreviewDrawItem
+		// Le lot garde sa memoire d'une image a l'autre : plus d'allocation par fixture (T12).
+		VolumeBatch.Begin(Camera, ViewportSize, ScenoViewport::DefaultFov, Fixtures.Num());
+		for (const FScenoViewportFixture& Fixture : Fixtures)
 		{
-			FScenoPreviewProjectedBox Projected;
-			FLinearColor Color = FLinearColor::White;
-			FString Label;
-			double Distance = 0.0;
-			bool bSelected = false;
-		};
+			VolumeBatch.AddBox(Fixture.Position, Fixture.Rotation, Fixture.WidthCm,
+				Fixture.DepthCm, Fixture.HeightCm, Fixture.SizeCm);
+		}
+		// Du plus loin au plus pres : les volumes proches recouvrent les lointains.
+		VolumeBatch.End();
 
-		TArray<FPreviewDrawItem> Items;
-		Items.Reserve(Fixtures.Num());
-		for (int32 FixtureIndex = 0; FixtureIndex < Fixtures.Num(); ++FixtureIndex)
+		TArray<TPair<FVector2D, TPair<FString, FLinearColor>>> Labels;
+		Labels.Reserve(bLabelsVisible ? VolumeBatch.DrawOrder.Num() : 0);
+		const TArray<FIntPoint>& Edges = ScenoPreview::GetBoxEdges();
+		for (const int32 BoxIndex : VolumeBatch.DrawOrder)
 		{
-			const FScenoViewportFixture& Fixture = Fixtures[FixtureIndex];
-			const FScenoPreviewBox Box = ScenoPreview::MakeBox(Fixture.Position, Fixture.Rotation,
-				Fixture.WidthCm, Fixture.DepthCm, Fixture.HeightCm, Fixture.SizeCm);
-			FPreviewDrawItem Item;
-			if (!ScenoPreview::ProjectBox(Camera, ViewportSize, ScenoViewport::DefaultFov, Box, Item.Projected))
+			if (!Fixtures.IsValidIndex(BoxIndex))
 			{
 				continue;
 			}
-			Item.Color = Fixture.Color;
-			Item.Label = Fixture.Label;
-			Item.Distance = Item.Projected.CenterDistance;
-			Item.bSelected = FixtureIndex == SelectedFixtureIndex;
-			Items.Add(MoveTemp(Item));
-		}
-
-		// Du plus loin au plus pres : les volumes proches recouvrent les lointains.
-		Items.Sort([](const FPreviewDrawItem& A, const FPreviewDrawItem& B)
-		{
-			return A.Distance > B.Distance;
-		});
-
-		TArray<TPair<FVector2D, TPair<FString, FLinearColor>>> Labels;
-		Labels.Reserve(bLabelsVisible ? Items.Num() : 0);
-		const TArray<FIntPoint>& Edges = ScenoPreview::GetBoxEdges();
-		for (const FPreviewDrawItem& Item : Items)
-		{
-			const FLinearColor Base = Item.Color;
-			const FLinearColor EdgeColor = Item.bSelected
+			const FScenoViewportFixture& Fixture = Fixtures[BoxIndex];
+			const bool bSelected = BoxIndex == SelectedFixtureIndex;
+			const FLinearColor Base = Fixture.Color;
+			const FLinearColor EdgeColor = bSelected
 				? FLinearColor(1.0f, 0.92f, 0.2f, 1.0f)
 				: FLinearColor(0.35f + Base.R * 0.65f, 0.35f + Base.G * 0.65f,
 					0.35f + Base.B * 0.65f, 0.95f);
+			const int32 FirstCorner = BoxIndex * ScenoPreview::BoxCornerCount;
 			bool bAnyEdge = false;
 			for (const FIntPoint& Edge : Edges)
 			{
-				if (!Item.Projected.Depths.IsValidIndex(Edge.X) || !Item.Projected.Depths.IsValidIndex(Edge.Y)
-					|| Item.Projected.Depths[Edge.X] <= ScenoViewport::NearClipCm
-					|| Item.Projected.Depths[Edge.Y] <= ScenoViewport::NearClipCm)
+				const int32 CornerA = FirstCorner + Edge.X;
+				const int32 CornerB = FirstCorner + Edge.Y;
+				if (!VolumeBatch.CornerDepth.IsValidIndex(CornerA)
+					|| !VolumeBatch.CornerDepth.IsValidIndex(CornerB)
+					|| VolumeBatch.CornerDepth[CornerA] <= ScenoViewport::NearClipCm
+					|| VolumeBatch.CornerDepth[CornerB] <= ScenoViewport::NearClipCm)
 				{
 					continue;
 				}
-				FCanvasLineItem Line(Item.Projected.Corners[Edge.X], Item.Projected.Corners[Edge.Y]);
+				FCanvasLineItem Line(VolumeBatch.CornerScreen[CornerA], VolumeBatch.CornerScreen[CornerB]);
 				Line.SetColor(EdgeColor);
-				Line.LineThickness = Item.bSelected ? 2.0f : 1.0f;
+				Line.LineThickness = bSelected ? 2.0f : 1.0f;
 				Canvas->DrawItem(Line);
 				bAnyEdge = true;
 			}
 			if (bAnyEdge)
 			{
 				++LastVolumeCount;
-				if (bLabelsVisible && !Item.Label.IsEmpty())
+				if (bLabelsVisible && !Fixture.Label.IsEmpty())
 				{
 					Labels.Add(TPair<FVector2D, TPair<FString, FLinearColor>>(
-						Item.Projected.CenterScreen, TPair<FString, FLinearColor>(Item.Label, EdgeColor)));
+						VolumeBatch.CenterScreen[BoxIndex],
+						TPair<FString, FLinearColor>(Fixture.Label, EdgeColor)));
 				}
 			}
 		}
 
 		for (const TPair<FVector2D, TPair<FString, FLinearColor>>& Label : Labels)
 		{
-			FCanvasTextItem Item(Label.Key + FVector2D(6.0, -10.0), FText::FromString(Label.Value.Key),
+			FCanvasTextItem TextItem(Label.Key + FVector2D(6.0, -10.0), FText::FromString(Label.Value.Key),
 				GEngine->GetSmallFont(), Label.Value.Value);
-			Item.EnableShadow(FLinearColor(0.0f, 0.0f, 0.0f, 0.85f));
-			Canvas->DrawItem(Item);
+			TextItem.EnableShadow(FLinearColor(0.0f, 0.0f, 0.0f, 0.85f));
+			Canvas->DrawItem(TextItem);
 		}
 	}
 	LastPreviewMs = (FPlatformTime::Seconds() - TPreviewStart) * 1000.0;
@@ -1976,7 +1965,7 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 		}
 		FVector2D Screen;
 		double Depth;
-		if (ScenoViewport::ProjectToScreen(Camera, Fixture.Position, ViewportSize, ScenoViewport::DefaultFov, Screen, Depth)
+		if (FrameProjector.Project(Fixture.Position, Screen, Depth)
 			&& Depth > ScenoViewport::NearClipCm)
 		{
 			// Taille en pixels proportionnelle a SizeCm (15 cm -> 6 px).
@@ -2062,8 +2051,8 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 	{
 		FVector2D Screen;
 		double Depth;
-		if (ScenoViewport::ProjectToScreen(Camera, Fixtures[SelectedFixtureIndex].Position, ViewportSize,
-			ScenoViewport::DefaultFov, Screen, Depth) && Depth > ScenoViewport::NearClipCm)
+		if (FrameProjector.Project(Fixtures[SelectedFixtureIndex].Position, Screen, Depth)
+			&& Depth > ScenoViewport::NearClipCm)
 		{
 			// Cercle de selection (carre jaune plus grand).
 			const float PxSize = 12.0f;

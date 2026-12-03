@@ -7,6 +7,7 @@
 #include "Scene/ScenoViewportGrid.h"
 #include "Scene/ScenoViewportInput.h"
 #include "Scene/ScenoFrameStats.h"
+#include "Scene/ScenoPreview3D.h"
 #include "Scene/ScenoViewportModel.h"
 #include "Repo/ScenoDataTypes.h"
 #include "ViewportClient.h"
@@ -336,6 +337,8 @@ private:
 
 	/** Donnees de scene (E18). */
 	TArray<FScenoViewportFixture> Fixtures;
+	/** Lot de volumes projete, reutilise a chaque image (T12) : aucune allocation par fixture. */
+	FScenoPreviewBatch VolumeBatch;
 	TArray<FScenoViewportCable> Cables;
 
 	/** Salle active (T9). */

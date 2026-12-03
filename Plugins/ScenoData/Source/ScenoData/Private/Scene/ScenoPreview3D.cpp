@@ -111,6 +111,116 @@ bool ScenoPreview::ProjectBox(const FScenoViewportCamera& Camera, const FVector2
 	return OutProjected.VisibleCount > 0;
 }
 
+void FScenoPreviewBatch::Reset()
+{
+	BoxCount = 0;
+	CornerScreen.Reset();
+	CornerDepth.Reset();
+	CenterScreen.Reset();
+	CenterDistance.Reset();
+	DrawOrder.Reset();
+}
+
+void FScenoPreviewBatch::Begin(const FScenoViewportCamera& Camera,
+	const FVector2D& ViewportSize, double Fov, int32 MaxBoxes)
+{
+	const int32 Boxes = FMath::Max(0, MaxBoxes);
+	Reset();
+
+	// Une matrice de vue pour toute l'image, au lieu d'une par point.
+	Projector.Init(Camera, ViewportSize, Fov);
+	CameraLocation = ScenoViewport::CameraLocation(Camera);
+
+	// Une seule reservation : les images suivantes reutilisent la meme memoire.
+	const int32 Corners = Boxes * ScenoPreview::BoxCornerCount;
+	if (CornerScreen.Max() < Corners)
+	{
+		CornerScreen.Reserve(Corners);
+		CornerDepth.Reserve(Corners);
+	}
+	if (CenterScreen.Max() < Boxes)
+	{
+		CenterScreen.Reserve(Boxes);
+		CenterDistance.Reserve(Boxes);
+	}
+	DrawOrder.Reserve(Boxes);
+}
+
+int32 FScenoPreviewBatch::AddBox(const FVector& Position, const FRotator& Rotation,
+	double WidthCm, double DepthCm, double HeightCm, double FallbackSizeCm)
+{
+	const double Fallback = FallbackSizeCm > 0.0 ? FallbackSizeCm : 20.0;
+	const double Width = SanitizeDimension(WidthCm, Fallback);
+	const double Depth = SanitizeDimension(DepthCm, Width);
+	const double Height = SanitizeDimension(HeightCm, FMath::Max(Width * 1.25, 10.0));
+	const double HalfWidth = Width * 0.5;
+	const double HalfDepth = Depth * 0.5;
+	const double HalfHeight = Height * 0.5;
+
+	// Memes coins que `ScenoPreview::MakeBox`, sur la pile : aucune boite temporaire.
+	const FVector LocalCorners[ScenoPreview::BoxCornerCount] =
+	{
+		FVector(-HalfWidth, -HalfDepth, -HalfHeight),
+		FVector(HalfWidth, -HalfDepth, -HalfHeight),
+		FVector(HalfWidth, HalfDepth, -HalfHeight),
+		FVector(-HalfWidth, HalfDepth, -HalfHeight),
+		FVector(-HalfWidth, -HalfDepth, HalfHeight),
+		FVector(HalfWidth, -HalfDepth, HalfHeight),
+		FVector(HalfWidth, HalfDepth, HalfHeight),
+		FVector(-HalfWidth, HalfDepth, HalfHeight)
+	};
+
+	const int32 BoxIndex = BoxCount++;
+	const int32 FirstCorner = CornerScreen.AddUninitialized(ScenoPreview::BoxCornerCount);
+	CornerDepth.AddUninitialized(ScenoPreview::BoxCornerCount);
+	CenterScreen.Add(FVector2D::ZeroVector);
+	CenterDistance.Add(0.0);
+
+	int32 Visible = 0;
+	FVector2D Sum = FVector2D::ZeroVector;
+	for (int32 Corner = 0; Corner < ScenoPreview::BoxCornerCount; ++Corner)
+	{
+		const FVector World = Position + Rotation.RotateVector(LocalCorners[Corner])
+			+ FVector(0.0, 0.0, HalfHeight);
+		FVector2D Screen;
+		double CornerDepthValue = 0.0;
+		const bool bVisible = Projector.Project(World, Screen, CornerDepthValue)
+			&& CornerDepthValue > ScenoViewport::NearClipCm;
+		CornerScreen[FirstCorner + Corner] = bVisible ? Screen : FVector2D::ZeroVector;
+		CornerDepth[FirstCorner + Corner] = bVisible ? CornerDepthValue : 0.0;
+		if (bVisible)
+		{
+			Sum += Screen;
+			++Visible;
+		}
+	}
+
+	if (Visible == 0)
+	{
+		return INDEX_NONE;
+	}
+
+	const FVector Center = Position + FVector(0.0, 0.0, HalfHeight);
+	CenterScreen[BoxIndex] = Sum / static_cast<double>(Visible);
+	CenterDistance[BoxIndex] = (Center - CameraLocation).Size();
+	DrawOrder.Add(BoxIndex);
+	return BoxIndex;
+}
+
+void FScenoPreviewBatch::End()
+{
+	DrawOrder.Sort([this](const int32 A, const int32 B)
+	{
+		const double DistanceA = CenterDistance.IsValidIndex(A) ? CenterDistance[A] : 0.0;
+		const double DistanceB = CenterDistance.IsValidIndex(B) ? CenterDistance[B] : 0.0;
+		if (DistanceA != DistanceB)
+		{
+			return DistanceA > DistanceB;
+		}
+		return A < B;
+	});
+}
+
 double ScenoPreview::SuggestFocusDistance(const FScenoPreviewBox& Box)
 {
 	const double Largest = FMath::Max3(Box.WidthCm, Box.DepthCm, Box.HeightCm);
