@@ -166,6 +166,25 @@ FReply SScenoViewport::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& I
 		}
 	}
 
+	// Maj + W/Z/S/A/Q/D : deplace la fixture selectionnee dans le plan du sol.
+	if (InKeyEvent.IsShiftDown() && Client->GetSelectedFixtureIndex() >= 0)
+	{
+		const TCHAR MoveCh = InKeyEvent.GetCharacter();
+		if (MoveCh != 0)
+		{
+			FString MoveKey;
+			MoveKey.AppendChar(MoveCh);
+			if (Client->MoveSelectedByKey(MoveKey))
+			{
+				return FReply::Handled();
+			}
+		}
+		if (Client->MoveSelectedByKey(InKeyEvent.GetKey().ToString()))
+		{
+			return FReply::Handled();
+		}
+	}
+
 	// Robustesse aux dispositions non-QWERTY (AZERTY, QWERTZ...) : la touche physique qui
 	// produit une lettre donne un nom de touche different selon l'OS (ex. sur AZERTY, la
 	// touche marquee M est a la position de la virgule en QWERTY et UE l'envoie comme

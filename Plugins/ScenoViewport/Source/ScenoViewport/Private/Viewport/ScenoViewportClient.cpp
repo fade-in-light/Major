@@ -10,6 +10,7 @@
 #include "Repo/ScenoFixtureRepo.h"
 #include "Repo/ScenoCableRepo.h"
 #include "Binding/ScenoChangeBus.h"
+#include "Binding/ScenoUndoStack.h"
 #include "Db/ScenoDatabase.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -30,6 +31,27 @@ namespace
 	bool KeyIs(const FString& Key, const TCHAR* Name)
 	{
 		return Key == Name;
+	}
+
+	/** Valeurs completes d'une ligne fixture, pour qu'un undo/redo puisse la recreer. */
+	TMap<FName, FString> MakeFixtureCreatedValues(const FScenoFixture& Fixture)
+	{
+		TMap<FName, FString> Values;
+		Values.Add(TEXT("project_id"), Fixture.ProjectId);
+		Values.Add(TEXT("layer_id"), Fixture.LayerId);
+		Values.Add(TEXT("type_id"), Fixture.TypeId);
+		Values.Add(TEXT("dmx_mode"), Fixture.DmxMode);
+		Values.Add(TEXT("universe"), FString::FromInt(Fixture.Universe));
+		Values.Add(TEXT("address"), FString::FromInt(Fixture.Address));
+		Values.Add(TEXT("pos_x"), FString::SanitizeFloat(Fixture.Location.X));
+		Values.Add(TEXT("pos_y"), FString::SanitizeFloat(Fixture.Location.Y));
+		Values.Add(TEXT("pos_z"), FString::SanitizeFloat(Fixture.Location.Z));
+		Values.Add(TEXT("rot_pitch"), FString::SanitizeFloat(Fixture.Rotation.Pitch));
+		Values.Add(TEXT("rot_yaw"), FString::SanitizeFloat(Fixture.Rotation.Yaw));
+		Values.Add(TEXT("rot_roll"), FString::SanitizeFloat(Fixture.Rotation.Roll));
+		Values.Add(TEXT("circuit_id"), Fixture.CircuitId);
+		Values.Add(TEXT("meta_json"), Fixture.MetaJson);
+		return Values;
 	}
 }
 
@@ -217,8 +239,22 @@ void FScenoViewportClient::SetDatabase(FScenoDatabase* InDatabase, const FString
 
 	Database = InDatabase;
 	ProjectId = InProjectId;
-	ChangeBus = InBus;
-	ClearHistory();
+
+	// L'historique vient de ScenoData : le viewport ne maintient plus sa propre pile.
+	UndoStack.Reset();
+	OwnedBus.Reset();
+	ActiveBus = InBus;
+	if (Database != nullptr && Database->IsOpen())
+	{
+		if (ActiveBus == nullptr)
+		{
+			OwnedBus = MakeUnique<FScenoChangeBus>();
+			ActiveBus = OwnedBus.Get();
+		}
+		UndoStack = MakeUnique<FScenoUndoStack>(*Database, *ActiveBus);
+	}
+
+	ChangeBus = ActiveBus;
 
 	// Abonnement au nouveau bus pour le rafraichissement automatique.
 	if (ChangeBus != nullptr)
@@ -368,67 +404,112 @@ bool FScenoViewportClient::IsSceneEditable() const
 
 void FScenoViewportClient::ClearHistory()
 {
-	UndoHistory.Reset();
-	RedoHistory.Reset();
-}
-
-void FScenoViewportClient::SetHistoryLimit(int32 InLimit)
-{
-	HistoryLimit = FMath::Clamp(InLimit, 1, 500);
-	while (UndoHistory.Num() > HistoryLimit)
+	if (UndoStack.IsValid())
 	{
-		UndoHistory.RemoveAt(0);
+		UndoStack->Clear();
 	}
 }
 
-void FScenoViewportClient::PushHistory(const FString& Description, TFunction<bool()> UndoFn,
-	TFunction<bool()> RedoFn)
+bool FScenoViewportClient::CanUndo() const
 {
-	FHistoryAction Action;
-	Action.Description = Description;
-	Action.UndoFn = MoveTemp(UndoFn);
-	Action.RedoFn = MoveTemp(RedoFn);
-	UndoHistory.Add(MoveTemp(Action));
-	RedoHistory.Reset();
-	while (UndoHistory.Num() > HistoryLimit)
-	{
-		UndoHistory.RemoveAt(0);
-	}
+	return UndoStack.IsValid() && UndoStack->CanUndo();
+}
+
+bool FScenoViewportClient::CanRedo() const
+{
+	return UndoStack.IsValid() && UndoStack->CanRedo();
+}
+
+int32 FScenoViewportClient::GetUndoCount() const
+{
+	return UndoStack.IsValid() ? UndoStack->NumUndo() : 0;
+}
+
+int32 FScenoViewportClient::GetRedoCount() const
+{
+	return UndoStack.IsValid() ? UndoStack->NumRedo() : 0;
 }
 
 bool FScenoViewportClient::Undo()
 {
-	if (!IsSceneEditable() || UndoHistory.Num() == 0)
+	if (!IsSceneEditable() || !UndoStack.IsValid())
 	{
 		return false;
 	}
 
-	FHistoryAction Action = MoveTemp(UndoHistory.Last());
-	UndoHistory.Pop();
-	if (!Action.UndoFn || !Action.UndoFn())
+	FString Error;
+	bPublishingLocalChange = true;
+	const bool bUndone = UndoStack->Undo(Error);
+	bPublishingLocalChange = false;
+	if (!bUndone)
 	{
-		UndoHistory.Add(MoveTemp(Action));
 		return false;
 	}
-	RedoHistory.Add(MoveTemp(Action));
+	LoadScene();
 	return true;
 }
 
 bool FScenoViewportClient::Redo()
 {
-	if (!IsSceneEditable() || RedoHistory.Num() == 0)
+	if (!IsSceneEditable() || !UndoStack.IsValid())
 	{
 		return false;
 	}
 
-	FHistoryAction Action = MoveTemp(RedoHistory.Last());
-	RedoHistory.Pop();
-	if (!Action.RedoFn || !Action.RedoFn())
+	FString Error;
+	bPublishingLocalChange = true;
+	const bool bRedone = UndoStack->Redo(Error);
+	bPublishingLocalChange = false;
+	if (!bRedone)
 	{
-		RedoHistory.Add(MoveTemp(Action));
 		return false;
 	}
-	UndoHistory.Add(MoveTemp(Action));
+	LoadScene();
+	return true;
+}
+
+bool FScenoViewportClient::PublishLocalChangeSet(const FScenoChangeSet& ChangeSet)
+{
+	if (ActiveBus == nullptr)
+	{
+		return false;
+	}
+
+	// Le bus est synchrone : le drapeau evite que notre propre publication efface la pile.
+	bPublishingLocalChange = true;
+	const bool bPublished = ActiveBus->Publish(ChangeSet);
+	bPublishingLocalChange = false;
+	return bPublished;
+}
+
+bool FScenoViewportClient::RecordCreatedFixture(const FScenoFixture& Fixture)
+{
+	if (!UndoStack.IsValid() || Fixture.Id.IsEmpty())
+	{
+		return false;
+	}
+
+	FScenoChangeSet ChangeSet = FScenoChangeSet::Make(EScenoChangeOrigin::Viewport3D,
+		EScenoEntityKind::Fixture, Fixture.Revision);
+	ChangeSet.AddCreatedEntity(Fixture.Id, TArray<FScenoFieldChange>(),
+		MakeFixtureCreatedValues(Fixture));
+	UndoStack->Record(ChangeSet);
+	PublishLocalChangeSet(ChangeSet);
+	return true;
+}
+
+bool FScenoViewportClient::RecordDeletedFixture(const FScenoFixture& Fixture)
+{
+	if (!UndoStack.IsValid() || Fixture.Id.IsEmpty())
+	{
+		return false;
+	}
+
+	FScenoChangeSet ChangeSet = FScenoChangeSet::Make(EScenoChangeOrigin::Viewport3D,
+		EScenoEntityKind::Fixture, Fixture.Revision);
+	ChangeSet.AddRemovedEntity(Fixture.Id, MakeFixtureCreatedValues(Fixture));
+	UndoStack->Record(ChangeSet);
+	PublishLocalChangeSet(ChangeSet);
 	return true;
 }
 
@@ -450,50 +531,6 @@ void FScenoViewportClient::SelectFixtureById(const FString& Id)
 	SelectFixture(-1);
 }
 
-bool FScenoViewportClient::SetFixtureRotation(const FString& Id, const FRotator& InRotation)
-{
-	if (!IsSceneEditable())
-	{
-		return false;
-	}
-	FScenoFixtureRepo Repo(*Database);
-	FScenoFixture Fixture;
-	if (!Repo.GetById(Id, Fixture))
-	{
-		return false;
-	}
-	Fixture.Rotation = InRotation;
-	if (!Repo.Update(Fixture))
-	{
-		return false;
-	}
-	LoadScene();
-	SelectFixtureById(Id);
-	return true;
-}
-
-bool FScenoViewportClient::SetFixtureLocation(const FString& Id, const FVector& InLocation)
-{
-	if (!IsSceneEditable())
-	{
-		return false;
-	}
-	FScenoFixtureRepo Repo(*Database);
-	FScenoFixture Fixture;
-	if (!Repo.GetById(Id, Fixture))
-	{
-		return false;
-	}
-	Fixture.Location = InLocation;
-	if (!Repo.Update(Fixture))
-	{
-		return false;
-	}
-	LoadScene();
-	SelectFixtureById(Id);
-	return true;
-}
-
 void FScenoViewportClient::TogglePlacementMenu()
 {
 	bPlacementMenuOpen = !bPlacementMenuOpen;
@@ -509,7 +546,7 @@ void FScenoViewportClient::TogglePlacementMenu()
 
 bool FScenoViewportClient::PlaceFixture(const FVector& Position)
 {
-	if (!IsSceneEditable() || PlacementTypeId.IsEmpty())
+	if (!IsSceneEditable() || !UndoStack.IsValid() || PlacementTypeId.IsEmpty())
 	{
 		return false;
 	}
@@ -529,35 +566,8 @@ bool FScenoViewportClient::PlaceFixture(const FVector& Position)
 		return false;
 	}
 
+	RecordCreatedFixture(Fixture);
 	LoadScene();
-
-	// La ligne inseree est capturee : l'annulation la supprime, le retablissement la recree.
-	FScenoFixture Row = Fixture;
-	const FString PreviousSelection = GetSelectedFixtureId();
-	PushHistory(TEXT("Placer une fixture"),
-		[this, Row, PreviousSelection]()
-		{
-			FScenoFixtureRepo UndoRepo(*Database);
-			if (!UndoRepo.Delete(Row.Id))
-			{
-				return false;
-			}
-			LoadScene();
-			SelectFixtureById(PreviousSelection);
-			return true;
-		},
-		[this, Row, PreviousSelection]()
-		{
-			FScenoFixture Copy = Row;
-			FScenoFixtureRepo RedoRepo(*Database);
-			if (!RedoRepo.Insert(Copy))
-			{
-				return false;
-			}
-			LoadScene();
-			SelectFixtureById(PreviousSelection);
-			return true;
-		});
 	return true;
 }
 
@@ -581,13 +591,12 @@ bool FScenoViewportClient::DuplicateSelected()
 	{
 		return false;
 	}
-	if (!IsSceneEditable())
+	if (!IsSceneEditable() || !UndoStack.IsValid())
 	{
 		return false;
 	}
 
 	const FScenoViewportFixture& Src = Fixtures[SelectedFixtureIndex];
-	const FString PreviousSelection = GetSelectedFixtureId();
 
 	FScenoFixture Fixture;
 	FScenoFixtureRepo Repo(*Database);
@@ -604,34 +613,10 @@ bool FScenoViewportClient::DuplicateSelected()
 		return false;
 	}
 
+	const FString NewFixtureId = Fixture.Id;
+	RecordCreatedFixture(Fixture);
 	LoadScene();
-	SelectFixtureById(Fixture.Id);
-
-	FScenoFixture Row = Fixture;
-	PushHistory(TEXT("Dupliquer une fixture"),
-		[this, Row, PreviousSelection]()
-		{
-			FScenoFixtureRepo UndoRepo(*Database);
-			if (!UndoRepo.Delete(Row.Id))
-			{
-				return false;
-			}
-			LoadScene();
-			SelectFixtureById(PreviousSelection);
-			return true;
-		},
-		[this, Row]()
-		{
-			FScenoFixture Copy = Row;
-			FScenoFixtureRepo RedoRepo(*Database);
-			if (!RedoRepo.Insert(Copy))
-			{
-				return false;
-			}
-			LoadScene();
-			SelectFixtureById(Copy.Id);
-			return true;
-		});
+	SelectFixtureById(NewFixtureId);
 	return true;
 }
 
@@ -641,7 +626,7 @@ bool FScenoViewportClient::RotateSelected(float DeltaDegres)
 	{
 		return false;
 	}
-	if (!IsSceneEditable())
+	if (!IsSceneEditable() || !UndoStack.IsValid())
 	{
 		return false;
 	}
@@ -669,19 +654,27 @@ bool FScenoViewportClient::RotateSelected(float DeltaDegres)
 		{
 			return false;
 		}
+		NewRev = Fixture.Revision + 1;
 	}
+
+	FScenoChangeSet ChangeSet = FScenoChangeSet::Make(EScenoChangeOrigin::Viewport3D,
+		EScenoEntityKind::Fixture, NewRev);
+	TArray<FScenoFieldChange> Changes;
+	Changes.Add(FScenoFieldChange(TEXT("rot_yaw"),
+		FString::SanitizeFloat(OldRotation.Yaw), FString::SanitizeFloat(NewRotation.Yaw)));
+	ChangeSet.AddEntity(FixtureId, MoveTemp(Changes));
+	UndoStack->Record(ChangeSet);
+	PublishLocalChangeSet(ChangeSet);
 
 	LoadScene();
 	SelectFixtureById(FixtureId);
-	PushHistory(TEXT("Tourner une fixture"),
-		[this, FixtureId, OldRotation]() { return SetFixtureRotation(FixtureId, OldRotation); },
-		[this, FixtureId, NewRotation]() { return SetFixtureRotation(FixtureId, NewRotation); });
 	return true;
 }
 
 bool FScenoViewportClient::MoveSelected(const FVector& Delta)
 {
-	if (SelectedFixtureIndex < 0 || SelectedFixtureIndex >= Fixtures.Num() || !IsSceneEditable())
+	if (SelectedFixtureIndex < 0 || SelectedFixtureIndex >= Fixtures.Num() || !IsSceneEditable()
+		|| !UndoStack.IsValid())
 	{
 		return false;
 	}
@@ -691,19 +684,82 @@ bool FScenoViewportClient::MoveSelected(const FVector& Delta)
 	const FVector OldLocation = Src.Position;
 	const FVector NewLocation = OldLocation + Delta;
 
-	if (!SetFixtureLocation(FixtureId, NewLocation))
+	FScenoFixture Fixture;
+	FScenoFixtureRepo Repo(*Database);
+	if (!Repo.GetById(FixtureId, Fixture))
 	{
 		return false;
 	}
-	PushHistory(TEXT("Deplacer une fixture"),
-		[this, FixtureId, OldLocation]() { return SetFixtureLocation(FixtureId, OldLocation); },
-		[this, FixtureId, NewLocation]() { return SetFixtureLocation(FixtureId, NewLocation); });
+	Fixture.Location = NewLocation;
+	if (!Repo.Update(Fixture))
+	{
+		return false;
+	}
+
+	FScenoChangeSet ChangeSet = FScenoChangeSet::Make(EScenoChangeOrigin::Viewport3D,
+		EScenoEntityKind::Fixture, Fixture.Revision + 1);
+	TArray<FScenoFieldChange> Changes;
+	Changes.Add(FScenoFieldChange(TEXT("pos_x"),
+		FString::SanitizeFloat(OldLocation.X), FString::SanitizeFloat(NewLocation.X)));
+	Changes.Add(FScenoFieldChange(TEXT("pos_y"),
+		FString::SanitizeFloat(OldLocation.Y), FString::SanitizeFloat(NewLocation.Y)));
+	Changes.Add(FScenoFieldChange(TEXT("pos_z"),
+		FString::SanitizeFloat(OldLocation.Z), FString::SanitizeFloat(NewLocation.Z)));
+	ChangeSet.AddEntity(FixtureId, MoveTemp(Changes));
+	UndoStack->Record(ChangeSet);
+	PublishLocalChangeSet(ChangeSet);
+
+	LoadScene();
+	SelectFixtureById(FixtureId);
 	return true;
+}
+
+bool FScenoViewportClient::MoveSelectedByKey(const FString& KeyName, float StepCm)
+{
+	if (StepCm <= 0.0f)
+	{
+		return false;
+	}
+
+	// Deplacement dans le plan du sol, relatif a la camera : W avance, D va a droite.
+	FVector Forward = ScenoViewport::CameraDirection(Camera);
+	Forward.Z = 0.0;
+	if (!Forward.Normalize())
+	{
+		return false;
+	}
+	const FVector Right = FVector::CrossProduct(FVector::UpVector, Forward).GetSafeNormal();
+
+	const FString Key = KeyName.ToLower();
+	FVector Delta = FVector::ZeroVector;
+	if (KeyIs(Key, TEXT("w")) || KeyIs(Key, TEXT("z")))
+	{
+		Delta = Forward * StepCm;
+	}
+	else if (KeyIs(Key, TEXT("s")))
+	{
+		Delta = -Forward * StepCm;
+	}
+	else if (KeyIs(Key, TEXT("d")))
+	{
+		Delta = Right * StepCm;
+	}
+	else if (KeyIs(Key, TEXT("a")) || KeyIs(Key, TEXT("q")))
+	{
+		Delta = -Right * StepCm;
+	}
+	else
+	{
+		return false;
+	}
+
+	return MoveSelected(Delta);
 }
 
 bool FScenoViewportClient::DeleteSelected()
 {
-	if (SelectedFixtureIndex < 0 || SelectedFixtureIndex >= Fixtures.Num() || !IsSceneEditable())
+	if (SelectedFixtureIndex < 0 || SelectedFixtureIndex >= Fixtures.Num() || !IsSceneEditable()
+		|| !UndoStack.IsValid())
 	{
 		return false;
 	}
@@ -719,34 +775,9 @@ bool FScenoViewportClient::DeleteSelected()
 	{
 		return false;
 	}
-	const FString PreviousSelection = GetSelectedFixtureId();
+	RecordDeletedFixture(RepoFixture);
 	LoadScene();
-
-	FScenoFixture Row = RepoFixture;
-	PushHistory(TEXT("Supprimer une fixture"),
-		[this, Row, PreviousSelection]()
-		{
-			FScenoFixture Copy = Row;
-			FScenoFixtureRepo UndoRepo(*Database);
-			if (!UndoRepo.Insert(Copy))
-			{
-				return false;
-			}
-			LoadScene();
-			SelectFixtureById(PreviousSelection);
-			return true;
-		},
-		[this, Row]()
-		{
-			FScenoFixtureRepo RedoRepo(*Database);
-			if (!RedoRepo.Delete(Row.Id))
-			{
-				return false;
-			}
-			LoadScene();
-			SelectFixture(-1);
-			return true;
-		});
+	SelectFixture(-1);
 	return true;
 }
 
@@ -795,8 +826,12 @@ void FScenoViewportClient::OnChangeSetReceived(const FScenoChangeSet& ChangeSet)
 		|| ChangeSet.Kind == EScenoEntityKind::Project
 		|| ChangeSet.Kind == EScenoEntityKind::Layer)
 	{
-		// Une modification externe invalide les commandes en attente.
-		ClearHistory();
+		// Une modification externe invalide les commandes en attente ; nos propres
+		// publications (actions et undo/redo) laissent la pile intacte.
+		if (!bPublishingLocalChange)
+		{
+			ClearHistory();
+		}
 		LoadScene();
 	}
 }

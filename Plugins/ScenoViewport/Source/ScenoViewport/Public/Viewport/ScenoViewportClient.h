@@ -3,7 +3,6 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Templates/Function.h"
 #include "Scene/ScenoViewportGrid.h"
 #include "Scene/ScenoViewportInput.h"
 #include "Scene/ScenoFrameStats.h"
@@ -15,6 +14,7 @@ class FCanvas;
 class FScenoDatabase;
 class FScenoViewportCameraRepo;
 class FScenoChangeBus;
+class FScenoUndoStack;
 struct FScenoChangeSet;
 class FViewport;
 
@@ -138,16 +138,17 @@ public:
 	bool Undo();
 	/** Retablit la derniere action annulee. */
 	bool Redo();
-	bool CanUndo() const { return UndoHistory.Num() > 0; }
-	bool CanRedo() const { return RedoHistory.Num() > 0; }
-	int32 GetUndoCount() const { return UndoHistory.Num(); }
-	int32 GetRedoCount() const { return RedoHistory.Num(); }
+	bool CanUndo() const;
+	bool CanRedo() const;
+	int32 GetUndoCount() const;
+	int32 GetRedoCount() const;
 	/** Efface l'historique (changement de projet ou rechargement externe). */
 	void ClearHistory();
-	void SetHistoryLimit(int32 InLimit);
 
 	/** Deplace la fixture selectionnee de Delta (cm). */
 	bool MoveSelected(const FVector& Delta);
+	/** Deplace la fixture selectionnee selon une touche (W/Z/S/A/Q/D), en pas de StepCm. */
+	bool MoveSelectedByKey(const FString& KeyName, float StepCm = 10.0f);
 	/** Supprime la fixture selectionnee. */
 	bool DeleteSelected();
 
@@ -179,14 +180,6 @@ public:
 	const FScenoFrameStats& GetFrameStats() const { return FrameStats; }
 
 private:
-	/** Une action annulable : deux fonctions capables de rejouer l'etat precedent/suivant. */
-	struct FHistoryAction
-	{
-		FString Description;
-		TFunction<bool()> UndoFn;
-		TFunction<bool()> RedoFn;
-	};
-
 	/** Etat des touches de vol libre. */
 	struct FKeyState
 	{
@@ -228,19 +221,20 @@ private:
 	/** Positions ecran des items du menu de placement (pour clic). */
 	TArray<FVector2D> MenuItemScreenPos;
 
-	/** Historique d'edition (T1). */
-	TArray<FHistoryAction> UndoHistory;
-	TArray<FHistoryAction> RedoHistory;
-	int32 HistoryLimit = 50;
 	/** Id de la fixture selectionnee (survit aux rechargements qui reordonnent la liste). */
 	FString SelectedFixtureId;
 
+	/** Historique unifie de ScenoData (T1) : le viewport ne maintient pas sa propre pile. */
+	TUniquePtr<FScenoChangeBus> OwnedBus;
+	TUniquePtr<FScenoUndoStack> UndoStack;
+	FScenoChangeBus* ActiveBus = nullptr;
+	bool bPublishingLocalChange = false;
+
 	bool IsSceneEditable() const;
-	FString GetSelectedFixtureId() const { return SelectedFixtureId; }
 	void SelectFixtureById(const FString& Id);
-	bool SetFixtureRotation(const FString& Id, const FRotator& InRotation);
-	bool SetFixtureLocation(const FString& Id, const FVector& InLocation);
-	void PushHistory(const FString& Description, TFunction<bool()> UndoFn, TFunction<bool()> RedoFn);
+	bool PublishLocalChangeSet(const FScenoChangeSet& ChangeSet);
+	bool RecordCreatedFixture(const FScenoFixture& Fixture);
+	bool RecordDeletedFixture(const FScenoFixture& Fixture);
 
 	/** Depot facultatif : sans lui la camera ne vit qu'en memoire. */
 	FScenoViewportCameraRepo* CameraRepoRaw = nullptr;

@@ -547,13 +547,79 @@ bool FScenoViewportUndoRedoTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("nouvelle fixture"), Client.PlaceFixture(FVector(300.0, 300.0, 0.0)));
 	TestFalse(TEXT("redo efface par une nouvelle action"), Client.CanRedo());
 
-	// --- limite d'historique ------------------------------------------------
-	Client.ClearHistory();
-	Client.SetHistoryLimit(2);
-	TestTrue(TEXT("placement limite 1"), Client.PlaceFixture(FVector(400.0, 0.0, 0.0)));
-	TestTrue(TEXT("placement limite 2"), Client.PlaceFixture(FVector(500.0, 0.0, 0.0)));
-	TestTrue(TEXT("placement limite 3"), Client.PlaceFixture(FVector(600.0, 0.0, 0.0)));
-	TestEqual(TEXT("historique borne"), Client.GetUndoCount(), 2);
+	Database.Close();
+	IFileManager::Get().DeleteDirectory(*Directory, false, true);
+	return true;
+}
+
+// ---------------------------------------------------------------------------
+// Sceno.Viewport.MoveShortcut — Maj + W/Z/S/A/Q/D deplace la selection.
+// ---------------------------------------------------------------------------
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FScenoViewportMoveShortcutTest, "Sceno.Viewport.MoveShortcut",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FScenoViewportMoveShortcutTest::RunTest(const FString& Parameters)
+{
+	const FString Directory = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Automation"),
+		TEXT("ScenoViewportMoveShortcut"));
+	IFileManager::Get().MakeDirectory(*Directory, true);
+	const FString DatabasePath = FPaths::Combine(Directory, TEXT("shortcut.db"));
+	IFileManager::Get().Delete(*DatabasePath, false, true);
+
+	FScenoDatabase Database;
+	FString Error;
+	if (!TestTrue(TEXT("base ouverte"), Database.Open(DatabasePath, Error)))
+	{
+		IFileManager::Get().DeleteDirectory(*Directory, false, true);
+		return false;
+	}
+
+	FScenoProjectRepo Projects(Database);
+	FScenoProject Project;
+	Project.Name = TEXT("Projet raccourci");
+	if (!TestTrue(TEXT("projet cree"), Projects.Create(Project)))
+	{
+		Database.Close();
+		IFileManager::Get().DeleteDirectory(*Directory, false, true);
+		return false;
+	}
+
+	FScenoFixtureTypeRow Type;
+	Type.Id = TEXT("type.shortcut");
+	Type.Name = TEXT("Fixture raccourci");
+	Type.Manufacturer = TEXT("Sceno");
+	Type.Footprint = 16;
+	FScenoFixtureRepo Fixtures(Database);
+	if (!TestTrue(TEXT("type cree"), Fixtures.UpsertType(Type)))
+	{
+		Database.Close();
+		IFileManager::Get().DeleteDirectory(*Directory, false, true);
+		return false;
+	}
+
+	FScenoViewportClient Client;
+	Client.SetViewportSize(FVector2D(1280.0, 720.0));
+	Client.SetDatabase(&Database, Project.Id, nullptr);
+	Client.SetCamera(ScenoViewport::MakeDefault());
+	Client.SetPlacementTypeId(TEXT("type.shortcut"));
+	TestTrue(TEXT("fixture placee"), Client.PlaceFixture(FVector(100.0, 100.0, 0.0)));
+	Client.SelectFixture(0);
+
+	const FVector Start = Client.GetFixtures()[0].Position;
+	TestTrue(TEXT("D deplace a droite"), Client.MoveSelectedByKey(TEXT("d"), 10.0f));
+	TestEqual(TEXT("D change Y"), Client.GetFixtures()[0].Position.Y, Start.Y + 10.0, 1e-3);
+	TestEqual(TEXT("D ne change pas X"), Client.GetFixtures()[0].Position.X, Start.X, 1e-3);
+	TestTrue(TEXT("undo du raccourci"), Client.Undo());
+	TestEqual(TEXT("undo restaure la position"), Client.GetFixtures()[0].Position.Y, Start.Y, 1e-3);
+	TestTrue(TEXT("redo du raccourci"), Client.Redo());
+	TestEqual(TEXT("redo reapplique la position"), Client.GetFixtures()[0].Position.Y,
+		Start.Y + 10.0, 1e-3);
+
+	TestTrue(TEXT("Z avance (AZERTY)"), Client.MoveSelectedByKey(TEXT("z"), 10.0f));
+	TestEqual(TEXT("Z change X"), Client.GetFixtures()[0].Position.X, Start.X + 10.0, 1e-3);
+	TestTrue(TEXT("Q va a gauche (AZERTY)"), Client.MoveSelectedByKey(TEXT("q"), 10.0f));
+	TestEqual(TEXT("Q revient en Y"), Client.GetFixtures()[0].Position.Y, Start.Y, 1e-3);
+	TestFalse(TEXT("touche sans deplacement ignoree"), Client.MoveSelectedByKey(TEXT("x"), 10.0f));
 
 	Database.Close();
 	IFileManager::Get().DeleteDirectory(*Directory, false, true);
