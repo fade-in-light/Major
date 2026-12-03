@@ -9,6 +9,10 @@
 #include "Repo/ScenoViewportCameraRepo.h"
 #include "Repo/ScenoFixtureRepo.h"
 #include "Repo/ScenoCableRepo.h"
+#include "Repo/ScenoTypeModes.h"
+#include "Patch/ScenoPatchAllocator.h"
+#include "Scene/ScenoCableCommands.h"
+#include "Scene/ScenoCabling.h"
 #include "Binding/ScenoChangeBus.h"
 #include "Binding/ScenoUndoStack.h"
 #include "Db/ScenoDatabase.h"
@@ -57,6 +61,33 @@ namespace
 		Lines.Add(FString::Printf(TEXT("Connecteurs : %s"),
 			Type.Connectors.IsEmpty() ? TEXT("non renseignes") : *Type.Connectors));
 		return Lines;
+	}
+
+	double DistanceToSegment2D(const FVector2D& Point, const FVector2D& A, const FVector2D& B)
+	{
+		const FVector2D Segment = B - A;
+		const double LengthSquared = Segment.SizeSquared();
+		if (LengthSquared <= 1e-9)
+		{
+			return FVector2D::Distance(Point, A);
+		}
+		const double T = FMath::Clamp(FVector2D::DotProduct(Point - A, Segment) / LengthSquared, 0.0, 1.0);
+		return FVector2D::Distance(Point, A + Segment * T);
+	}
+
+	FLinearColor CableColor(const FString& Connector)
+	{
+		switch (ScenoCabling::ConnectorKind(Connector))
+		{
+		case EScenoConnectorKind::Dmx:
+			return FLinearColor(0.25f, 0.75f, 1.0f, 0.95f);
+		case EScenoConnectorKind::Power:
+			return FLinearColor(1.0f, 0.45f, 0.20f, 0.95f);
+		case EScenoConnectorKind::Network:
+			return FLinearColor(0.35f, 0.95f, 0.55f, 0.95f);
+		default:
+			return FLinearColor(0.75f, 0.75f, 0.80f, 0.90f);
+		}
 	}
 
 	/** Valeurs completes d'une ligne fixture, pour qu'un undo/redo puisse la recreer. */
@@ -289,8 +320,8 @@ void FScenoViewportClient::SetDatabase(FScenoDatabase* InDatabase, const FString
 			FScenoChangeDelegate::FDelegate::CreateRaw(this, &FScenoViewportClient::OnChangeSetReceived));
 	}
 
-	LoadScene();
 	LoadFixtureTypes();
+	LoadScene();
 }
 
 void FScenoViewportClient::LoadScene()
@@ -324,6 +355,16 @@ void FScenoViewportClient::LoadScene()
 		VF.Universe = DbFixtures[i].Universe;
 		VF.Address = DbFixtures[i].Address;
 		VF.DmxMode = DbFixtures[i].DmxMode;
+		FScenoFixtureTypeRow Type;
+		if (FindFixtureType(DbFixtures[i].TypeId, Type))
+		{
+			VF.Footprint = ScenoTypeModes::ResolveFootprint(Type.ModesJson, DbFixtures[i].DmxMode,
+				Type.Footprint);
+		}
+		if (VF.Footprint <= 0)
+		{
+			VF.Footprint = 1;
+		}
 
 		// Couleur et taille depuis MetaJson, avec repli sur le TypeId pour la couleur.
 		FLinearColor ParsedColor = FLinearColor::White;
@@ -355,9 +396,15 @@ void FScenoViewportClient::LoadScene()
 		if (FromIdx != nullptr && ToIdx != nullptr)
 		{
 			FScenoViewportCable VC;
+			VC.Id = DbCable.Id;
+			VC.FromFixture = DbCable.FromFixture;
+			VC.ToFixture = DbCable.ToFixture;
+			VC.Connector = DbCable.Connector;
+			VC.LengthM = DbCable.LengthM;
+			VC.Notes = DbCable.Notes;
 			VC.Start = ViewportFixtures[*FromIdx].Position;
 			VC.End = ViewportFixtures[*ToIdx].Position;
-			VC.Color = FLinearColor(0.6f, 0.6f, 0.6f, 0.7f);
+			VC.Color = CableColor(DbCable.Connector);
 			ViewportCables.Add(VC);
 		}
 	}
@@ -382,6 +429,22 @@ void FScenoViewportClient::LoadScene()
 			SelectedFixtureId.Empty();
 		}
 	}
+	SelectedCableIndex = -1;
+	if (!SelectedCableId.IsEmpty())
+	{
+		for (int32 i = 0; i < Cables.Num(); ++i)
+		{
+			if (Cables[i].Id == SelectedCableId)
+			{
+				SelectedCableIndex = i;
+				break;
+			}
+		}
+		if (SelectedCableIndex < 0)
+		{
+			SelectedCableId.Empty();
+		}
+	}
 }
 
 void FScenoViewportClient::ClearScene()
@@ -393,6 +456,11 @@ void FScenoViewportClient::ClearScene()
 	PlacementTypeId.Empty();
 	SelectedFixtureIndex = -1;
 	SelectedFixtureId.Empty();
+	SelectedCableIndex = -1;
+	SelectedCableId.Empty();
+	bCableMode = false;
+	PendingCableFromId.Empty();
+	LastActionMessage.Empty();
 	ClearHistory();
 }
 
@@ -755,12 +823,206 @@ void FScenoViewportClient::SelectFixture(int32 Index)
 	{
 		SelectedFixtureIndex = Index;
 		SelectedFixtureId = Fixtures[Index].Id;
+		SelectedCableIndex = -1;
+		SelectedCableId.Empty();
 	}
 	else
 	{
 		SelectedFixtureIndex = -1;
 		SelectedFixtureId.Empty();
 	}
+}
+
+void FScenoViewportClient::SelectCable(int32 Index)
+{
+	if (Index >= 0 && Index < Cables.Num())
+	{
+		SelectedCableIndex = Index;
+		SelectedCableId = Cables[Index].Id;
+		SelectedFixtureIndex = -1;
+		SelectedFixtureId.Empty();
+	}
+	else
+	{
+		SelectedCableIndex = -1;
+		SelectedCableId.Empty();
+	}
+}
+
+void FScenoViewportClient::SelectCableById(const FString& Id)
+{
+	if (Id.IsEmpty())
+	{
+		SelectCable(-1);
+		return;
+	}
+	for (int32 Index = 0; Index < Cables.Num(); ++Index)
+	{
+		if (Cables[Index].Id == Id)
+		{
+			SelectCable(Index);
+			return;
+		}
+	}
+	SelectCable(-1);
+}
+
+bool FScenoViewportClient::BeginCableFromSelected()
+{
+	if (!Fixtures.IsValidIndex(SelectedFixtureIndex))
+	{
+		return false;
+	}
+	SelectCable(-1);
+	PendingCableFromId = Fixtures[SelectedFixtureIndex].Id;
+	bCableMode = true;
+	return true;
+}
+
+void FScenoViewportClient::CancelCable()
+{
+	bCableMode = false;
+	PendingCableFromId.Empty();
+}
+
+bool FScenoViewportClient::CreateCableBetween(int32 FromIndex, int32 ToIndex,
+	const FString& Connector, FString& OutError)
+{
+	OutError.Reset();
+	if (!IsSceneEditable() || !UndoStack.IsValid() || ActiveBus == nullptr)
+	{
+		OutError = TEXT("viewport non branche sur un projet editable");
+		return false;
+	}
+	if (!Fixtures.IsValidIndex(FromIndex) || !Fixtures.IsValidIndex(ToIndex))
+	{
+		OutError = TEXT("fixture d'extremite introuvable");
+		return false;
+	}
+	if (FromIndex == ToIndex)
+	{
+		OutError = TEXT("un cable ne relie pas une fixture a elle-meme");
+		return false;
+	}
+	if (Connector.TrimStartAndEnd().IsEmpty())
+	{
+		OutError = TEXT("connecteur vide");
+		return false;
+	}
+
+	FScenoCable Cable;
+	Cable.ProjectId = ProjectId;
+	Cable.FromFixture = Fixtures[FromIndex].Id;
+	Cable.ToFixture = Fixtures[ToIndex].Id;
+	Cable.Connector = Connector;
+
+	FScenoCableCommands Commands(*Database, *ActiveBus);
+	Commands.SetUndoStack(UndoStack.Get());
+
+	// La publication du cable est locale : elle ne doit pas vider la pile d'undo.
+	bPublishingLocalChange = true;
+	const EScenoCommandStatus Status = Commands.CreateCable(Cable,
+		EScenoChangeOrigin::Viewport3D, OutError);
+	bPublishingLocalChange = false;
+
+	if (Status != EScenoCommandStatus::Applied)
+	{
+		return false;
+	}
+
+	SelectedCableId = Cable.Id;
+	bCableMode = false;
+	PendingCableFromId.Empty();
+	LoadScene();
+	return true;
+}
+
+bool FScenoViewportClient::DeleteSelectedCable()
+{
+	if (!IsSceneEditable() || !UndoStack.IsValid() || ActiveBus == nullptr || SelectedCableId.IsEmpty())
+	{
+		return false;
+	}
+
+	FScenoCableCommands Commands(*Database, *ActiveBus);
+	Commands.SetUndoStack(UndoStack.Get());
+	FString Error;
+	bPublishingLocalChange = true;
+	const EScenoCommandStatus Status = Commands.DeleteCable(SelectedCableId,
+		EScenoChangeOrigin::Viewport3D, Error);
+	bPublishingLocalChange = false;
+	if (Status != EScenoCommandStatus::Applied)
+	{
+		return false;
+	}
+
+	SelectedCableId.Empty();
+	SelectedCableIndex = -1;
+	LoadScene();
+	return true;
+}
+
+TArray<FString> FScenoViewportClient::GetDmxConflicts() const
+{
+	TArray<FScenoPatchSlot> Slots;
+	Slots.Reserve(Fixtures.Num());
+	for (const FScenoViewportFixture& Fixture : Fixtures)
+	{
+		FScenoPatchSlot Slot;
+		Slot.FixtureId = Fixture.Id;
+		Slot.Universe = Fixture.Universe;
+		Slot.Address = Fixture.Address;
+		Slot.Footprint = Fixture.Footprint > 0 ? Fixture.Footprint : 1;
+		Slots.Add(Slot);
+	}
+	return FScenoPatchAllocator::Conflicts(Slots);
+}
+
+bool FScenoViewportClient::AutoPatchDmx(FString& OutError, int32 FirstUniverse, int32 LastUniverse)
+{
+	OutError.Reset();
+	if (!IsSceneEditable() || !UndoStack.IsValid() || ActiveBus == nullptr)
+	{
+		OutError = TEXT("viewport non branche sur un projet editable");
+		return false;
+	}
+
+	FScenoFixtureCommands Commands(*Database, *ActiveBus);
+	Commands.SetUndoStack(UndoStack.Get());
+	bPublishingLocalChange = true;
+	const EScenoCommandStatus Status = Commands.AutoPatch(ProjectId, FirstUniverse, LastUniverse,
+		EScenoChangeOrigin::Patch, OutError);
+	bPublishingLocalChange = false;
+	if (Status != EScenoCommandStatus::Applied)
+	{
+		return false;
+	}
+	LoadScene();
+	return true;
+}
+
+bool FScenoViewportClient::SetSelectedDmx(int32 Universe, int32 Address, FString& OutError)
+{
+	OutError.Reset();
+	if (!Fixtures.IsValidIndex(SelectedFixtureIndex) || !IsSceneEditable()
+		|| !UndoStack.IsValid() || ActiveBus == nullptr)
+	{
+		OutError = TEXT("aucune fixture selectionnee dans un projet editable");
+		return false;
+	}
+
+	FScenoFixtureCommands Commands(*Database, *ActiveBus);
+	Commands.SetUndoStack(UndoStack.Get());
+	bPublishingLocalChange = true;
+	const EScenoCommandStatus Status = Commands.SetAddress(Fixtures[SelectedFixtureIndex].Id,
+		Universe, Address, EScenoChangeOrigin::Patch, OutError);
+	bPublishingLocalChange = false;
+	if (Status != EScenoCommandStatus::Applied)
+	{
+		return false;
+	}
+	LoadScene();
+	return true;
 }
 
 bool FScenoViewportClient::DuplicateSelected()
@@ -942,6 +1204,11 @@ bool FScenoViewportClient::MoveSelectedByKey(const FString& KeyName, float StepC
 
 bool FScenoViewportClient::DeleteSelected()
 {
+	if (SelectedCableIndex >= 0 || !SelectedCableId.IsEmpty())
+	{
+		return DeleteSelectedCable();
+	}
+
 	if (SelectedFixtureIndex < 0 || SelectedFixtureIndex >= Fixtures.Num() || !IsSceneEditable()
 		|| !UndoStack.IsValid())
 	{
@@ -1050,6 +1317,60 @@ void FScenoViewportClient::OnMouseButtonDown(int32 Button, const FVector2D& Posi
 	LastMousePosition = Position;
 	SnapGuides.Reset();
 
+	// Mode cable : premier clic = extremite de depart, second clic = arrivee.
+	if (Button == 0 && bCableMode)
+	{
+		int32 ClickedIndex = -1;
+		double BestDistance = 20.0;
+		for (int32 Index = 0; Index < Fixtures.Num(); ++Index)
+		{
+			FVector2D Screen;
+			double Depth;
+			if (ScenoViewport::ProjectToScreen(Camera, Fixtures[Index].Position, ViewportSize,
+				ScenoViewport::DefaultFov, Screen, Depth) && Depth > ScenoViewport::NearClipCm)
+			{
+				const double Distance = FVector2D::Distance(Screen, Position);
+				if (Distance < BestDistance)
+				{
+					BestDistance = Distance;
+					ClickedIndex = Index;
+				}
+			}
+		}
+
+		if (ClickedIndex < 0)
+		{
+			CancelCable();
+			LastActionMessage = TEXT("Cable annule : aucune fixture sous le clic.");
+			return;
+		}
+
+		if (PendingCableFromId.IsEmpty())
+		{
+			PendingCableFromId = Fixtures[ClickedIndex].Id;
+			LastActionMessage = TEXT("Cable : cliquez la fixture de destination (Echap pour annuler).");
+			return;
+		}
+
+		const int32 FromIndex = Fixtures.IndexOfByPredicate([this](const FScenoViewportFixture& Fixture)
+		{
+			return Fixture.Id == PendingCableFromId;
+		});
+		const FString FromLabel = Fixtures.IsValidIndex(FromIndex) ? Fixtures[FromIndex].Id.Left(8) : FString();
+		const FString ToLabel = Fixtures[ClickedIndex].Id.Left(8);
+		FString Error;
+		if (FromIndex >= 0 && CreateCableBetween(FromIndex, ClickedIndex, TEXT("XLR5"), Error))
+		{
+			LastActionMessage = FString::Printf(TEXT("Cable cree : %s -> %s."),
+				*FromLabel, *ToLabel);
+		}
+		else
+		{
+			LastActionMessage = Error.IsEmpty() ? TEXT("Cable refuse.") : Error;
+		}
+		return;
+	}
+
 	// Mode placement : clic sur un item du menu selectionne le type.
 	if (Button == 0 && bPlacementMenuOpen)
 	{
@@ -1099,7 +1420,45 @@ void FScenoViewportClient::OnMouseButtonDown(int32 Button, const FVector2D& Posi
 				}
 			}
 		}
-		SelectFixture(BestIndex);
+		if (BestIndex >= 0)
+		{
+			SelectFixture(BestIndex);
+		}
+		else
+		{
+			// Pas de fixture sous le clic : tenter un cable (8 px de tolerance).
+			int32 BestCableIndex = -1;
+			double BestCableDistance = 8.0;
+			for (int32 Index = 0; Index < Cables.Num(); ++Index)
+			{
+				FVector2D StartScreen;
+				FVector2D EndScreen;
+				double StartDepth = 0.0;
+				double EndDepth = 0.0;
+				if (ScenoViewport::ProjectToScreen(Camera, Cables[Index].Start, ViewportSize,
+					ScenoViewport::DefaultFov, StartScreen, StartDepth)
+					&& ScenoViewport::ProjectToScreen(Camera, Cables[Index].End, ViewportSize,
+						ScenoViewport::DefaultFov, EndScreen, EndDepth)
+					&& StartDepth > ScenoViewport::NearClipCm && EndDepth > ScenoViewport::NearClipCm)
+				{
+					const double Distance = DistanceToSegment2D(Position, StartScreen, EndScreen);
+					if (Distance < BestCableDistance)
+					{
+						BestCableDistance = Distance;
+						BestCableIndex = Index;
+					}
+				}
+			}
+			if (BestCableIndex >= 0)
+			{
+				SelectCable(BestCableIndex);
+			}
+			else
+			{
+				SelectFixture(-1);
+				SelectCable(-1);
+			}
+		}
 	}
 
 	const EScenoViewportDrag NewDrag = ScenoViewportInput::DragForButton(Button);
@@ -1166,7 +1525,33 @@ bool FScenoViewportClient::OnKeyDown(const FString& KeyName)
 	// "m" = touche M (QWERTY et AZERTY via caractere). "comma" = position physique QWERTY
 	// de la touche marquee M sur un clavier AZERTY (UE envoie le nom de la touche physique).
 	if (KeyIs(Key, TEXT("m")) || KeyIs(Key, TEXT("comma"))) { TogglePlacementMenu(); return true; }
-	if (KeyIs(Key, TEXT("escape"))) { bPlacementMenuOpen = false; SelectedFixtureIndex = -1; ClearSnapGuides(); return true; }
+	if (KeyIs(Key, TEXT("k")))
+	{
+		if (bCableMode)
+		{
+			CancelCable();
+			LastActionMessage = TEXT("Mode cable annule.");
+		}
+		else if (BeginCableFromSelected())
+		{
+			LastActionMessage = TEXT("Cable : selectionnez la fixture de destination.");
+		}
+		else
+		{
+			LastActionMessage = TEXT("Selectionnez d'abord une fixture pour tracer un cable.");
+		}
+		return true;
+	}
+	if (KeyIs(Key, TEXT("escape")))
+	{
+		bPlacementMenuOpen = false;
+		CancelCable();
+		SelectFixture(-1);
+		SelectCable(-1);
+		ClearSnapGuides();
+		LastActionMessage.Empty();
+		return true;
+	}
 	if (KeyIs(Key, TEXT("g"))) { return DuplicateSelected(); }
 	if (KeyIs(Key, TEXT("r"))) { return RotateSelected(15.0f); }
 	if (KeyIs(Key, TEXT("left"))) { return RotateSelected(-5.0f); }
@@ -1283,8 +1668,9 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 
 	// --- Cables (E18) : lignes entre fixtures -----------------------------
 	int32 DrawnCables = 0;
-	for (const FScenoViewportCable& Cable : Cables)
+	for (int32 CableIndex = 0; CableIndex < Cables.Num(); ++CableIndex)
 	{
+		const FScenoViewportCable& Cable = Cables[CableIndex];
 		FVector2D StartScreen, EndScreen;
 		double StartDepth, EndDepth;
 		if (ScenoViewport::ProjectToScreen(Camera, Cable.Start, ViewportSize, ScenoViewport::DefaultFov, StartScreen, StartDepth)
@@ -1292,10 +1678,34 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 			&& StartDepth > ScenoViewport::NearClipCm && EndDepth > ScenoViewport::NearClipCm)
 		{
 			FCanvasLineItem Item(StartScreen, EndScreen);
-			Item.SetColor(Cable.Color);
-			Item.LineThickness = 1.0f;
+			Item.SetColor(CableIndex == SelectedCableIndex
+				? FLinearColor(1.0f, 0.95f, 0.25f, 1.0f) : Cable.Color);
+			Item.LineThickness = CableIndex == SelectedCableIndex ? 3.0f : 1.0f;
 			Canvas->DrawItem(Item);
 			++DrawnCables;
+		}
+	}
+
+	// Aperçu du cable en cours : de la premiere extremite au curseur.
+	if (bCableMode && !PendingCableFromId.IsEmpty())
+	{
+		for (const FScenoViewportFixture& Fixture : Fixtures)
+		{
+			if (Fixture.Id != PendingCableFromId)
+			{
+				continue;
+			}
+			FVector2D StartScreen;
+			double Depth = 0.0;
+			if (ScenoViewport::ProjectToScreen(Camera, Fixture.Position, ViewportSize,
+				ScenoViewport::DefaultFov, StartScreen, Depth) && Depth > ScenoViewport::NearClipCm)
+			{
+				FCanvasLineItem Preview(StartScreen, LastMousePosition);
+				Preview.SetColor(FLinearColor(1.0f, 0.95f, 0.25f, 0.85f));
+				Preview.LineThickness = 2.0f;
+				Canvas->DrawItem(Preview);
+			}
+			break;
 		}
 	}
 
@@ -1417,6 +1827,8 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 		Lines.Add(FString::Printf(TEXT("Patch : univers %d  ·  adresse %03d  ·  mode %s"),
 			Selected.Universe, Selected.Address,
 			Selected.DmxMode.IsEmpty() ? TEXT("?") : *Selected.DmxMode));
+		Lines.Add(FString::Printf(TEXT("Canaux : %d..%d"), Selected.Address,
+			Selected.Address + FMath::Max(1, Selected.Footprint) - 1));
 		if (bHasType)
 		{
 			Lines.Append(MakeTypeDetailLines(Type));
@@ -1424,6 +1836,15 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 		else
 		{
 			Lines.Add(TEXT("Fiche technique absente de la bibliotheque."));
+		}
+		const TArray<FString> Conflicts = GetDmxConflicts();
+		if (Conflicts.Contains(Selected.Id))
+		{
+			Lines.Add(FString::Printf(TEXT("CONFLIT DMX avec : %s"),
+				*FString::Join(Conflicts.FilterByPredicate([&Selected](const FString& Id)
+				{
+					return Id != Selected.Id;
+				}), TEXT(", "))));
 		}
 
 		const float PanelWidth = 460.0f;
@@ -1449,6 +1870,74 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 				GEngine->GetSmallFont(), Color);
 			Canvas->DrawItem(Line);
 			Y += 16.0f;
+		}
+	}
+
+	// --- Fiche du cable selectionne (T4) -----------------------------------
+	if (Cables.IsValidIndex(SelectedCableIndex))
+	{
+		const FScenoViewportCable& Selected = Cables[SelectedCableIndex];
+		auto EndpointLabel = [this](const FString& Id)
+		{
+			for (const FScenoViewportFixture& Fixture : Fixtures)
+			{
+				if (Fixture.Id == Id)
+				{
+					FScenoFixtureTypeRow Type;
+					return FindFixtureType(Fixture.TypeId, Type)
+						? FString::Printf(TEXT("%s (%s)"), *Type.Name, *Id.Left(8))
+						: Id.Left(8);
+				}
+			}
+			return Id.Left(8);
+		};
+
+		TArray<FString> Lines;
+		Lines.Add(FString::Printf(TEXT("%s -> %s"), *EndpointLabel(Selected.FromFixture),
+			*EndpointLabel(Selected.ToFixture)));
+		Lines.Add(FString::Printf(TEXT("Longueur : %.1f m  ·  Connecteur : %s"),
+			Selected.LengthM, Selected.Connector.IsEmpty() ? TEXT("?") : *Selected.Connector));
+		Lines.Add(Selected.Notes.IsEmpty()
+			? FString(TEXT("Notes : aucune"))
+			: FString::Printf(TEXT("Notes : %s"), *Selected.Notes));
+
+		const float PanelWidth = 520.0f;
+		const float PanelHeight = 18.0f + Lines.Num() * 16.0f;
+		const float PanelX = 10.0f;
+		const float PanelY = FMath::Max(10.0f, static_cast<float>(ViewportSize.Y) - PanelHeight - 10.0f);
+
+		FCanvasTileItem Bg(FVector2D(PanelX, PanelY), FVector2D(PanelWidth, PanelHeight),
+			FLinearColor(0.05f, 0.05f, 0.1f, 0.85f));
+		Bg.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Bg);
+
+		FCanvasTextItem Title(FVector2D(PanelX + 8.0f, PanelY + 5.0f),
+			FText::FromString(TEXT("CABLE")), GEngine->GetSmallFont(), FLinearColor::Yellow);
+		Canvas->DrawItem(Title);
+
+		float Y = PanelY + 20.0f;
+		for (const FString& Line : Lines)
+		{
+			FCanvasTextItem Item(FVector2D(PanelX + 8.0f, Y), FText::FromString(Line),
+				GEngine->GetSmallFont(), FLinearColor(0.72f, 0.86f, 1.0f, 1.0f));
+			Canvas->DrawItem(Item);
+			Y += 16.0f;
+		}
+	}
+
+	// Message d'action (creation/refus d'un cable, mode cable).
+	if (!LastActionMessage.IsEmpty())
+	{
+		const float MessageWidth = FMath::Min(620.0f, static_cast<float>(ViewportSize.X) - 30.0f);
+		FCanvasTileItem Bg(FVector2D(10.0f, 10.0f), FVector2D(MessageWidth, 24.0f),
+			FLinearColor(0.05f, 0.05f, 0.1f, 0.80f));
+		Bg.BlendMode = SE_BLEND_Translucent;
+		if (!bPlacementMenuOpen)
+		{
+			Canvas->DrawItem(Bg);
+			FCanvasTextItem Item(FVector2D(16.0f, 15.0f), FText::FromString(LastActionMessage),
+				GEngine->GetSmallFont(), FLinearColor(0.95f, 0.90f, 0.55f, 1.0f));
+			Canvas->DrawItem(Item);
 		}
 	}
 

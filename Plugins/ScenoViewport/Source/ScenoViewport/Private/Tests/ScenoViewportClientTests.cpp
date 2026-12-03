@@ -891,4 +891,131 @@ bool FScenoViewportMetadataTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// ---------------------------------------------------------------------------
+// Sceno.Viewport.Cabling — creation/suppression de cable, longueur et DMX (T4).
+// ---------------------------------------------------------------------------
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FScenoViewportCablingTest, "Sceno.Viewport.Cabling",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FScenoViewportCablingTest::RunTest(const FString& Parameters)
+{
+	const FString Directory = FPaths::ProjectSavedDir() / TEXT("ScenoData/Tests") /
+		FString::Printf(TEXT("viewport-cabling-%s"), *FGuid::NewGuid().ToString(EGuidFormats::Digits));
+	IFileManager::Get().MakeDirectory(*Directory, true);
+
+	FScenoDatabase Database;
+	FString Error;
+	if (!TestTrue(TEXT("base ouverte"), Database.Open(Directory / TEXT("cabling.db"), Error)))
+	{
+		IFileManager::Get().DeleteDirectory(*Directory, false, true);
+		return false;
+	}
+
+	FScenoProjectRepo Projects(Database);
+	FScenoProject Project;
+	Project.Name = TEXT("Projet cablage");
+	if (!TestTrue(TEXT("projet cree"), Projects.Create(Project)))
+	{
+		Database.Close();
+		IFileManager::Get().DeleteDirectory(*Directory, false, true);
+		return false;
+	}
+
+	FScenoLayerRepo Layers(Database);
+	FScenoLayer Layer;
+	Layer.ProjectId = Project.Id;
+	Layer.Name = TEXT("Parc");
+	if (!TestTrue(TEXT("calque cree"), Layers.Create(Layer)))
+	{
+		Database.Close();
+		IFileManager::Get().DeleteDirectory(*Directory, false, true);
+		return false;
+	}
+
+	FScenoFixtureRepo Fixtures(Database);
+	FScenoFixtureTypeRow Type;
+	Type.Id = TEXT("type.cabling");
+	Type.Name = TEXT("PAR cablage");
+	Type.Manufacturer = TEXT("Sceno");
+	Type.Footprint = 16;
+	if (!TestTrue(TEXT("type cree"), Fixtures.UpsertType(Type)))
+	{
+		Database.Close();
+		IFileManager::Get().DeleteDirectory(*Directory, false, true);
+		return false;
+	}
+
+	auto AddFixture = [&](const FVector& Location, int32 Address) -> bool
+	{
+		FScenoFixture Fixture;
+		Fixture.ProjectId = Project.Id;
+		Fixture.LayerId = Layer.Id;
+		Fixture.TypeId = Type.Id;
+		Fixture.DmxMode = TEXT("Basic");
+		Fixture.Universe = 1;
+		Fixture.Address = Address;
+		Fixture.Location = Location;
+		return Fixtures.Insert(Fixture);
+	};
+
+	TestTrue(TEXT("fixture A"), AddFixture(FVector(0.0, 0.0, 0.0), 1));
+	TestTrue(TEXT("fixture B"), AddFixture(FVector(300.0, 400.0, 0.0), 8));
+
+	FScenoViewportClient Client;
+	Client.SetViewportSize(FVector2D(1280.0, 720.0));
+	Client.SetDatabase(&Database, Project.Id, nullptr);
+	TestEqual(TEXT("deux fixtures chargees"), Client.GetFixtureCount(), 2);
+
+	// Les deux blocs de 16 canaux se chevauchent (1..16 et 8..23).
+	TestEqual(TEXT("deux fixtures en conflit"), Client.GetDmxConflicts().Num(), 2);
+
+	// --- cable : longueur mesuree ------------------------------------------
+	TestTrue(TEXT("cable cree"), Client.CreateCableBetween(0, 1, TEXT("XLR5"), Error));
+	TestEqual(TEXT("un cable"), Client.GetCableCount(), 1);
+	if (Client.GetCableCount() == 1)
+	{
+		TestEqual(TEXT("connecteur"), Client.GetCables()[0].Connector, FString(TEXT("XLR5")));
+		TestTrue(TEXT("longueur 3-4-5 = 5 m"),
+			FMath::IsNearlyEqual(Client.GetCables()[0].LengthM, 5.0, 1.e-4));
+		TestFalse(TEXT("cable selectionne"), Client.GetSelectedCableId().IsEmpty());
+	}
+	TestFalse(TEXT("doublon refuse"), Client.CreateCableBetween(0, 1, TEXT("XLR5"), Error));
+	TestTrue(TEXT("cable supprime"), Client.DeleteSelectedCable());
+	TestEqual(TEXT("plus de cable"), Client.GetCableCount(), 0);
+
+	// --- mode cable ---------------------------------------------------------
+	Client.SelectFixture(0);
+	TestTrue(TEXT("mode cable demarre"), Client.BeginCableFromSelected());
+	TestTrue(TEXT("mode cable actif"), Client.IsCableMode());
+	TestFalse(TEXT("extremite de depart posee"), Client.GetPendingCableFromId().IsEmpty());
+	Client.CancelCable();
+	TestFalse(TEXT("mode cable annule"), Client.IsCableMode());
+
+	// --- adressage et conflits ---------------------------------------------
+	Client.SelectFixture(1);
+	TestTrue(TEXT("adresse deplacee hors conflit"), Client.SetSelectedDmx(1, 20, Error));
+	TestEqual(TEXT("plus de conflit"), Client.GetDmxConflicts().Num(), 0);
+	TestTrue(TEXT("adresse deplacee en conflit"), Client.SetSelectedDmx(1, 9, Error));
+	TestEqual(TEXT("conflit detecte"), Client.GetDmxConflicts().Num(), 2);
+	TestFalse(TEXT("auto patch refuse un patch en conflit"), Client.AutoPatchDmx(Error));
+	TestTrue(TEXT("raison du refus"), Error.Contains(TEXT("conflit")));
+
+	TestTrue(TEXT("conflit resolu"), Client.SetSelectedDmx(1, 100, Error));
+	TestTrue(TEXT("auto patch applique"), Client.AutoPatchDmx(Error));
+	TestEqual(TEXT("patch coherent"), Client.GetDmxConflicts().Num(), 0);
+	bool bFoundFirst = false;
+	bool bFoundSecond = false;
+	for (const FScenoViewportFixture& Fixture : Client.GetFixtures())
+	{
+		bFoundFirst |= Fixture.Address == 1;
+		bFoundSecond |= Fixture.Address == 17;
+	}
+	TestTrue(TEXT("premiere adresse compacte"), bFoundFirst);
+	TestTrue(TEXT("seconde adresse compacte"), bFoundSecond);
+
+	Database.Close();
+	IFileManager::Get().DeleteDirectory(*Directory, false, true);
+	return true;
+}
+
 #endif

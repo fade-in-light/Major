@@ -95,6 +95,7 @@ private:
 	TSharedRef<SWidget> MakeRiggingPanel();
 	TSharedRef<SWidget> MakeFixturesPanel();
 	TSharedRef<SWidget> MakeTypesPanel();
+	TSharedRef<SWidget> MakeCablesPanel();
 	TSharedRef<SWidget> MakeMarketPanel();
 
 	void ShowPanel(int32 Index);
@@ -103,6 +104,16 @@ private:
 	void RefreshTypesPanel(bool bRebuildFields = true);
 	void SelectMetadataType(const FString& TypeId);
 	void ApplyMetadataField(const FString& Field, const FText& Text);
+	/** Reconstruit la liste des cables et le patch DMX du projet (T4). */
+	void RefreshCablesPanel();
+	void OnCableFilterChanged(const FText& Text);
+	FReply OnToggleCableSort();
+	FReply OnAutoPatch();
+	FReply OnDeleteSelectedCable();
+	void SelectCableRow(const FString& CableId);
+	void SelectPatchFixture(const FString& FixtureId);
+	FReply OnApplyPatchAddress();
+	FReply OnApplyCableLength();
 
 	void RunPhotometry();
 	void AddSheet();
@@ -127,6 +138,18 @@ private:
 	TSharedPtr<class SVerticalBox> TypeFieldsBox;
 	TSharedPtr<STextBlock> MetadataStatus;
 	FString MetadataTypeId;
+	TSharedPtr<class SVerticalBox> CableListBox;
+	TSharedPtr<class SVerticalBox> PatchListBox;
+	TSharedPtr<STextBlock> CablesStatus;
+	FString CableFilter;
+	bool bSortCablesByLength = false;
+	FString SelectedCableId;
+	FString SelectedPatchFixtureId;
+	int32 PatchUniverse = 1;
+	int32 PatchAddress = 1;
+	TSharedPtr<class SEditableTextBox> PatchUniverseBox;
+	TSharedPtr<class SEditableTextBox> PatchAddressBox;
+	TSharedPtr<class SEditableTextBox> CableLengthBox;
 	FScenoSheetDocument Document;
 	int32 DroppedFixtures = 0;
 

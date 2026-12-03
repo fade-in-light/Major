@@ -101,7 +101,24 @@ De;Vers;Connecteur;Longueur (m);Notes
 fixture.a;fixture.b;XLR5;1.00;"tendu; proche du praticable"
 ```
 
-## 6. Vérifications
+## 6. Viewport et panneau « Câbles & DMX » (T4)
+
+Le viewport trace les câbles entre les fixtures et permet de les créer à la souris :
+sélectionner une fixture, appuyer sur **K**, puis cliquer la fixture de destination. La longueur
+est mesurée à la création et affichée dans la fiche du câble ; `Suppr` supprime le câble
+sélectionné, `Échap` annule le mode câble. Un clic près d'une ligne sélectionne le câble (8 px).
+La longueur mesurée peut ensuite être ajustée (mise au point sur le terrain) depuis la liste.
+
+L'onglet **Câbles & DMX** de l'espace de travail liste les câbles (tri par extrémités ou par
+longueur décroissante, filtre texte sur les extrémités, le connecteur et les notes) et le patch
+de chaque fixture. Les chevauchements de canaux sont marqués **CONFLIT** en rouge. Une fixture
+du patch peut être sélectionnée pour saisir son univers et son adresse ; le bouton
+**Patch auto 1..8** compacte les adresses des univers 1 à 8.
+
+Les conflits affichés utilisent le footprint du mode DMX actif (`ScenoTypeModes::ResolveFootprint`),
+pas seulement le début de l'adresse.
+
+## 7. Vérifications
 
 | Contrôle | Résultat |
 |---|---|
@@ -110,13 +127,15 @@ fixture.a;fixture.b;XLR5;1.00;"tendu; proche du praticable"
 | `Sceno.Power.Commands` | réussi : circuits, validations, affectations, undo/redo, suppression refusée puis acceptée, persistance |
 | `Sceno.Cabling.Chains` | réussi : ordre du signal, coupure d'univers, boucle, secteur hors DMX, > 32 appareils |
 | `Sceno.Cabling.Commands` | réussi : **50 câbles** saisis, longueur mesurée 1,00 m, doublon/auto-liaison refusés, undo, CSV |
-| Suite `Sceno` | **147 tests** |
+| `Sceno.Viewport.Cabling` | réussi : câble 5,00 m, doublon/suppression, mode câble, conflits DMX, auto-patch |
+| Suite `Sceno` | **163 tests** |
 
-## 7. Limites
+## 8. Limites
 
-- **Pas d'affichage 3D** : ni `SScenoCablingEditor`, ni splines de câbles. On livre le modèle,
-  les commandes et l'export ; le tracé à l'écran viendra avec le viewport (E17 et suivantes).
-- **Pas de panneau** : circuits et câbles ne se saisissent pas encore à la souris.
+- **Tracé en ligne droite** : le viewport relie les centres des fixtures, sans chemin de câble
+  ni spline ; la longueur affichée reste la distance à vol d'oiseau.
+- **Connecteur par défaut XLR5** : la création au viewport utilise ce connecteur ; les autres
+  valeurs passent par `SetConnector` (pas encore de sélecteur dans la fiche câble).
 - **Longueur mesurée à vol d'oiseau** : pas de chemin de câble, pas de mou, pas de détour par
   une perche. La longueur réelle d'une tournée est toujours plus grande.
 - **Pas de calcul triphasé équilibré** : chaque circuit est monophasé ; le déséquilibre entre

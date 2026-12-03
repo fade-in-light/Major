@@ -31,11 +31,19 @@ struct SCENOVIEWPORT_API FScenoViewportFixture
 	int32 Universe = 1;
 	int32 Address = 1;
 	FString DmxMode;
+	/** Canaux occupes par le mode, pour la detection de conflit (T4). */
+	int32 Footprint = 1;
 };
 
-/** Donnees de rendu d'un cable (extremites monde, couleur). */
+/** Donnees de rendu et metadonnees d'un cable (T4). */
 struct SCENOVIEWPORT_API FScenoViewportCable
 {
+	FString Id;
+	FString FromFixture;
+	FString ToFixture;
+	FString Connector;
+	double LengthM = 0.0;
+	FString Notes;
 	FVector Start = FVector::ZeroVector;
 	FVector End = FVector::ZeroVector;
 	FLinearColor Color = FLinearColor(0.8f, 0.8f, 0.8f, 0.9f);
@@ -129,6 +137,7 @@ public:
 	/** Acces en lecture aux fixtures chargees (tests et diagnostic). */
 	const TArray<FScenoViewportFixture>& GetFixtures() const { return Fixtures; }
 	int32 GetCableCount() const { return Cables.Num(); }
+	const TArray<FScenoViewportCable>& GetCables() const { return Cables; }
 
 	// --- Modeles 3D / placement (E21) -------------------------------------
 	/** Types de fixtures disponibles dans la base (bibliotheque). */
@@ -150,6 +159,25 @@ public:
 	/** Selectionne la fixture a l'index donne (ou -1 pour deselectionner). */
 	void SelectFixture(int32 Index);
 	int32 GetSelectedFixtureIndex() const { return SelectedFixtureIndex; }
+	/** Selection d'un cable par clic (T4). */
+	void SelectCable(int32 Index);
+	int32 GetSelectedCableIndex() const { return SelectedCableIndex; }
+	const FString& GetSelectedCableId() const { return SelectedCableId; }
+	/** Passe en mode cable depuis la fixture selectionnee (K). */
+	bool BeginCableFromSelected();
+	void CancelCable();
+	bool IsCableMode() const { return bCableMode; }
+	const FString& GetPendingCableFromId() const { return PendingCableFromId; }
+	const FString& GetLastActionMessage() const { return LastActionMessage; }
+	/** Cree un cable entre deux fixtures ; longueur mesuree par ScenoData. */
+	bool CreateCableBetween(int32 FromIndex, int32 ToIndex, const FString& Connector, FString& OutError);
+	bool DeleteSelectedCable();
+	/** Identifiants des fixtures dont les blocs DMX se chevauchent (T4). */
+	TArray<FString> GetDmxConflicts() const;
+	/** Renumerote le patch du projet (1..8 par defaut). */
+	bool AutoPatchDmx(FString& OutError, int32 FirstUniverse = 1, int32 LastUniverse = 8);
+	/** Change le patch de la fixture selectionnee. */
+	bool SetSelectedDmx(int32 Universe, int32 Address, FString& OutError);
 	/** Duplique la fixture selectionnee. */
 	bool DuplicateSelected();
 	/** Fait tourner la fixture selectionnee de DeltaDegres autour de Z. */
@@ -278,6 +306,13 @@ private:
 
 	/** Id de la fixture selectionnee (survit aux rechargements qui reordonnent la liste). */
 	FString SelectedFixtureId;
+	/** Cable selectionne (-1 = aucun). */
+	int32 SelectedCableIndex = -1;
+	FString SelectedCableId;
+	/** Mode cable : premiere extremite posee, clic suivant = destination (T4). */
+	bool bCableMode = false;
+	FString PendingCableFromId;
+	FString LastActionMessage;
 
 	/** Historique unifie de ScenoData (T1) : le viewport ne maintient pas sa propre pile. */
 	TUniquePtr<FScenoChangeBus> OwnedBus;
@@ -287,6 +322,7 @@ private:
 
 	bool IsSceneEditable() const;
 	void SelectFixtureById(const FString& Id);
+	void SelectCableById(const FString& Id);
 	bool PublishLocalChangeSet(const FScenoChangeSet& ChangeSet);
 	bool RecordCreatedFixture(const FScenoFixture& Fixture);
 	bool RecordDeletedFixture(const FScenoFixture& Fixture);

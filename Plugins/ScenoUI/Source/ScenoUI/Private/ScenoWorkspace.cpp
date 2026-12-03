@@ -14,6 +14,10 @@
 #include "Repo/ScenoFixtureRepo.h"
 #include "Repo/ScenoLayerRepo.h"
 #include "Repo/ScenoProjectRepo.h"
+#include "Repo/ScenoCableRepo.h"
+#include "Repo/ScenoTypeModes.h"
+#include "Patch/ScenoPatchAllocator.h"
+#include "Scene/ScenoCableCommands.h"
 #include "Editor.h"
 #include "EngineUtils.h"
 #include "Framework/Application/SlateApplication.h"
@@ -164,6 +168,7 @@ void SScenoWorkspace::Construct(const FArguments& InArgs)
 			+ SWidgetSwitcher::Slot()[MakeRiggingPanel()]
 			+ SWidgetSwitcher::Slot()[MakeFixturesPanel()]
 			+ SWidgetSwitcher::Slot()[MakeTypesPanel()]
+			+ SWidgetSwitcher::Slot()[MakeCablesPanel()]
 			+ SWidgetSwitcher::Slot()[MakeMarketPanel()]
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(6.f)
@@ -215,7 +220,8 @@ TSharedRef<SWidget> SScenoWorkspace::MakeToolbar()
 		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Rigging", "Rigging"), 2)]
 		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Fixtures", "Fixtures"), 3)]
 		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Types", "Fiches techniques"), 4)]
-		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Market", "Marketplace"), 5)];
+		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Cables", "Cables & DMX"), 5)]
+		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Market", "Marketplace"), 6)];
 }
 
 TSharedRef<SWidget> SScenoWorkspace::MakePhotometryPanel()
@@ -549,6 +555,446 @@ void SScenoWorkspace::ApplyMetadataField(const FString& Field, const FText& Text
 	}
 }
 
+TSharedRef<SWidget> SScenoWorkspace::MakeCablesPanel()
+{
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(4.f)
+		[
+			Label(LOCTEXT("CablesTitle", "Cables et patch DMX"), true)
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(4.f)
+		[
+			SNew(STextBlock)
+			.Text(LOCTEXT("CablesHelp",
+				"Creation dans le viewport : selectionnez une fixture, K, puis cliquez la destination. La longueur est mesuree ; le patch signale les chevauchements."))
+			.AutoWrapText(true)
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(4.f)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0.f, 0.f, 6.f, 0.f)
+			[
+				SNew(SEditableTextBox)
+				.HintText(LOCTEXT("CableFilterHint", "Filtrer : connecteur, notes, fixture..."))
+				.OnTextChanged_Lambda([this](const FText& Text)
+				{
+					OnCableFilterChanged(Text);
+				})
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)
+			[
+				SNew(SButton)
+				.Text(LOCTEXT("CableSort", "Tri : longueur"))
+				.OnClicked(FOnClicked::CreateSP(this, &SScenoWorkspace::OnToggleCableSort))
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)
+			[
+				SNew(SButton)
+				.Text(LOCTEXT("AutoPatch", "Patch auto 1..8"))
+				.OnClicked(FOnClicked::CreateSP(this, &SScenoWorkspace::OnAutoPatch))
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)
+			[
+				SNew(SButton)
+				.Text(LOCTEXT("DeleteCable", "Supprimer le cable"))
+				.OnClicked(FOnClicked::CreateSP(this, &SScenoWorkspace::OnDeleteSelectedCable))
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(4.f)
+		[
+			SAssignNew(CablesStatus, STextBlock)
+			.ColorAndOpacity(FSlateColor(FLinearColor(0.62f, 0.64f, 0.68f)))
+		]
+		+ SVerticalBox::Slot().FillHeight(1.f).Padding(4.f)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(0.60f).Padding(0.f, 0.f, 8.f, 0.f)
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight().Padding(2.f)[Label(LOCTEXT("CableList", "Cables"), true)]
+				+ SVerticalBox::Slot().FillHeight(1.f)
+				[
+					SNew(SScrollBox)
+					+ SScrollBox::Slot()[SAssignNew(CableListBox, SVerticalBox)]
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(2.f)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 4.f, 0.f)
+					[ Label(LOCTEXT("CableLengthLabel", "Longueur (m)")) ]
+					+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0.f, 0.f, 4.f, 0.f)
+					[
+						SAssignNew(CableLengthBox, SEditableTextBox)
+						.Text(FText::FromString(TEXT("0.0")))
+					]
+					+ SHorizontalBox::Slot().AutoWidth()
+					[
+						SNew(SButton)
+						.Text(LOCTEXT("ApplyCableLength", "Appliquer"))
+						.OnClicked(FOnClicked::CreateSP(this, &SScenoWorkspace::OnApplyCableLength))
+					]
+				]
+			]
+			+ SHorizontalBox::Slot().FillWidth(0.40f)
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight().Padding(2.f)[Label(LOCTEXT("PatchList", "Patch DMX"), true)]
+				+ SVerticalBox::Slot().FillHeight(1.f)
+				[
+					SNew(SScrollBox)
+					+ SScrollBox::Slot()[SAssignNew(PatchListBox, SVerticalBox)]
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(2.f)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 4.f, 0.f)
+					[ Label(LOCTEXT("PatchUniverse", "U")) ]
+					+ SHorizontalBox::Slot().FillWidth(0.35f).Padding(0.f, 0.f, 4.f, 0.f)
+					[
+						SAssignNew(PatchUniverseBox, SEditableTextBox)
+						.Text(FText::FromString(TEXT("1")))
+					]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 4.f, 0.f)
+					[ Label(LOCTEXT("PatchAddress", "Adresse")) ]
+					+ SHorizontalBox::Slot().FillWidth(0.45f).Padding(0.f, 0.f, 4.f, 0.f)
+					[
+						SAssignNew(PatchAddressBox, SEditableTextBox)
+						.Text(FText::FromString(TEXT("1")))
+					]
+					+ SHorizontalBox::Slot().AutoWidth()
+					[
+						SNew(SButton)
+						.Text(LOCTEXT("ApplyPatch", "Appliquer"))
+						.OnClicked(FOnClicked::CreateSP(this, &SScenoWorkspace::OnApplyPatchAddress))
+					]
+				]
+			]
+		];
+}
+
+void SScenoWorkspace::RefreshCablesPanel()
+{
+	if (!Database.IsValid() || !CableListBox.IsValid() || !PatchListBox.IsValid())
+	{
+		return;
+	}
+
+	FScenoFixtureRepo FixtureRepo(*Database);
+	FScenoCableRepo CableRepo(*Database);
+	TArray<FScenoFixture> Fixtures;
+	TArray<FScenoCable> Cables;
+	FixtureRepo.ListByProject(DataProjectId, Fixtures);
+	CableRepo.ListByProject(DataProjectId, Cables);
+
+	TArray<FScenoFixtureTypeRow> Types;
+	FixtureRepo.ListTypes(Types);
+	TMap<FString, FScenoFixtureTypeRow> TypeById;
+	for (const FScenoFixtureTypeRow& Type : Types)
+	{
+		TypeById.Add(Type.Id, Type);
+	}
+
+	TMap<FString, FString> FixtureLabelById;
+	TArray<FScenoPatchSlot> Slots;
+	for (const FScenoFixture& Fixture : Fixtures)
+	{
+		const FScenoFixtureTypeRow* Type = TypeById.Find(Fixture.TypeId);
+		const FString TypeName = Type != nullptr && !Type->Name.IsEmpty() ? Type->Name : Fixture.TypeId;
+		FixtureLabelById.Add(Fixture.Id, FString::Printf(TEXT("%s [%s]"), *TypeName, *Fixture.Id.Left(6)));
+
+		int32 Footprint = 0;
+		if (Type != nullptr)
+		{
+			Footprint = ScenoTypeModes::ResolveFootprint(Type->ModesJson, Fixture.DmxMode, Type->Footprint);
+		}
+		FScenoPatchSlot Slot;
+		Slot.FixtureId = Fixture.Id;
+		Slot.Universe = Fixture.Universe;
+		Slot.Address = Fixture.Address;
+		Slot.Footprint = Footprint > 0 ? Footprint : 1;
+		Slots.Add(Slot);
+	}
+
+	const TArray<FString> ConflictIds = FScenoPatchAllocator::Conflicts(Slots);
+	TSet<FString> Conflicts;
+	for (const FString& Id : ConflictIds)
+	{
+		Conflicts.Add(Id);
+	}
+
+	PatchListBox->ClearChildren();
+	for (int32 FixtureIndex = 0; FixtureIndex < Fixtures.Num(); ++FixtureIndex)
+	{
+		const FScenoFixture& Fixture = Fixtures[FixtureIndex];
+		const FString* LabelText = FixtureLabelById.Find(Fixture.Id);
+		const int32 Footprint = Slots[FixtureIndex].Footprint;
+		const bool bConflict = Conflicts.Contains(Fixture.Id);
+		const bool bSelected = Fixture.Id == SelectedPatchFixtureId;
+		const FString Patch = FString::Printf(TEXT("U%d.%03d-%03d"), Fixture.Universe,
+			Fixture.Address, Fixture.Address + Footprint - 1);
+		const FString FixtureId = Fixture.Id;
+		PatchListBox->AddSlot().AutoHeight().Padding(1.f)
+		[
+			SNew(SButton)
+			.ContentPadding(FMargin(4.f, 2.f))
+			.OnClicked_Lambda([this, FixtureId]()
+			{
+				SelectPatchFixture(FixtureId);
+				return FReply::Handled();
+			})
+			[
+				SNew(STextBlock)
+				.Text(FText::FromString(FString::Printf(TEXT("%s%s%s  %s"),
+					bSelected ? TEXT("▶ ") : TEXT(""),
+					bConflict ? TEXT("CONFLIT  ") : TEXT(""),
+					LabelText != nullptr ? **LabelText : *Fixture.Id,
+					*Patch)))
+				.ColorAndOpacity(FSlateColor(bConflict
+					? FLinearColor(1.0f, 0.35f, 0.30f)
+					: bSelected ? FLinearColor(1.0f, 0.90f, 0.45f) : FLinearColor(0.86f, 0.87f, 0.89f)))
+				.AutoWrapText(true)
+			]
+		];
+	}
+	if (Fixtures.Num() == 0)
+	{
+		PatchListBox->AddSlot().AutoHeight().Padding(2.f)[Label(LOCTEXT("NoFixtures", "Aucune fixture."))];
+	}
+
+	const FString Filter = CableFilter.TrimStartAndEnd().ToLower();
+	TArray<FScenoCable> Visible;
+	for (const FScenoCable& Cable : Cables)
+	{
+		const FString Haystack = FString::Printf(TEXT("%s %s %s %s"),
+			*Cable.FromFixture, *Cable.ToFixture, *Cable.Connector, *Cable.Notes).ToLower();
+		if (Filter.IsEmpty() || Haystack.Contains(Filter))
+		{
+			Visible.Add(Cable);
+		}
+	}
+	if (bSortCablesByLength)
+	{
+		Visible.Sort([](const FScenoCable& A, const FScenoCable& B)
+		{
+			if (!FMath::IsNearlyEqual(A.LengthM, B.LengthM, 1e-4))
+			{
+				return A.LengthM > B.LengthM;
+			}
+			return A.Id < B.Id;
+		});
+	}
+	else
+	{
+		Visible.Sort([](const FScenoCable& A, const FScenoCable& B)
+		{
+			if (A.FromFixture != B.FromFixture)
+			{
+				return A.FromFixture < B.FromFixture;
+			}
+			return A.ToFixture < B.ToFixture;
+		});
+	}
+
+	CableListBox->ClearChildren();
+	for (const FScenoCable& Cable : Visible)
+	{
+		const FString* FromLabel = FixtureLabelById.Find(Cable.FromFixture);
+		const FString* ToLabel = FixtureLabelById.Find(Cable.ToFixture);
+		const bool bSelected = Cable.Id == SelectedCableId;
+		FString Row = FString::Printf(TEXT("%s%s  ->  %s  ·  %s  ·  %.1f m"),
+			bSelected ? TEXT("▶ ") : TEXT(""),
+			FromLabel != nullptr ? **FromLabel : *Cable.FromFixture.Left(8),
+			ToLabel != nullptr ? **ToLabel : *Cable.ToFixture.Left(8),
+			Cable.Connector.IsEmpty() ? TEXT("?") : *Cable.Connector,
+			Cable.LengthM);
+		if (!Cable.Notes.IsEmpty())
+		{
+			Row += FString::Printf(TEXT("  ·  %s"), *Cable.Notes);
+		}
+		const FString CableId = Cable.Id;
+		CableListBox->AddSlot().AutoHeight().Padding(1.f)
+		[
+			SNew(SButton)
+			.ContentPadding(FMargin(6.f, 4.f))
+			.OnClicked_Lambda([this, CableId]()
+			{
+				SelectCableRow(CableId);
+				return FReply::Handled();
+			})
+			[
+				Label(FText::FromString(Row), bSelected)
+			]
+		];
+	}
+	if (Visible.Num() == 0)
+	{
+		CableListBox->AddSlot().AutoHeight().Padding(2.f)
+		[
+			Label(LOCTEXT("NoCables", "Aucun cable ne correspond au filtre."))
+		];
+	}
+
+	if (CablesStatus.IsValid())
+	{
+		CablesStatus->SetText(FText::FromString(FString::Printf(
+			TEXT("%d cable(s) · %d fixture(s) · %d conflit(s) DMX · tri : %s"),
+			Visible.Num(), Fixtures.Num(), Conflicts.Num(),
+			bSortCablesByLength ? TEXT("longueur") : TEXT("extremites"))));
+	}
+}
+
+void SScenoWorkspace::OnCableFilterChanged(const FText& Text)
+{
+	CableFilter = Text.ToString();
+	RefreshCablesPanel();
+}
+
+FReply SScenoWorkspace::OnToggleCableSort()
+{
+	bSortCablesByLength = !bSortCablesByLength;
+	RefreshCablesPanel();
+	return FReply::Handled();
+}
+
+FReply SScenoWorkspace::OnAutoPatch()
+{
+	if (!Database.IsValid() || !ChangeBus.IsValid())
+	{
+		return FReply::Handled();
+	}
+	FScenoFixtureCommands Commands(*Database, *ChangeBus);
+	FString Error;
+	const EScenoCommandStatus Status = Commands.AutoPatch(DataProjectId, 1, 8,
+		EScenoChangeOrigin::Patch, Error);
+	SetStatus(Status == EScenoCommandStatus::Applied
+		? FString(TEXT("Patch auto applique."))
+		: FString::Printf(TEXT("Patch auto refuse : %s"), *Error));
+	RefreshCablesPanel();
+	return FReply::Handled();
+}
+
+FReply SScenoWorkspace::OnDeleteSelectedCable()
+{
+	if (!Database.IsValid() || !ChangeBus.IsValid() || SelectedCableId.IsEmpty())
+	{
+		SetStatus(TEXT("Selectionnez un cable dans la liste avant de le supprimer."));
+		return FReply::Handled();
+	}
+	FScenoCableCommands Commands(*Database, *ChangeBus);
+	FString Error;
+	const EScenoCommandStatus Status = Commands.DeleteCable(SelectedCableId,
+		EScenoChangeOrigin::Listing, Error);
+	if (Status == EScenoCommandStatus::Applied)
+	{
+		SelectedCableId.Empty();
+		SetStatus(TEXT("Cable supprime."));
+	}
+	else
+	{
+		SetStatus(FString::Printf(TEXT("Suppression refusee : %s"), *Error));
+	}
+	RefreshCablesPanel();
+	return FReply::Handled();
+}
+
+void SScenoWorkspace::SelectCableRow(const FString& CableId)
+{
+	SelectedCableId = CableId;
+	if (Database.IsValid() && CableLengthBox.IsValid())
+	{
+		FScenoCableRepo Repository(*Database);
+		FScenoCable Cable;
+		if (Repository.GetById(CableId, Cable))
+		{
+			CableLengthBox->SetText(FText::FromString(FString::Printf(TEXT("%.2f"), Cable.LengthM)));
+		}
+	}
+	RefreshCablesPanel();
+}
+
+FReply SScenoWorkspace::OnApplyCableLength()
+{
+	if (!Database.IsValid() || !ChangeBus.IsValid() || SelectedCableId.IsEmpty())
+	{
+		SetStatus(TEXT("Selectionnez un cable dans la liste."));
+		return FReply::Handled();
+	}
+	const double LengthM = CableLengthBox.IsValid()
+		? FCString::Atod(*CableLengthBox->GetText().ToString()) : 0.0;
+	if (LengthM <= 0.0)
+	{
+		SetStatus(TEXT("La longueur doit etre superieure a 0 m."));
+		return FReply::Handled();
+	}
+
+	FScenoCableCommands Commands(*Database, *ChangeBus);
+	FString Error;
+	const EScenoCommandStatus Status = Commands.SetLength(SelectedCableId, LengthM,
+		EScenoChangeOrigin::Listing, Error);
+	SetStatus(Status == EScenoCommandStatus::Applied
+		? FString::Printf(TEXT("Longueur appliquee : %.2f m."), LengthM)
+		: FString::Printf(TEXT("Longueur refusee : %s"), *Error));
+	RefreshCablesPanel();
+	return FReply::Handled();
+}
+
+void SScenoWorkspace::SelectPatchFixture(const FString& FixtureId)
+{
+	SelectedPatchFixtureId = FixtureId;
+	if (Database.IsValid())
+	{
+		FScenoFixtureRepo Repository(*Database);
+		FScenoFixture Fixture;
+		if (Repository.GetById(FixtureId, Fixture))
+		{
+			PatchUniverse = Fixture.Universe;
+			PatchAddress = Fixture.Address;
+			if (PatchUniverseBox.IsValid())
+			{
+				PatchUniverseBox->SetText(FText::AsNumber(PatchUniverse));
+			}
+			if (PatchAddressBox.IsValid())
+			{
+				PatchAddressBox->SetText(FText::AsNumber(PatchAddress));
+			}
+		}
+	}
+	RefreshCablesPanel();
+}
+
+FReply SScenoWorkspace::OnApplyPatchAddress()
+{
+	if (!Database.IsValid() || !ChangeBus.IsValid() || SelectedPatchFixtureId.IsEmpty())
+	{
+		SetStatus(TEXT("Selectionnez une fixture dans le patch DMX."));
+		return FReply::Handled();
+	}
+	const int32 Universe = FCString::Atoi(PatchUniverseBox.IsValid()
+		? *PatchUniverseBox->GetText().ToString() : TEXT("0"));
+	const int32 Address = FCString::Atoi(PatchAddressBox.IsValid()
+		? *PatchAddressBox->GetText().ToString() : TEXT("0"));
+	if (Universe < 1 || Address < 1 || Address > 512)
+	{
+		SetStatus(TEXT("Univers >= 1 et adresse entre 1 et 512."));
+		return FReply::Handled();
+	}
+
+	FScenoFixtureCommands Commands(*Database, *ChangeBus);
+	FString Error;
+	const EScenoCommandStatus Status = Commands.SetAddress(SelectedPatchFixtureId,
+		Universe, Address, EScenoChangeOrigin::Patch, Error);
+	SetStatus(Status == EScenoCommandStatus::Applied
+		? FString::Printf(TEXT("Patch applique : U%d.%03d."), Universe, Address)
+		: FString::Printf(TEXT("Patch refuse : %s"), *Error));
+	if (Status == EScenoCommandStatus::Applied)
+	{
+		PatchUniverse = Universe;
+		PatchAddress = Address;
+	}
+	RefreshCablesPanel();
+	return FReply::Handled();
+}
+
 TSharedRef<SWidget> SScenoWorkspace::MakeMarketPanel()
 {
 	return SNew(SVerticalBox)
@@ -585,6 +1031,10 @@ void SScenoWorkspace::ShowPanel(int32 Index)
 	if (Switcher.IsValid())
 	{
 		Switcher->SetActiveWidgetIndex(Index);
+	}
+	if (Index == 5)
+	{
+		RefreshCablesPanel();
 	}
 }
 
@@ -848,6 +1298,7 @@ bool SScenoWorkspace::EnsureDataSession()
 	SetStatus(FString::Printf(TEXT("Base ouverte : %d fixture(s) au cache, %d projecteur(s) en scene."),
 		Loaded, SceneFixtureIds.Num()));
 	RefreshTypesPanel();
+	RefreshCablesPanel();
 	return true;
 }
 
