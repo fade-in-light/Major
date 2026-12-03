@@ -1054,4 +1054,122 @@ bool FScenoViewportRoomTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// ---------------------------------------------------------------------------
+// Sceno.Viewport.RoomLimits — T9 : placement, deplacement et duplication refuses
+// hors de l'emprise de la salle active.
+// ---------------------------------------------------------------------------
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FScenoViewportRoomLimitsTest, "Sceno.Viewport.RoomLimits",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FScenoViewportRoomLimitsTest::RunTest(const FString& Parameters)
+{
+	const FString Directory = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Automation"),
+		TEXT("ScenoViewportRoomLimits"));
+	IFileManager::Get().MakeDirectory(*Directory, true);
+	const FString DatabasePath = FPaths::Combine(Directory, TEXT("room_limits.db"));
+	IFileManager::Get().Delete(*DatabasePath, false, true);
+
+	FScenoDatabase Database;
+	FString Error;
+	if (!TestTrue(TEXT("base ouverte"), Database.Open(DatabasePath, Error)))
+	{
+		IFileManager::Get().DeleteDirectory(*Directory, false, true);
+		return false;
+	}
+
+	FScenoProjectRepo Projects(Database);
+	FScenoProject Project;
+	Project.Name = TEXT("Projet limites salle");
+	if (!TestTrue(TEXT("projet cree"), Projects.Create(Project)))
+	{
+		Database.Close();
+		IFileManager::Get().DeleteDirectory(*Directory, false, true);
+		return false;
+	}
+
+	FScenoLayerRepo Layers(Database);
+	FScenoLayer Layer;
+	Layer.ProjectId = Project.Id;
+	Layer.Name = TEXT("Calque");
+	if (!TestTrue(TEXT("calque cree"), Layers.Create(Layer)))
+	{
+		Database.Close();
+		IFileManager::Get().DeleteDirectory(*Directory, false, true);
+		return false;
+	}
+
+	FScenoFixtureTypeRow Type;
+	Type.Id = TEXT("type.room.limits");
+	Type.Name = TEXT("Fixture limites");
+	Type.Manufacturer = TEXT("Sceno");
+	Type.Footprint = 16;
+	FScenoFixtureRepo Fixtures(Database);
+	if (!TestTrue(TEXT("type cree"), Fixtures.UpsertType(Type)))
+	{
+		Database.Close();
+		IFileManager::Get().DeleteDirectory(*Directory, false, true);
+		return false;
+	}
+
+	FScenoRoom Room;
+	TestTrue(TEXT("salle trouvee"), ScenoRoomLibrary::FindTemplate(TEXT("blackbox-12x8"), Room));
+
+	FScenoViewportClient Client;
+	Client.SetViewportSize(FVector2D(1280.0, 720.0));
+	Client.SetDatabase(&Database, Project.Id, nullptr);
+	Client.SetRoom(Room);
+	Client.SetPlacementTypeId(TEXT("type.room.limits"));
+	Client.SetSnapEnabled(false);
+
+	auto CountFixtures = [&Fixtures, &Project]()
+	{
+		TArray<FScenoFixture> All;
+		return Fixtures.ListByProject(Project.Id, All);
+	};
+	TestTrue(TEXT("salle active"), Client.HasRoom());
+	TestTrue(TEXT("largeur active"), FMath::IsNearlyEqual(Client.GetRoom().WidthCm, 1200.0, 0.1));
+
+	// Placement interieur accepte.
+	TestTrue(TEXT("placement interieur accepte"), Client.PlaceFixture(FVector(0.0, 0.0, 0.0)));
+	TestEqual(TEXT("une fixture apres placement"), CountFixtures(), 1);
+	// Placement exterieur refuse : 700 cm > demi-largeur 600 cm.
+	TestFalse(TEXT("placement exterieur refuse"), Client.PlaceFixture(FVector(700.0, 0.0, 0.0)));
+	TestTrue(TEXT("message de placement"), Client.GetLastActionMessage().Contains(TEXT("hors")));
+	TestEqual(TEXT("toujours une fixture apres refus"), CountFixtures(), 1);
+
+	// Fixture pres du bord : +50 cm la ferait sortir.
+	TestTrue(TEXT("seconde fixture interieure"), Client.PlaceFixture(FVector(580.0, 0.0, 0.0)));
+	TestEqual(TEXT("deux fixtures"), CountFixtures(), 2);
+	int32 BorderIndex = -1;
+	for (int32 Index = 0; Index < Client.GetFixtures().Num(); ++Index)
+	{
+		if (FMath::IsNearlyEqual(Client.GetFixtures()[Index].Position.X, 580.0, 0.1))
+		{
+			BorderIndex = Index;
+			break;
+		}
+	}
+	TestTrue(TEXT("fixture de bord trouvee"), BorderIndex >= 0);
+	if (BorderIndex >= 0)
+	{
+		Client.SelectFixture(BorderIndex);
+	}
+
+	// Duplication refusee depuis le bord : +50 cm depasserait la demi-largeur.
+	TestFalse(TEXT("duplication exterieure refusee"), Client.DuplicateSelected());
+	TestTrue(TEXT("message de duplication"), Client.GetLastActionMessage().Contains(TEXT("hors")));
+	TestEqual(TEXT("aucune fixture ajoutee par duplication"), CountFixtures(), 2);
+
+	// Deplacement interieur accepte, puis depassement refuse et position inchangee.
+	TestTrue(TEXT("deplacement interieur accepte"), Client.MoveSelected(FVector(-100.0, 0.0, 0.0)));
+	TestFalse(TEXT("deplacement exterieur refuse"), Client.MoveSelected(FVector(200.0, 0.0, 0.0)));
+	TestTrue(TEXT("message de deplacement"), Client.GetLastActionMessage().Contains(TEXT("hors")));
+	TestTrue(TEXT("position conservee"), Client.GetFixtures().IsValidIndex(BorderIndex)
+		&& FMath::IsNearlyEqual(Client.GetFixtures()[BorderIndex].Position.X, 480.0, 0.1));
+
+	Database.Close();
+	IFileManager::Get().DeleteDirectory(*Directory, false, true);
+	return true;
+}
+
 #endif
