@@ -1764,10 +1764,10 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 		for (int32 i = 0; i < FixtureTypes.Num(); ++i)
 		{
 			const bool bSelected = (FixtureTypes[i].Id == PlacementTypeId);
-			FLinearColor TextColor = bSelected ? FLinearColor::Yellow : FLinearColor::White;
+			FLinearColor RowTextColor = bSelected ? FLinearColor::Yellow : FLinearColor::White;
 			FString Label = FString::Printf(TEXT("%s - %s"), *FixtureTypes[i].Manufacturer, *FixtureTypes[i].Name);
 			FCanvasTextItem Item(FVector2D(15.0, Y), FText::FromString(Label),
-				GEngine->GetSmallFont(), TextColor);
+				GEngine->GetSmallFont(), RowTextColor);
 			Canvas->DrawItem(Item);
 			MenuItemScreenPos.Add(FVector2D(10.0, Y));
 			Y += 22.0f;

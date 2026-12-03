@@ -18,6 +18,7 @@
 #include "Repo/ScenoTypeModes.h"
 #include "Patch/ScenoPatchAllocator.h"
 #include "Scene/ScenoCableCommands.h"
+#include "Validation/ScenoValidation.h"
 #include "Editor.h"
 #include "EngineUtils.h"
 #include "Framework/Application/SlateApplication.h"
@@ -32,6 +33,7 @@
 #include "Scene/AScenoFixtureActor.h"
 #include "UScenoBeamComponent.h"
 #include "Widgets/Input/SButton.h"
+#include "Widgets/Input/SCheckBox.h"
 #include "Widgets/Input/SEditableTextBox.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
@@ -169,6 +171,7 @@ void SScenoWorkspace::Construct(const FArguments& InArgs)
 			+ SWidgetSwitcher::Slot()[MakeFixturesPanel()]
 			+ SWidgetSwitcher::Slot()[MakeTypesPanel()]
 			+ SWidgetSwitcher::Slot()[MakeCablesPanel()]
+			+ SWidgetSwitcher::Slot()[MakeValidationPanel()]
 			+ SWidgetSwitcher::Slot()[MakeMarketPanel()]
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(6.f)
@@ -221,7 +224,8 @@ TSharedRef<SWidget> SScenoWorkspace::MakeToolbar()
 		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Fixtures", "Fixtures"), 3)]
 		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Types", "Fiches techniques"), 4)]
 		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Cables", "Cables & DMX"), 5)]
-		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Market", "Marketplace"), 6)];
+		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Validation", "Validation"), 6)]
+		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Market", "Marketplace"), 7)];
 }
 
 TSharedRef<SWidget> SScenoWorkspace::MakePhotometryPanel()
@@ -995,6 +999,253 @@ FReply SScenoWorkspace::OnApplyPatchAddress()
 	return FReply::Handled();
 }
 
+TSharedRef<SWidget> SScenoWorkspace::MakeValidationPanel()
+{
+	TSharedRef<SVerticalBox> Root = SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(4.f)
+		[
+			Label(LOCTEXT("ValidationTitle", "Validation automatique de la scene"), true)
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(4.f)
+		[
+			SNew(STextBlock)
+			.Text(LOCTEXT("ValidationHelp",
+				"Controle non bloquant : collisions 2D, plage et chevauchements DMX, budgets electriques, circuits manquants. La validation lit la scene sans la modifier."))
+			.AutoWrapText(true)
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(4.f)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)
+			[
+				SNew(SButton)
+				.Text(LOCTEXT("RunValidation", "Valider la scene"))
+				.OnClicked(FOnClicked::CreateSP(this, &SScenoWorkspace::OnRunValidation))
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)
+			[
+				SNew(SButton)
+				.Text(LOCTEXT("EnableAllRules", "Tout activer"))
+				.OnClicked(FOnClicked::CreateSP(this, &SScenoWorkspace::OnEnableAllValidationRules))
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(4.f)
+		[
+			SAssignNew(ValidationSummary, STextBlock)
+			.Text(LOCTEXT("ValidationNotRun", "Aucune validation lancee."))
+			.ColorAndOpacity(FSlateColor(FLinearColor(0.62f, 0.64f, 0.68f)))
+			.AutoWrapText(true)
+		]
+		+ SVerticalBox::Slot().FillHeight(1.f).Padding(4.f)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(0.42f).Padding(0.f, 0.f, 10.f, 0.f)
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight().Padding(2.f)
+				[ Label(LOCTEXT("ValidationRules", "Regles"), true) ]
+				+ SVerticalBox::Slot().FillHeight(1.f)
+				[
+					SNew(SScrollBox)
+					+ SScrollBox::Slot()[SAssignNew(ValidationRuleList, SVerticalBox)]
+				]
+			]
+			+ SHorizontalBox::Slot().FillWidth(0.58f)
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight().Padding(2.f)
+				[ Label(LOCTEXT("ValidationResults", "Resultats"), true) ]
+				+ SVerticalBox::Slot().FillHeight(1.f)
+				[
+					SNew(SScrollBox)
+					+ SScrollBox::Slot()[SAssignNew(ValidationIssueList, SVerticalBox)]
+				]
+			]
+		];
+
+	ValidationRuleInfos = FScenoValidationEngine::DescribeRules(FScenoValidationEngine::DefaultRules());
+	RefreshValidationRules();
+	return Root;
+}
+
+void SScenoWorkspace::RefreshValidationRules()
+{
+	if (!ValidationRuleList.IsValid())
+	{
+		return;
+	}
+
+	ValidationRuleList->ClearChildren();
+	for (const FScenoValidationRuleInfo& Info : ValidationRuleInfos)
+	{
+		const FString RuleId = Info.Id;
+		const FString SeverityLabel = FString::Printf(TEXT("%s · %s"), *Info.Label,
+			ScenoValidationSeverityToString(Info.Severity));
+		ValidationRuleList->AddSlot().AutoHeight().Padding(2.f)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 6.f, 0.f)
+			[
+				SNew(SCheckBox)
+				.IsChecked_Lambda([this, RuleId]()
+				{
+					return DisabledValidationRules.Contains(RuleId)
+						? ECheckBoxState::Unchecked : ECheckBoxState::Checked;
+				})
+				.OnCheckStateChanged_Lambda([this, RuleId](ECheckBoxState State)
+				{
+					SetValidationRuleEnabled(RuleId, State == ECheckBoxState::Checked);
+				})
+			]
+			+ SHorizontalBox::Slot().FillWidth(1.f)
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(STextBlock)
+					.Text(FText::FromString(SeverityLabel))
+					.ColorAndOpacity(FSlateColor(FLinearColor(0.92f, 0.92f, 0.94f)))
+				]
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(STextBlock)
+					.Text(FText::FromString(Info.Description))
+					.AutoWrapText(true)
+					.ColorAndOpacity(FSlateColor(FLinearColor(0.62f, 0.66f, 0.72f)))
+				]
+			]
+		];
+	}
+	if (ValidationRuleInfos.Num() == 0)
+	{
+		ValidationRuleList->AddSlot().AutoHeight().Padding(2.f)
+		[ Label(LOCTEXT("NoValidationRules", "Aucune regle disponible.")) ];
+	}
+}
+
+void SScenoWorkspace::RunValidation()
+{
+	if (!EnsureDataSession() || !Database.IsValid())
+	{
+		if (ValidationSummary.IsValid())
+		{
+			ValidationSummary->SetText(FText::FromString(TEXT("Validation impossible : base indisponible.")));
+		}
+		return;
+	}
+
+	FScenoValidationScene Scene;
+	FString Error;
+	if (!ScenoValidation::LoadScene(*Database, DataProjectId, Scene, Error))
+	{
+		if (ValidationSummary.IsValid())
+		{
+			ValidationSummary->SetText(FText::FromString(
+				FString::Printf(TEXT("Validation impossible : %s"), *Error)));
+		}
+		return;
+	}
+
+	ValidationIssues = FScenoValidationEngine::RunDefault(Scene, DisabledValidationRules);
+	int32 Errors = 0;
+	int32 Warnings = 0;
+	int32 Infos = 0;
+	for (const FScenoValidationIssue& Issue : ValidationIssues)
+	{
+		switch (Issue.Severity)
+		{
+		case EScenoValidationSeverity::Error: ++Errors; break;
+		case EScenoValidationSeverity::Warning: ++Warnings; break;
+		default: ++Infos; break;
+		}
+	}
+	const FString Summary = FString::Printf(
+		TEXT("%d erreur(s), %d avertissement(s), %d info(s) · %d fixture(s), %d circuit(s)."),
+		Errors, Warnings, Infos, Scene.Fixtures.Num(), Scene.Circuits.Num());
+	if (ValidationSummary.IsValid())
+	{
+		ValidationSummary->SetText(FText::FromString(Summary));
+	}
+	SetStatus(Summary);
+
+	if (!ValidationIssueList.IsValid())
+	{
+		return;
+	}
+	ValidationIssueList->ClearChildren();
+	if (ValidationIssues.Num() == 0)
+	{
+		ValidationIssueList->AddSlot().AutoHeight().Padding(4.f)
+		[
+			SNew(STextBlock)
+			.Text(LOCTEXT("ValidationClean", "Aucune alerte : la scene respecte les regles actives."))
+			.ColorAndOpacity(FSlateColor(FLinearColor(0.45f, 0.90f, 0.55f)))
+		];
+		return;
+	}
+
+	for (const FScenoValidationIssue& Issue : ValidationIssues)
+	{
+		FLinearColor Color(0.55f, 0.78f, 1.0f);
+		if (Issue.Severity == EScenoValidationSeverity::Error)
+		{
+			Color = FLinearColor(1.0f, 0.35f, 0.30f);
+		}
+		else if (Issue.Severity == EScenoValidationSeverity::Warning)
+		{
+			Color = FLinearColor(1.0f, 0.72f, 0.25f);
+		}
+		FString SeverityText = ScenoValidationSeverityToString(Issue.Severity);
+		SeverityText.ToUpperInline();
+		const FString Heading = FString::Printf(TEXT("%s  ·  %s  ·  %s"),
+			*SeverityText, *Issue.RuleLabel, *Issue.SubjectLabel);
+		ValidationIssueList->AddSlot().AutoHeight().Padding(2.f)
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(STextBlock)
+				.Text(FText::FromString(Heading))
+				.ColorAndOpacity(FSlateColor(Color))
+			]
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(STextBlock)
+				.Text(FText::FromString(Issue.Message))
+				.AutoWrapText(true)
+				.ColorAndOpacity(FSlateColor(FLinearColor(0.78f, 0.80f, 0.84f)))
+			]
+		];
+	}
+}
+
+FReply SScenoWorkspace::OnRunValidation()
+{
+	RunValidation();
+	return FReply::Handled();
+}
+
+FReply SScenoWorkspace::OnEnableAllValidationRules()
+{
+	DisabledValidationRules.Reset();
+	RefreshValidationRules();
+	RunValidation();
+	return FReply::Handled();
+}
+
+void SScenoWorkspace::SetValidationRuleEnabled(const FString& RuleId, bool bEnabled)
+{
+	if (bEnabled)
+	{
+		DisabledValidationRules.Remove(RuleId);
+	}
+	else
+	{
+		DisabledValidationRules.Add(RuleId);
+	}
+	RunValidation();
+}
+
 TSharedRef<SWidget> SScenoWorkspace::MakeMarketPanel()
 {
 	return SNew(SVerticalBox)
@@ -1035,6 +1286,10 @@ void SScenoWorkspace::ShowPanel(int32 Index)
 	if (Index == 5)
 	{
 		RefreshCablesPanel();
+	}
+	else if (Index == 6)
+	{
+		RunValidation();
 	}
 }
 

@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Layout/ScenoSheet.h"
+#include "Validation/ScenoValidation.h"
 #include "Widgets/SCompoundWidget.h"
 
 class SScenoFixturePaletteItem;
@@ -71,7 +72,7 @@ private:
 	TSharedPtr<class SBorder> Border;
 };
 
-/** Fenetre principale : onglets Photometrie, Layout, Rigging, Fixtures et Marketplace. */
+/** Fenetre principale : Photometrie, Layout, Rigging, Fixtures, fiches, cablage, validation et Marketplace. */
 class SScenoWorkspace : public SCompoundWidget
 {
 public:
@@ -96,6 +97,7 @@ private:
 	TSharedRef<SWidget> MakeFixturesPanel();
 	TSharedRef<SWidget> MakeTypesPanel();
 	TSharedRef<SWidget> MakeCablesPanel();
+	TSharedRef<SWidget> MakeValidationPanel();
 	TSharedRef<SWidget> MakeMarketPanel();
 
 	void ShowPanel(int32 Index);
@@ -114,6 +116,13 @@ private:
 	void SelectPatchFixture(const FString& FixtureId);
 	FReply OnApplyPatchAddress();
 	FReply OnApplyCableLength();
+	/** Construit les cases a cocher des regles de validation (T5). */
+	void RefreshValidationRules();
+	/** Recharge l'instantane du projet et execute les regles actives, sans modifier la scene. */
+	void RunValidation();
+	FReply OnRunValidation();
+	FReply OnEnableAllValidationRules();
+	void SetValidationRuleEnabled(const FString& RuleId, bool bEnabled);
 
 	void RunPhotometry();
 	void AddSheet();
@@ -150,6 +159,12 @@ private:
 	TSharedPtr<class SEditableTextBox> PatchUniverseBox;
 	TSharedPtr<class SEditableTextBox> PatchAddressBox;
 	TSharedPtr<class SEditableTextBox> CableLengthBox;
+	TSharedPtr<class SVerticalBox> ValidationRuleList;
+	TSharedPtr<class SVerticalBox> ValidationIssueList;
+	TSharedPtr<STextBlock> ValidationSummary;
+	TArray<FScenoValidationRuleInfo> ValidationRuleInfos;
+	TArray<FScenoValidationIssue> ValidationIssues;
+	TSet<FString> DisabledValidationRules;
 	FScenoSheetDocument Document;
 	int32 DroppedFixtures = 0;
 

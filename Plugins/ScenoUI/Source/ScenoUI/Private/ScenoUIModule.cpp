@@ -59,7 +59,7 @@ public:
 			ScenoWorkspaceTabName,
 			FOnSpawnTab::CreateStatic(&SpawnWorkspaceTab))
 			.SetDisplayName(LOCTEXT("TabTitle", "ScenoSuite"))
-			.SetTooltipText(LOCTEXT("TabTooltip", "Photometrie, layout, rigging, fixtures et Marketplace"))
+			.SetTooltipText(LOCTEXT("TabTooltip", "Photometrie, layout, rigging, fixtures, cablage et validation"))
 			.SetMenuType(ETabSpawnerMenuType::Hidden);
 
 		UToolMenus::RegisterStartupCallback(FSimpleMulticastDelegate::FDelegate::CreateLambda([]
