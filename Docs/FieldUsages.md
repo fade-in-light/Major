@@ -24,7 +24,7 @@ Briques disponibles aujourd'hui (vérifiées dans le code) : base SQLite locale 
 001→013, métadonnées de types (T3), câbles typés avec longueur, patch DMX (`Sceno.Patch.*`),
 rigging et charges (T8), validation à 5 règles (T5), exports PDF/CSV/JSON (T6), plans vectoriels
 et planches (`ScenoVector`, `ScenoLayout`), snapshots (T10), nommage des fixtures
-(`Sceno.FixtureNaming.*`), planche d'étiquettes des câbles, suite de 185 tests.
+(`Sceno.FixtureNaming.*`), planche d'étiquettes des câbles, suite de 186 tests.
 
 ## 2. Classement
 

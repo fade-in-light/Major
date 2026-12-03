@@ -72,13 +72,16 @@ Nouvel onglet **Export** :
 - dossier de sortie éditable, avec bouton **Ouvrir** ;
 - cases **PDF plan**, **JSON scène**, **CSV matériel**, **CSV patch**, **CSV câblage**,
   **Planche d'étiquettes** ;
+- réglages de la planche, actifs quand la case est cochée : **exemplaires par câble** (1 à 4),
+  **format papier** (A4 à A0) et **traits de coupe** ;
 - séparateur CSV (le premier caractère saisi est utilisé) ;
 - bouton **Exporter** ;
 - résultat détaillé : fichiers écrits, erreurs éventuelles, avertissements et dossier cible.
 
 Les fichiers sont nommés `plan.pdf`, `scene.json`, `materiel.csv`, `patch.csv`, `cablage.csv` et
 `etiquettes.pdf`. Un projet sans câble étiqueté ne fait pas échouer l'export : la planche est
-signalée en avertissement, avec le motif (« aucun câble étiqueté à imprimer »).
+signalée en avertissement, avec le motif (« aucun câble étiqueté à imprimer »). Sans réglage
+touché, la planche sort en A4, deux exemplaires par câble, traits de coupe actifs.
 
 ## 5. Vérifications
 
@@ -88,8 +91,9 @@ signalée en avertissement, avec le motif (« aucun câble étiqueté à imprime
 | Build Game | exit 0 |
 | `Sceno.Export.Json` | réussi : snapshot, aller-retour JSON, champs, fichier, version inconnue refusée |
 | `Sceno.Layout.Csv.Exports` | réussi : patch, inventaire, câblage, matériel agrégé, BOM, séparateur |
+| `Sceno.Workspace.Export` | réussi : 6 fichiers sur un chemin complet, planche A3 1 exemplaire sans traits de coupe, défauts A4 2 exemplaires avec traits, projet sans repère averti sans échec, dossier occupé par un fichier refusé |
 | Tests PDF existants | `Sceno.Layout.Pdf.*`, `Sceno.Layout.TitleBlock.Database`, `Sceno.Layout.Legend.Automatic` |
-| Suite `Sceno` | **185 tests**, 0 échec |
+| Suite `Sceno` | **186 tests**, 0 échec |
 
 ## 6. Limites
 
@@ -99,9 +103,9 @@ signalée en avertissement, avec le motif (« aucun câble étiqueté à imprime
   n'y a pas encore de sélection viewport -> vue personnalisée dans cet onglet.
 - **Pas de PDF photoréaliste** : traits, symboles et textes uniquement, avec les limites du
   writer ASCII existant.
-- **Case « Planche d'étiquettes » sans test d'interface** : le panneau n'est pas exercé par
-  un test Slate ; la case appelle exactement `ScenoLayoutExport::WriteLabelSheetPdf`, couvert
-  par `Sceno.Layout.Labels.Sheet`.
+- **Widgets non cliqués** : aucun test ne clique la case ni les réglages de la planche. C'est la
+  demande construite par l'onglet et `ScenoWorkspaceExport::Run` qui sont couverts
+  (`Sceno.Workspace.Export`), pas la géométrie Slate.
 - **Pas de mise en page automatique des feuilles** : le PDF suit le document du Layout ; seule
   la feuille A3 de secours est créée quand le document est vide.
 - **Pas de téléchargement cloud** : les fichiers restent dans le dossier choisi.

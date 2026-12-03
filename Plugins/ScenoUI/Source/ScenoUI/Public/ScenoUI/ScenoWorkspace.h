@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Layout/ScenoLabelSheet.h"
 #include "Layout/ScenoSheet.h"
 #include "Export/ScenoSnapshot.h"
 #include "Scene/ScenoRoom.h"
@@ -134,6 +135,8 @@ private:
 	void SetValidationRuleEnabled(const FString& RuleId, bool bEnabled);
 	/** Ecrit les formats selectionnes dans le dossier d'export (T6). */
 	void RunExport();
+	/** Traduit les reglages du panneau en options de planche. */
+	FScenoLabelSheetOptions MakeLabelOptions() const;
 	FReply OnExport();
 	FReply OnOpenExportFolder();
 
@@ -231,6 +234,12 @@ private:
 	bool bExportPatch = false;
 	bool bExportCabling = false;
 	bool bExportLabels = false;
+	/** Reglages de la planche d'etiquettes, lus par MakeLabelOptions(). */
+	int32 LabelCopiesPerCable = 2;
+	/** Index dans LabelPaperOptions : 0 = A4, 1 = A3, ... 4 = A0. */
+	int32 LabelPaperIndex = 0;
+	bool bLabelCutMarks = true;
+	TArray<TSharedPtr<FString>> LabelPaperOptions;
 	FString ExportDirectory;
 	FString ExportSeparator = TEXT(";");
 	TSharedPtr<class SEditableTextBox> ExportDirectoryBox;

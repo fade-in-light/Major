@@ -12,6 +12,7 @@
 #include "Calc/TrussSolver.h"
 #include "Db/ScenoDatabase.h"
 #include "Export/ScenoSceneJson.h"
+#include "Export/ScenoWorkspaceExport.h"
 #include "HAL/FileManager.h"
 #include "Repo/ScenoFixtureNaming.h"
 #include "Repo/ScenoFixtureRepo.h"
@@ -29,6 +30,7 @@
 #include "Framework/Application/SlateApplication.h"
 #include "HAL/PlatformProcess.h"
 #include "Layout/ScenoSheetEditor.h"
+#include "Layout/ScenoLabelSheet.h"
 #include "Layout/ScenoLayoutExport.h"
 #include "Market/ScenoPluginInstaller.h"
 #include "Misc/Paths.h"
@@ -46,7 +48,9 @@
 #include "UScenoBeamComponent.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SCheckBox.h"
+#include "Widgets/Input/SComboBox.h"
 #include "Widgets/Input/SEditableTextBox.h"
+#include "Widgets/Input/SSpinBox.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SScrollBox.h"
@@ -1348,6 +1352,15 @@ void SScenoWorkspace::SetValidationRuleEnabled(const FString& RuleId, bool bEnab
 
 TSharedRef<SWidget> SScenoWorkspace::MakeExportPanel()
 {
+	if (LabelPaperOptions.Num() == 0)
+	{
+		static const TCHAR* const PaperNames[] = { TEXT("A4"), TEXT("A3"), TEXT("A2"), TEXT("A1"), TEXT("A0") };
+		for (const TCHAR* Name : PaperNames)
+		{
+			LabelPaperOptions.Add(MakeShared<FString>(Name));
+		}
+	}
+
 	if (ExportDirectory.IsEmpty())
 	{
 		ExportDirectory = FPaths::ConvertRelativePathToFull(
@@ -1446,6 +1459,60 @@ TSharedRef<SWidget> SScenoWorkspace::MakeExportPanel()
 		+ SVerticalBox::Slot().AutoHeight().Padding(4.f)
 		[
 			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 6.f, 0.f).VAlign(VAlign_Center)
+			[ Label(LOCTEXT("LabelCopiesLabel", "Exemplaires par cable")) ]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 12.f, 0.f)
+			[
+				SNew(SSpinBox<int32>)
+				.MinValue(1)
+				.MaxValue(4)
+				.IsEnabled_Lambda([this]() { return bExportLabels; })
+				.Value_Lambda([this]() { return LabelCopiesPerCable; })
+				.OnValueChanged_Lambda([this](int32 Value) { LabelCopiesPerCable = FMath::Clamp(Value, 1, 4); })
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 6.f, 0.f).VAlign(VAlign_Center)
+			[ Label(LOCTEXT("LabelPaperLabel", "Format papier")) ]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 12.f, 0.f)
+			[
+				SNew(SBox).WidthOverride(80.f)
+				[
+					SNew(SComboBox<TSharedPtr<FString>>)
+					.OptionsSource(&LabelPaperOptions)
+					.InitiallySelectedItem(LabelPaperOptions.IsValidIndex(LabelPaperIndex) ? LabelPaperOptions[LabelPaperIndex] : nullptr)
+					.IsEnabled_Lambda([this]() { return bExportLabels; })
+					.OnGenerateWidget_Lambda([](TSharedPtr<FString> Item)
+					{
+						return SNew(STextBlock).Text(Item.IsValid() ? FText::FromString(*Item) : FText::GetEmpty());
+					})
+					.OnSelectionChanged_Lambda([this](TSharedPtr<FString> Item, ESelectInfo::Type)
+					{
+						const int32 Index = LabelPaperOptions.IndexOfByKey(Item);
+						if (Index != INDEX_NONE)
+						{
+							LabelPaperIndex = Index;
+						}
+					})
+					[
+						SNew(STextBlock).Text_Lambda([this]()
+						{
+							return FText::FromString(LabelPaperOptions.IsValidIndex(LabelPaperIndex)
+								? *LabelPaperOptions[LabelPaperIndex] : TEXT("A4"));
+						})
+					]
+				]
+			]
+			+ SHorizontalBox::Slot().AutoWidth()
+			[
+				SNew(SCheckBox)
+				.IsEnabled_Lambda([this]() { return bExportLabels; })
+				.IsChecked_Lambda([this]() { return bLabelCutMarks ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+				.OnCheckStateChanged_Lambda([this](ECheckBoxState State) { bLabelCutMarks = State == ECheckBoxState::Checked; })
+				[ SNew(STextBlock).Text(LOCTEXT("LabelCutMarks", "Traits de coupe")) ]
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(4.f)
+		[
+			SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 6.f, 0.f)
 			[ Label(LOCTEXT("ExportSeparatorLabel", "Separateur CSV")) ]
 			+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 6.f, 0.f)
@@ -1481,6 +1548,18 @@ TSharedRef<SWidget> SScenoWorkspace::MakeExportPanel()
 		];
 }
 
+FScenoLabelSheetOptions SScenoWorkspace::MakeLabelOptions() const
+{
+	static constexpr EScenoPaperSize Papers[] = { EScenoPaperSize::A4, EScenoPaperSize::A3,
+		EScenoPaperSize::A2, EScenoPaperSize::A1, EScenoPaperSize::A0 };
+
+	FScenoLabelSheetOptions Options;
+	Options.Paper = Papers[FMath::Clamp(LabelPaperIndex, 0, (int32)UE_ARRAY_COUNT(Papers) - 1)];
+	Options.CopiesPerCable = FMath::Clamp(LabelCopiesPerCable, 1, 4);
+	Options.bCutMarks = bLabelCutMarks;
+	return Options;
+}
+
 void SScenoWorkspace::RunExport()
 {
 	if (!EnsureDataSession() || !Database.IsValid())
@@ -1489,155 +1568,38 @@ void SScenoWorkspace::RunExport()
 		return;
 	}
 
-	FString Directory = ExportDirectory.TrimStartAndEnd();
-	if (Directory.IsEmpty())
+	FScenoExportRequest Request;
+	Request.Directory = ExportDirectory;
+	Request.Separator = ExportSeparator.IsEmpty() ? TEXT(';') : ExportSeparator[0];
+	Request.bPdf = bExportPdf;
+	Request.bJson = bExportJson;
+	Request.bEquipment = bExportEquipment;
+	Request.bPatch = bExportPatch;
+	Request.bCabling = bExportCabling;
+	Request.bLabels = bExportLabels;
+	Request.LabelOptions = MakeLabelOptions();
+
+	FScenoExportResult Result;
+	FString Error;
+	if (!ScenoWorkspaceExport::Run(*Database, DataProjectId, Document, Request, Result, Error))
 	{
-		Directory = FPaths::ProjectSavedDir() / TEXT("ScenoExports");
-	}
-	Directory = FPaths::ConvertRelativePathToFull(Directory);
-	if (!IFileManager::Get().MakeDirectory(*Directory, true))
-	{
-		SetStatus(FString::Printf(TEXT("Export impossible : dossier %s."), *Directory));
+		if (ExportStatus.IsValid())
+		{
+			ExportStatus->SetText(FText::FromString(Error));
+		}
+		SetStatus(Error);
 		return;
 	}
 
-	const TCHAR Separator = ExportSeparator.IsEmpty() ? TEXT(';') : ExportSeparator[0];
-	TArray<FString> Written;
-	TArray<FString> Errors;
-	TArray<FString> Warnings;
-	FString Error;
-
-	if (bExportJson)
-	{
-		const FString Path = Directory / TEXT("scene.json");
-		if (ScenoSceneJson::WriteFile(*Database, DataProjectId, Path, Error))
-		{
-			Written.Add(Path);
-		}
-		else
-		{
-			Errors.Add(FString::Printf(TEXT("JSON : %s"), *Error));
-		}
-	}
-	if (bExportEquipment)
-	{
-		const FString Path = Directory / TEXT("materiel.csv");
-		if (ScenoLayoutExport::WriteCsvEquipment(*Database, DataProjectId, Path, Separator, Error))
-		{
-			Written.Add(Path);
-		}
-		else
-		{
-			Errors.Add(FString::Printf(TEXT("CSV materiel : %s"), *Error));
-		}
-	}
-	if (bExportPatch)
-	{
-		const FString Path = Directory / TEXT("patch.csv");
-		if (ScenoLayoutExport::WriteCsvPatch(*Database, DataProjectId, Path, Separator, Error))
-		{
-			Written.Add(Path);
-		}
-		else
-		{
-			Errors.Add(FString::Printf(TEXT("CSV patch : %s"), *Error));
-		}
-	}
-	if (bExportCabling)
-	{
-		const FString Path = Directory / TEXT("cablage.csv");
-		if (ScenoLayoutExport::WriteCsvCabling(*Database, DataProjectId, Path, Separator, Error))
-		{
-			Written.Add(Path);
-		}
-		else
-		{
-			Errors.Add(FString::Printf(TEXT("CSV cablage : %s"), *Error));
-		}
-	}
-	if (bExportPdf)
-	{
-		FScenoDrawing Drawing;
-		const FScenoDrawingView* DefaultView = nullptr;
-		FString DrawingError;
-		if (Drawing.LoadSceneFromDatabase(*Database, DataProjectId, DrawingError))
-		{
-			const FScenoProjectionSettings Settings;
-			DefaultView = Drawing.GetView(Settings, DrawingError);
-		}
-
-		FScenoSheetDocument ExportDocument = Document;
-		if (ExportDocument.NumSheets() == 0)
-		{
-			FScenoSheet* Sheet = ExportDocument.AddSheet(TEXT("Plan"), EScenoPaperSize::A3, true);
-			if (Sheet != nullptr)
-			{
-				FScenoViewport Viewport;
-				ScenoSheetEditor::AddViewport(*Sheet, FGuid::NewGuid(), TEXT("Vue generale"),
-					FScenoVec2(20.0, 20.0), FScenoVec2(260.0, 160.0), 5.0, Viewport, Error);
-				FScenoTitleBlock TitleBlock;
-				const FScenoVec2 Paper = Sheet->PaperSizeMm();
-				TitleBlock.RectSizeMm = FScenoVec2(FMath::Min(180.0, Paper.X - 20.0), 70.0);
-				TitleBlock.RectMinMm = FScenoVec2(Paper.X - TitleBlock.RectSizeMm.X - 10.0,
-					Paper.Y - TitleBlock.RectSizeMm.Y - 10.0);
-				Sheet->TitleBlocks.Add(TitleBlock);
-			}
-		}
-		for (FScenoSheet& Sheet : ExportDocument.Sheets())
-		{
-			if (Sheet.TitleBlocks.Num() == 0)
-			{
-				const FScenoVec2 Paper = Sheet.PaperSizeMm();
-				FScenoTitleBlock TitleBlock;
-				TitleBlock.RectSizeMm = FScenoVec2(FMath::Min(180.0, Paper.X - 20.0), 70.0);
-				TitleBlock.RectMinMm = FScenoVec2(Paper.X - TitleBlock.RectSizeMm.X - 10.0,
-					Paper.Y - TitleBlock.RectSizeMm.Y - 10.0);
-				Sheet.TitleBlocks.Add(TitleBlock);
-			}
-			for (FScenoTitleBlock& TitleBlock : Sheet.TitleBlocks)
-			{
-				ScenoLayoutExport::FillTitleBlock(*Database, DataProjectId, TEXT("R01"), TitleBlock, Error);
-			}
-		}
-
-		const FString Path = Directory / TEXT("plan.pdf");
-		if (ScenoLayoutExport::WriteDossierPdf(ExportDocument,
-			[DefaultView](const FGuid&) -> const FScenoDrawingView* { return DefaultView; }, Path, Error))
-		{
-			Written.Add(Path);
-		}
-		else
-		{
-			Errors.Add(FString::Printf(TEXT("PDF : %s"), *Error));
-		}
-	}
-	if (bExportLabels)
-	{
-		const FString Path = Directory / TEXT("etiquettes.pdf");
-		FScenoLabelSheetSummary LabelSummary;
-		if (ScenoLayoutExport::WriteLabelSheetPdf(*Database, DataProjectId, Path,
-			FScenoLabelSheetOptions(), LabelSummary, Error))
-		{
-			Written.Add(FString::Printf(TEXT("%s (%d etiquette(s), %d page(s))"), *Path,
-				LabelSummary.LabelCount, LabelSummary.PageCount));
-			Warnings.Append(LabelSummary.Warnings);
-		}
-		else if (LabelSummary.CableCount == LabelSummary.UnlabeledCount)
-		{
-			// Projet sans repere : ce n'est pas une panne, il faut d'abord cabler.
-			Warnings.Add(FString::Printf(TEXT("planche d'etiquettes non ecrite : %s"), *Error));
-		}
-		else
-		{
-			Errors.Add(FString::Printf(TEXT("Planche d'etiquettes : %s"), *Error));
-		}
-	}
+	const TArray<FString>& Written = Result.Written;
+	const TArray<FString>& Errors = Result.Errors;
+	const TArray<FString>& Warnings = Result.Warnings;
 
 	FString Message;
 	if (Written.Num() > 0)
 	{
 		Message = FString::Printf(TEXT("Export termine : %d fichier(s) dans %s.\n%s"),
-			Written.Num(), *Directory, *FString::Join(Written, TEXT("\n")));
+			Written.Num(), *Result.Directory, *FString::Join(Written, TEXT("\n")));
 	}
 	if (Errors.Num() > 0)
 	{

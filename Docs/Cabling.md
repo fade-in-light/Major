@@ -179,7 +179,8 @@ police Helvetica, noir et blanc.
 
 **Depuis l'application.** L'onglet **Export** de l'espace de travail porte la case
 **Planche d'étiquettes** : elle écrit `etiquettes.pdf` dans le dossier d'export, à côté du plan et
-des CSV. Un projet sans câble étiqueté n'échoue pas : la planche est signalée en avertissement
+des CSV. La ligne sous la case porte les réglages : **exemplaires par câble** (1 à 4), **format
+papier** (A4 à A0) et **traits de coupe**. Sans y toucher : A4, deux exemplaires, traits actifs. Un projet sans câble étiqueté n'échoue pas : la planche est signalée en avertissement
 avec son motif, et les avertissements de troncature y figurent aussi.
 
 **Reste ouvert** : le préfixe reste dérivé du nom de calque ; le choisir par projet demanderait
@@ -199,7 +200,7 @@ une colonne de réglage.
 | `Sceno.Layout.Labels.Sheet` | réussi : 3 câbles lus, 1 sans repère signalé, extrémités résolues, grille 2 × 7, PDF avec 2 exemplaires et 1 page |
 | Preuve à l'écran (`-ScenoProofLabels`) | 6 fixtures et 7 câbles : repères `COU-001` à `JAR-004` lisibles au milieu des tracés (capture `Saved/Screenshots/labels-viewport.png`) |
 | Planche vérifiée à l'image | 3 pages A4 de 14 cellules : repères `COU-001` à `COU-1000`, noms de type longs repliés, texte et pointillés de coupe à l'intérieur des cellules |
-| Suite `Sceno` | **185 tests**, 0 échec |
+| Suite `Sceno` | **186 tests**, 0 échec |
 
 ## 9. Limites
 
