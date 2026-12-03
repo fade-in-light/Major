@@ -81,6 +81,16 @@ namespace
 		Type.Footprint = 16;
 
 		FScenoFixtureRepo Fixtures(Database);
+		if (Database.GetSchemaVersion() < 11)
+		{
+			// Base anterieure a la migration 011 : le repo courant ecrit des colonnes qui
+			// n'existent pas encore. On seme la ligne comme l'ancien code, en SQL brut.
+			const FString Sql = FString::Printf(
+				TEXT("INSERT INTO fixture_type (id, name, manufacturer, gdtf_blob, footprint, modes_json) ")
+				TEXT("VALUES ('%s', '%s', '%s', NULL, %d, '');"),
+				*Type.Id, *Type.Name, *Type.Manufacturer, Type.Footprint);
+			return Database.GetHandle().Execute(*Sql);
+		}
 		return Fixtures.UpsertType(Type);
 	}
 
@@ -191,12 +201,27 @@ bool FScenoDataRepoCrudTest::RunTest(const FString& Parameters)
 	Type.Footprint = 12;
 	Type.ModesJson = TEXT("[{\"name\":\"Basic\",\"footprint\":12}]");
 	Type.GdtfBlob.Init(0x5A, 64);
+	Type.Category = TEXT("Moving head");
+	Type.WidthCm = 45.5;
+	Type.HeightCm = 62.0;
+	Type.DepthCm = 38.5;
+	Type.WeightKg = 24.75;
+	Type.PowerWatts = 575.0;
+	Type.Connectors = TEXT("PowerCON TRUE1, XLR5");
 	TestTrue(TEXT("type ecrit"), Fixtures.UpsertType(Type));
 
 	FScenoFixtureTypeRow LoadedType;
 	TestTrue(TEXT("type relu"), Fixtures.GetType(Type.Id, LoadedType));
 	TestEqual(TEXT("empreinte du type"), LoadedType.Footprint, 12);
 	TestEqual(TEXT("blob GDTF conserve"), LoadedType.GdtfBlob.Num(), 64);
+	TestEqual(TEXT("categorie conservee"), LoadedType.Category, FString(TEXT("Moving head")));
+	TestTrue(TEXT("largeur conservee"), FMath::IsNearlyEqual(LoadedType.WidthCm, 45.5, 1.e-4));
+	TestTrue(TEXT("hauteur conservee"), FMath::IsNearlyEqual(LoadedType.HeightCm, 62.0, 1.e-4));
+	TestTrue(TEXT("profondeur conservee"), FMath::IsNearlyEqual(LoadedType.DepthCm, 38.5, 1.e-4));
+	TestTrue(TEXT("poids conserve"), FMath::IsNearlyEqual(LoadedType.WeightKg, 24.75, 1.e-4));
+	TestTrue(TEXT("puissance conservee"), FMath::IsNearlyEqual(LoadedType.PowerWatts, 575.0, 1.e-4));
+	TestEqual(TEXT("connecteurs conserves"), LoadedType.Connectors,
+		FString(TEXT("PowerCON TRUE1, XLR5")));
 
 	FScenoFixture Fixture = MakeTestFixture(Project.Id, Layer.Id, 0);
 	Fixture.TypeId = Type.Id;
@@ -391,6 +416,28 @@ bool FScenoDataMigrationTest::RunTest(const FString& Parameters)
 	FScenoFixture ReRead;
 	TestTrue(TEXT("fixture relue apres migration"), Fixtures.GetById(Batch[7].Id, ReRead));
 	TestTrue(TEXT("position conservee"), ReRead.Location.Equals(Batch[7].Location, 0.001));
+
+	// La ligne de type ecrite en v1 traverse la migration 011 avec des valeurs sures.
+	FScenoFixtureTypeRow MigratedType;
+	if (TestTrue(TEXT("type v1 relu apres migration"), Fixtures.GetType(TEXT("type.test"), MigratedType)))
+	{
+		TestTrue(TEXT("categorie vide par defaut"), MigratedType.Category.IsEmpty());
+		TestTrue(TEXT("largeur nulle par defaut"), FMath::IsNearlyZero(MigratedType.WidthCm));
+		TestTrue(TEXT("poids nul par defaut"), FMath::IsNearlyZero(MigratedType.WeightKg));
+		TestTrue(TEXT("puissance nulle par defaut"), FMath::IsNearlyZero(MigratedType.PowerWatts));
+		TestTrue(TEXT("connecteurs vides par defaut"), MigratedType.Connectors.IsEmpty());
+
+		MigratedType.Category = TEXT("PAR");
+		MigratedType.WidthCm = 30.0;
+		MigratedType.WeightKg = 7.5;
+		MigratedType.PowerWatts = 180.0;
+		MigratedType.Connectors = TEXT("Schuko, XLR3");
+		TestTrue(TEXT("fiche migree modifiable"), Fixtures.UpsertType(MigratedType));
+		FScenoFixtureTypeRow UpdatedType;
+		TestTrue(TEXT("fiche migree relue"), Fixtures.GetType(TEXT("type.test"), UpdatedType));
+		TestEqual(TEXT("categorie migree"), UpdatedType.Category, FString(TEXT("PAR")));
+		TestTrue(TEXT("puissance migree"), FMath::IsNearlyEqual(UpdatedType.PowerWatts, 180.0, 1.e-4));
+	}
 
 	FScenoInventoryRepo Inventory(Database);
 	FScenoInventoryItem Item;

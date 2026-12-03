@@ -129,6 +129,13 @@ bool FScenoCatalogDedupeTest::RunTest(const FString& Parameters)
 		Manual.Name = TEXT("MH-1");
 		Manual.Manufacturer = TEXT("Sceno Test");
 		Manual.Footprint = 4;
+		Manual.Category = TEXT("Moving head");
+		Manual.WidthCm = 42.0;
+		Manual.HeightCm = 58.0;
+		Manual.DepthCm = 35.0;
+		Manual.WeightKg = 21.5;
+		Manual.PowerWatts = 480.0;
+		Manual.Connectors = TEXT("PowerCON, XLR5");
 		TestTrue(TEXT("ligne manuelle ecrite"), Repo.UpsertType(Manual));
 
 		FScenoTypeLibrary OtherLibrary(OtherDatabase);
@@ -144,6 +151,22 @@ bool FScenoCatalogDedupeTest::RunTest(const FString& Parameters)
 			Read.Find(TEXT("ligne.manuelle.mh1"), Row);
 			return Row.Footprint;
 		}(), 16);
+
+		// Le GDTF ne porte pas la fiche technique : le re-import la conserve (T3).
+		FScenoFixtureTypeRow AfterImport;
+		if (TestTrue(TEXT("ligne reimportee relue"), Repo.GetType(TEXT("ligne.manuelle.mh1"), AfterImport)))
+		{
+			TestEqual(TEXT("categorie conservee au re-import"), AfterImport.Category,
+				FString(TEXT("Moving head")));
+			TestTrue(TEXT("largeur conservee au re-import"),
+				FMath::IsNearlyEqual(AfterImport.WidthCm, 42.0, 1.e-4));
+			TestTrue(TEXT("poids conserve au re-import"),
+				FMath::IsNearlyEqual(AfterImport.WeightKg, 21.5, 1.e-4));
+			TestTrue(TEXT("puissance conservee au re-import"),
+				FMath::IsNearlyEqual(AfterImport.PowerWatts, 480.0, 1.e-4));
+			TestEqual(TEXT("connecteurs conserves au re-import"), AfterImport.Connectors,
+				FString(TEXT("PowerCON, XLR5")));
+		}
 
 		OtherDatabase.Close();
 	}

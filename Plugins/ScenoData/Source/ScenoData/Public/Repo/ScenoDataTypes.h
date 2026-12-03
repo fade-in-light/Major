@@ -116,11 +116,24 @@ struct SCENODATA_API FScenoFixtureTypeRow
 	FString Id;
 	FString Name;
 	FString Manufacturer;
+	/** Famille de la fiche (`Moving head`, `PAR`, `Strobe`...). */
+	FString Category;
 	/** Fichier GDTF brut (peut etre vide). */
 	TArray<uint8> GdtfBlob;
+	/** Canaux DMX du mode par defaut. */
 	int32 Footprint = 0;
 	/** Modes DMX serialises (`[{ "name": "Basic", "footprint": 16 }]`). */
 	FString ModesJson;
+	/** Dimensions reelles hors tout, en cm (0 = non renseignee). */
+	double WidthCm = 0.0;
+	double HeightCm = 0.0;
+	double DepthCm = 0.0;
+	/** Masse de l'appareil, en kg (0 = non renseignee). */
+	double WeightKg = 0.0;
+	/** Puissance electrique maximale, en watts (0 = non renseignee). */
+	double PowerWatts = 0.0;
+	/** Connecteurs d'alimentation et de signal, en texte libre. */
+	FString Connectors;
 };
 
 struct SCENODATA_API FScenoFixture

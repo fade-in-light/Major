@@ -28,8 +28,11 @@
 #include "Scene/AScenoFixtureActor.h"
 #include "UScenoBeamComponent.h"
 #include "Widgets/Input/SButton.h"
+#include "Widgets/Input/SEditableTextBox.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SScrollBox.h"
+#include "Widgets/Layout/SSeparator.h"
 #include "Widgets/Layout/SWidgetSwitcher.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
@@ -160,6 +163,7 @@ void SScenoWorkspace::Construct(const FArguments& InArgs)
 			+ SWidgetSwitcher::Slot()[MakeLayoutPanel()]
 			+ SWidgetSwitcher::Slot()[MakeRiggingPanel()]
 			+ SWidgetSwitcher::Slot()[MakeFixturesPanel()]
+			+ SWidgetSwitcher::Slot()[MakeTypesPanel()]
 			+ SWidgetSwitcher::Slot()[MakeMarketPanel()]
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(6.f)
@@ -210,7 +214,8 @@ TSharedRef<SWidget> SScenoWorkspace::MakeToolbar()
 		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Layout", "Layout"), 1)]
 		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Rigging", "Rigging"), 2)]
 		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Fixtures", "Fixtures"), 3)]
-		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Market", "Marketplace"), 4)];
+		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Types", "Fiches techniques"), 4)]
+		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Market", "Marketplace"), 5)];
 }
 
 TSharedRef<SWidget> SScenoWorkspace::MakePhotometryPanel()
@@ -294,6 +299,254 @@ TSharedRef<SWidget> SScenoWorkspace::MakeFixturesPanel()
 				DropFixture(TypeId);
 			}))
 		];
+}
+
+TSharedRef<SWidget> SScenoWorkspace::MakeTypesPanel()
+{
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(4.f)
+		[
+			Label(LOCTEXT("TypesTitle", "Fiches techniques des types de fixtures"), true)
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(4.f)
+		[
+			SNew(STextBlock)
+			.Text(LOCTEXT("TypesHelp",
+				"Dimensions, masse, puissance, canaux DMX et connecteurs. Les valeurs sont enregistrees dans la bibliotheque du projet ; 0 ou vide signifie non renseigne."))
+			.AutoWrapText(true)
+		]
+		+ SVerticalBox::Slot().FillHeight(1.f).Padding(4.f)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(0.32f).Padding(0.f, 0.f, 8.f, 0.f)
+			[
+				SNew(SScrollBox)
+				+ SScrollBox::Slot()
+				[
+					SAssignNew(TypeListBox, SVerticalBox)
+				]
+			]
+			+ SHorizontalBox::Slot().FillWidth(0.68f)
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight().Padding(2.f, 2.f, 2.f, 8.f)
+				[
+					SAssignNew(MetadataStatus, STextBlock)
+					.ColorAndOpacity(FSlateColor(FLinearColor(0.62f, 0.64f, 0.68f)))
+				]
+				+ SVerticalBox::Slot().FillHeight(1.f)
+				[
+					SNew(SScrollBox)
+					+ SScrollBox::Slot()
+					[
+						SAssignNew(TypeFieldsBox, SVerticalBox)
+					]
+				]
+			]
+		];
+}
+
+void SScenoWorkspace::RefreshTypesPanel(bool bRebuildFields)
+{
+	if (!TypeListBox.IsValid() || !TypeFieldsBox.IsValid() || !Database.IsValid())
+	{
+		return;
+	}
+
+	FScenoFixtureRepo Repository(*Database);
+	TArray<FScenoFixtureTypeRow> Types;
+	Repository.ListTypes(Types);
+
+	const bool bSelectedExists = Types.ContainsByPredicate([this](const FScenoFixtureTypeRow& Type)
+	{
+		return Type.Id == MetadataTypeId;
+	});
+	if (!bSelectedExists)
+	{
+		MetadataTypeId = Types.Num() > 0 ? Types[0].Id : FString();
+	}
+
+	TypeListBox->ClearChildren();
+	if (Types.Num() == 0)
+	{
+		TypeListBox->AddSlot().AutoHeight().Padding(2.f)
+		[
+			Label(LOCTEXT("NoTypes", "Aucun type dans la bibliotheque."))
+		];
+	}
+	else
+	{
+		for (const FScenoFixtureTypeRow& Type : Types)
+		{
+			const bool bSelected = Type.Id == MetadataTypeId;
+			const FString TypeId = Type.Id;
+			const FString ButtonLabel = FString::Printf(TEXT("%s%s — %s"),
+				bSelected ? TEXT("▶ ") : TEXT("   "), *Type.Manufacturer, *Type.Name);
+			TypeListBox->AddSlot().AutoHeight().Padding(1.f)
+			[
+				SNew(SButton)
+				.ContentPadding(FMargin(6.f, 4.f))
+				.OnClicked_Lambda([this, TypeId]()
+				{
+					SelectMetadataType(TypeId);
+					return FReply::Handled();
+				})
+				[
+					Label(FText::FromString(ButtonLabel), bSelected)
+				]
+			];
+		}
+	}
+
+	const FScenoFixtureTypeRow* Selected = Types.FindByPredicate([this](const FScenoFixtureTypeRow& Type)
+	{
+		return Type.Id == MetadataTypeId;
+	});
+	if (Selected == nullptr)
+	{
+		if (bRebuildFields)
+		{
+			TypeFieldsBox->ClearChildren();
+			TypeFieldsBox->AddSlot().AutoHeight().Padding(2.f)
+			[
+				Label(LOCTEXT("NoTypeSelected", "Selectionnez un type pour afficher sa fiche."))
+			];
+		}
+		if (MetadataStatus.IsValid())
+		{
+			MetadataStatus->SetText(FText::FromString(TEXT("Aucun type selectionne.")));
+		}
+		return;
+	}
+
+	if (!bRebuildFields)
+	{
+		if (MetadataStatus.IsValid())
+		{
+			MetadataStatus->SetText(FText::FromString(FString::Printf(
+				TEXT("Fiche de %s — %s."), *Selected->Manufacturer, *Selected->Name)));
+		}
+		return;
+	}
+
+	TypeFieldsBox->ClearChildren();
+
+	auto AddField = [this](const FString& FieldLabel, const FString& Value, const FString& Field)
+	{
+		TypeFieldsBox->AddSlot().AutoHeight().Padding(2.f)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, 8.f, 0.f)
+			[
+				SNew(SBox).WidthOverride(150.f)
+				[
+					Label(FText::FromString(FieldLabel))
+				]
+			]
+			+ SHorizontalBox::Slot().FillWidth(1.f)
+			[
+				SNew(SEditableTextBox)
+				.Text(FText::FromString(Value))
+				.SelectAllTextWhenFocused(true)
+				.OnTextCommitted_Lambda([this, Field](const FText& NewText, ETextCommit::Type)
+				{
+					ApplyMetadataField(Field, NewText);
+				})
+			]
+		];
+	};
+
+	AddField(TEXT("Nom"), Selected->Name, TEXT("name"));
+	AddField(TEXT("Fabricant"), Selected->Manufacturer, TEXT("manufacturer"));
+	AddField(TEXT("Categorie"), Selected->Category, TEXT("category"));
+	AddField(TEXT("Largeur (cm)"), FString::SanitizeFloat(Selected->WidthCm), TEXT("width"));
+	AddField(TEXT("Hauteur (cm)"), FString::SanitizeFloat(Selected->HeightCm), TEXT("height"));
+	AddField(TEXT("Profondeur (cm)"), FString::SanitizeFloat(Selected->DepthCm), TEXT("depth"));
+	AddField(TEXT("Poids (kg)"), FString::SanitizeFloat(Selected->WeightKg), TEXT("weight"));
+	AddField(TEXT("Puissance (W)"), FString::SanitizeFloat(Selected->PowerWatts), TEXT("power"));
+	AddField(TEXT("Canaux DMX"), FString::FromInt(Selected->Footprint), TEXT("footprint"));
+	AddField(TEXT("Connecteurs"), Selected->Connectors, TEXT("connectors"));
+
+	if (MetadataStatus.IsValid())
+	{
+		MetadataStatus->SetText(FText::FromString(FString::Printf(
+			TEXT("Fiche de %s — %s. Entree ou perte de focus pour enregistrer un champ."),
+			*Selected->Manufacturer, *Selected->Name)));
+	}
+}
+
+void SScenoWorkspace::SelectMetadataType(const FString& TypeId)
+{
+	MetadataTypeId = TypeId;
+	RefreshTypesPanel();
+}
+
+void SScenoWorkspace::ApplyMetadataField(const FString& Field, const FText& Text)
+{
+	if (!Database.IsValid() || MetadataTypeId.IsEmpty())
+	{
+		return;
+	}
+
+	FScenoFixtureRepo Repository(*Database);
+	FScenoFixtureTypeRow Type;
+	if (!Repository.GetType(MetadataTypeId, Type))
+	{
+		return;
+	}
+
+	const FString Value = Text.ToString().TrimStartAndEnd();
+	if (Field == TEXT("name"))
+	{
+		Type.Name = Value;
+	}
+	else if (Field == TEXT("manufacturer"))
+	{
+		Type.Manufacturer = Value;
+	}
+	else if (Field == TEXT("category"))
+	{
+		Type.Category = Value;
+	}
+	else if (Field == TEXT("width"))
+	{
+		Type.WidthCm = FMath::Max(0.0, FCString::Atod(*Value));
+	}
+	else if (Field == TEXT("height"))
+	{
+		Type.HeightCm = FMath::Max(0.0, FCString::Atod(*Value));
+	}
+	else if (Field == TEXT("depth"))
+	{
+		Type.DepthCm = FMath::Max(0.0, FCString::Atod(*Value));
+	}
+	else if (Field == TEXT("weight"))
+	{
+		Type.WeightKg = FMath::Max(0.0, FCString::Atod(*Value));
+	}
+	else if (Field == TEXT("power"))
+	{
+		Type.PowerWatts = FMath::Max(0.0, FCString::Atod(*Value));
+	}
+	else if (Field == TEXT("footprint"))
+	{
+		Type.Footprint = FMath::Clamp(FCString::Atoi(*Value), 0, 512);
+	}
+	else if (Field == TEXT("connectors"))
+	{
+		Type.Connectors = Value;
+	}
+
+	const bool bSaved = Repository.UpsertType(Type);
+	// Ne pas reconstruire le formulaire depuis son propre callback de validation : on
+	// rafraichit seulement la liste, le champ en cours garde le focus.
+	RefreshTypesPanel(false);
+	if (MetadataStatus.IsValid())
+	{
+		MetadataStatus->SetText(FText::FromString(bSaved
+			? FString::Printf(TEXT("Fiche enregistree : %s — %s."), *Type.Manufacturer, *Type.Name)
+			: FString(TEXT("Ecriture de la fiche refusee."))));
+	}
 }
 
 TSharedRef<SWidget> SScenoWorkspace::MakeMarketPanel()
@@ -594,6 +847,7 @@ bool SScenoWorkspace::EnsureDataSession()
 
 	SetStatus(FString::Printf(TEXT("Base ouverte : %d fixture(s) au cache, %d projecteur(s) en scene."),
 		Loaded, SceneFixtureIds.Num()));
+	RefreshTypesPanel();
 	return true;
 }
 

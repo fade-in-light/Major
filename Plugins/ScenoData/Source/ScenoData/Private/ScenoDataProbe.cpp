@@ -113,6 +113,21 @@ namespace
 		Type.ModesJson = TEXT("[{\"name\":\"Basic\",\"footprint\":16}]");
 
 		FScenoFixtureRepo Fixtures(Database);
+		if (Database.GetSchemaVersion() < 11)
+		{
+			// Banc de migration ouvert en v1 : ecrire le type avec les seules colonnes de
+			// l'epoque, sinon l'insert reference des colonnes pas encore migrees.
+			const FString Sql = FString::Printf(
+				TEXT("INSERT INTO fixture_type (id, name, manufacturer, gdtf_blob, footprint, modes_json) ")
+				TEXT("VALUES ('%s', '%s', '%s', NULL, %d, '%s');"),
+				*Type.Id, *Type.Name, *Type.Manufacturer, Type.Footprint, *Type.ModesJson);
+			if (!Database.GetHandle().Execute(*Sql))
+			{
+				return false;
+			}
+			OutTypeId = Type.Id;
+			return true;
+		}
 		if (!Fixtures.UpsertType(Type))
 		{
 			return false;

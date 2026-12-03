@@ -27,6 +27,10 @@ struct SCENOVIEWPORT_API FScenoViewportFixture
 	FLinearColor Color = FLinearColor::White;
 	float SizeCm = 20.0f;
 	FString TypeId;
+	/** Patch DMX de la fixture, pour la fiche detaillee de l'inspecteur (T3). */
+	int32 Universe = 1;
+	int32 Address = 1;
+	FString DmxMode;
 };
 
 /** Donnees de rendu d'un cable (extremites monde, couleur). */
@@ -131,6 +135,10 @@ public:
 	const TArray<FScenoFixtureTypeRow>& GetFixtureTypes() const { return FixtureTypes; }
 	/** Recharge les types de fixtures depuis la base. */
 	void LoadFixtureTypes();
+	/** Retrouve la fiche technique d'un type (T3). */
+	bool FindFixtureType(const FString& TypeId, FScenoFixtureTypeRow& OutType) const;
+	/** Fiche technique de la fixture selectionnee (T3). */
+	bool GetSelectedFixtureType(FScenoFixtureTypeRow& OutType) const;
 	/** Bascule le menu de placement (touche M). */
 	void TogglePlacementMenu();
 	bool IsPlacementMenuOpen() const { return bPlacementMenuOpen; }

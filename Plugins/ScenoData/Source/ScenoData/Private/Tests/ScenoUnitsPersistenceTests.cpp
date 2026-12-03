@@ -70,6 +70,15 @@ namespace ScenoUnitsPersistenceTest
 		Type.Footprint = 16;
 
 		FScenoFixtureRepo Fixtures(Database);
+		if (Database.GetSchemaVersion() < 11)
+		{
+			// Base anterieure a la migration 011 : semer le type au format de l'epoque.
+			const FString Sql = FString::Printf(
+				TEXT("INSERT INTO fixture_type (id, name, manufacturer, gdtf_blob, footprint, modes_json) ")
+				TEXT("VALUES ('%s', '%s', '%s', NULL, %d, '');"),
+				*Type.Id, *Type.Name, *Type.Manufacturer, Type.Footprint);
+			return Database.GetHandle().Execute(*Sql);
+		}
 		return Fixtures.UpsertType(Type);
 	}
 

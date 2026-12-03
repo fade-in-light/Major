@@ -24,6 +24,7 @@ namespace
 		TEXT("008_add_accessories.sql"),
 		TEXT("009_add_cabling.sql"),
 		TEXT("010_add_viewport_camera.sql"),
+		TEXT("011_add_fixture_type_metadata.sql"),
 	};
 	constexpr int32 MigrationCount = UE_ARRAY_COUNT(MigrationFiles);
 

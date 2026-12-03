@@ -138,7 +138,8 @@ FScenoTypeImportSummary FScenoTypeLibrary::ImportFile(const FString& FilePath)
 
 	// Identite fabricant+modele : un re-import met a jour, il ne duplique pas. On cherche
 	// aussi par identite metier pour reprendre une ligne creee avec un autre identifiant.
-	if (Repo.GetType(Row.Id, Existing))
+	const bool bFoundById = Repo.GetType(Row.Id, Existing);
+	if (bFoundById)
 	{
 		Item.bUpdated = true;
 	}
@@ -150,6 +151,19 @@ FScenoTypeImportSummary FScenoTypeLibrary::ImportFile(const FString& FilePath)
 	else
 	{
 		Item.bCreated = true;
+	}
+
+	// Le GDTF ne porte pas encore ces donnees : un re-import ne doit pas effacer une fiche
+	// technique saisie a la main (T3). Seuls les champs issus du fichier sont rafraichis.
+	if (Item.bUpdated)
+	{
+		Row.Category = Existing.Category;
+		Row.WidthCm = Existing.WidthCm;
+		Row.HeightCm = Existing.HeightCm;
+		Row.DepthCm = Existing.DepthCm;
+		Row.WeightKg = Existing.WeightKg;
+		Row.PowerWatts = Existing.PowerWatts;
+		Row.Connectors = Existing.Connectors;
 	}
 
 	if (!Repo.UpsertType(Row))

@@ -763,4 +763,132 @@ bool FScenoViewportSnapTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// ---------------------------------------------------------------------------
+// Sceno.Viewport.Metadata — la fiche technique du type alimente l'inspecteur.
+// ---------------------------------------------------------------------------
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FScenoViewportMetadataTest, "Sceno.Viewport.Metadata",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FScenoViewportMetadataTest::RunTest(const FString& Parameters)
+{
+	const FString Directory = FPaths::ProjectSavedDir() / TEXT("ScenoData/Tests") /
+		FString::Printf(TEXT("viewport-metadata-%s"), *FGuid::NewGuid().ToString(EGuidFormats::Digits));
+	IFileManager::Get().MakeDirectory(*Directory, true);
+
+	FScenoDatabase Database;
+	FString Error;
+	if (!TestTrue(TEXT("base ouverte"), Database.Open(Directory / TEXT("metadata.db"), Error)))
+	{
+		IFileManager::Get().DeleteDirectory(*Directory, false, true);
+		return false;
+	}
+
+	FScenoProjectRepo Projects(Database);
+	FScenoProject Project;
+	Project.Name = TEXT("Projet metadonnees");
+	if (!TestTrue(TEXT("projet cree"), Projects.Create(Project)))
+	{
+		Database.Close();
+		IFileManager::Get().DeleteDirectory(*Directory, false, true);
+		return false;
+	}
+
+	FScenoLayerRepo Layers(Database);
+	FScenoLayer Layer;
+	Layer.ProjectId = Project.Id;
+	Layer.Name = TEXT("Parc");
+	if (!TestTrue(TEXT("calque cree"), Layers.Create(Layer)))
+	{
+		Database.Close();
+		IFileManager::Get().DeleteDirectory(*Directory, false, true);
+		return false;
+	}
+
+	FScenoFixtureRepo Fixtures(Database);
+	FScenoFixtureTypeRow Type;
+	Type.Id = TEXT("type.metadata");
+	Type.Name = TEXT("Profile 250");
+	Type.Manufacturer = TEXT("Sceno");
+	Type.Category = TEXT("Profile");
+	Type.Footprint = 18;
+	Type.WidthCm = 32.0;
+	Type.HeightCm = 61.0;
+	Type.DepthCm = 28.0;
+	Type.WeightKg = 14.2;
+	Type.PowerWatts = 250.0;
+	Type.Connectors = TEXT("PowerCON, XLR5");
+	if (!TestTrue(TEXT("type cree"), Fixtures.UpsertType(Type)))
+	{
+		Database.Close();
+		IFileManager::Get().DeleteDirectory(*Directory, false, true);
+		return false;
+	}
+
+	FScenoFixture Fixture;
+	Fixture.ProjectId = Project.Id;
+	Fixture.LayerId = Layer.Id;
+	Fixture.TypeId = Type.Id;
+	Fixture.DmxMode = TEXT("Basic");
+	Fixture.Universe = 2;
+	Fixture.Address = 101;
+	if (!TestTrue(TEXT("fixture creee"), Fixtures.Insert(Fixture)))
+	{
+		Database.Close();
+		IFileManager::Get().DeleteDirectory(*Directory, false, true);
+		return false;
+	}
+
+	FScenoViewportClient Client;
+	Client.SetViewportSize(FVector2D(1280.0, 720.0));
+	Client.SetDatabase(&Database, Project.Id, nullptr);
+
+	TestEqual(TEXT("un type charge"), Client.GetFixtureTypes().Num(), 1);
+	const FScenoFixtureTypeRow* LoadedType = Client.GetFixtureTypes().Num() > 0
+		? &Client.GetFixtureTypes()[0] : nullptr;
+	if (LoadedType != nullptr)
+	{
+		TestEqual(TEXT("categorie chargee"), LoadedType->Category, FString(TEXT("Profile")));
+		TestTrue(TEXT("largeur chargee"), FMath::IsNearlyEqual(LoadedType->WidthCm, 32.0, 1.e-4));
+		TestTrue(TEXT("poids charge"), FMath::IsNearlyEqual(LoadedType->WeightKg, 14.2, 1.e-4));
+		TestTrue(TEXT("puissance chargee"), FMath::IsNearlyEqual(LoadedType->PowerWatts, 250.0, 1.e-4));
+		TestEqual(TEXT("connecteurs charges"), LoadedType->Connectors, FString(TEXT("PowerCON, XLR5")));
+	}
+
+	TestEqual(TEXT("une fixture chargee"), Client.GetFixtureCount(), 1);
+	if (Client.GetFixtureCount() > 0)
+	{
+		const FScenoViewportFixture& LoadedFixture = Client.GetFixtures()[0];
+		TestEqual(TEXT("univers charge"), LoadedFixture.Universe, 2);
+		TestEqual(TEXT("adresse chargee"), LoadedFixture.Address, 101);
+		TestEqual(TEXT("mode DMX charge"), LoadedFixture.DmxMode, FString(TEXT("Basic")));
+	}
+
+	TestFalse(TEXT("aucune fiche sans selection"), Client.GetSelectedFixtureType(Type));
+	Client.SelectFixture(0);
+	FScenoFixtureTypeRow SelectedType;
+	if (TestTrue(TEXT("fiche de la selection"), Client.GetSelectedFixtureType(SelectedType)))
+	{
+		TestEqual(TEXT("type de la selection"), SelectedType.Id, FString(TEXT("type.metadata")));
+		TestTrue(TEXT("puissance de la selection"),
+			FMath::IsNearlyEqual(SelectedType.PowerWatts, 250.0, 1.e-4));
+	}
+
+	// Une modification de la fiche est relue par le viewport au rechargement.
+	FScenoFixtureTypeRow Updated = Type;
+	Updated.PowerWatts = 320.0;
+	Updated.Category = TEXT("Profile LED");
+	TestTrue(TEXT("fiche mise a jour"), Fixtures.UpsertType(Updated));
+	Client.LoadFixtureTypes();
+	FScenoFixtureTypeRow Reloaded;
+	if (TestTrue(TEXT("fiche rechargee"), Client.FindFixtureType(Type.Id, Reloaded)))
+	{
+		TestTrue(TEXT("puissance rechargee"), FMath::IsNearlyEqual(Reloaded.PowerWatts, 320.0, 1.e-4));
+		TestEqual(TEXT("categorie rechargee"), Reloaded.Category, FString(TEXT("Profile LED")));
+	}
+
+	Database.Close();
+	IFileManager::Get().DeleteDirectory(*Directory, false, true);
+	return true;
+}
+
 #endif

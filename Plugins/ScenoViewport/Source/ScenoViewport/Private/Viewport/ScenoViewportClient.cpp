@@ -33,6 +33,32 @@ namespace
 		return Key == Name;
 	}
 
+	FString CmOrUnknown(double Value)
+	{
+		return Value > 0.0 ? FString::SanitizeFloat(Value) : FString(TEXT("?"));
+	}
+
+	/** Lignes de fiche technique communes au menu de placement et a l'inspecteur (T3). */
+	TArray<FString> MakeTypeDetailLines(const FScenoFixtureTypeRow& Type)
+	{
+		TArray<FString> Lines;
+		Lines.Add(FString::Printf(TEXT("Categorie : %s"),
+			Type.Category.IsEmpty() ? TEXT("non renseignee") : *Type.Category));
+		Lines.Add(FString::Printf(TEXT("Dimensions : %s x %s x %s cm  ·  Poids : %s"),
+			*CmOrUnknown(Type.WidthCm), *CmOrUnknown(Type.HeightCm), *CmOrUnknown(Type.DepthCm),
+			Type.WeightKg > 0.0
+				? *FString::Printf(TEXT("%s kg"), *FString::SanitizeFloat(Type.WeightKg))
+				: TEXT("?")));
+		Lines.Add(FString::Printf(TEXT("Puissance : %s  ·  Canaux DMX : %s"),
+			Type.PowerWatts > 0.0
+				? *FString::Printf(TEXT("%s W"), *FString::SanitizeFloat(Type.PowerWatts))
+				: TEXT("?"),
+			Type.Footprint > 0 ? *FString::FromInt(Type.Footprint) : TEXT("?")));
+		Lines.Add(FString::Printf(TEXT("Connecteurs : %s"),
+			Type.Connectors.IsEmpty() ? TEXT("non renseignes") : *Type.Connectors));
+		return Lines;
+	}
+
 	/** Valeurs completes d'une ligne fixture, pour qu'un undo/redo puisse la recreer. */
 	TMap<FName, FString> MakeFixtureCreatedValues(const FScenoFixture& Fixture)
 	{
@@ -295,6 +321,9 @@ void FScenoViewportClient::LoadScene()
 		VF.Position = DbFixtures[i].Location;
 		VF.Rotation = DbFixtures[i].Rotation;
 		VF.TypeId = DbFixtures[i].TypeId;
+		VF.Universe = DbFixtures[i].Universe;
+		VF.Address = DbFixtures[i].Address;
+		VF.DmxMode = DbFixtures[i].DmxMode;
 
 		// Couleur et taille depuis MetaJson, avec repli sur le TypeId pour la couleur.
 		FLinearColor ParsedColor = FLinearColor::White;
@@ -391,6 +420,28 @@ void FScenoViewportClient::LoadFixtureTypes()
 		}
 		return A.Name.Compare(B.Name, ESearchCase::IgnoreCase) < 0;
 	});
+}
+
+bool FScenoViewportClient::FindFixtureType(const FString& TypeId, FScenoFixtureTypeRow& OutType) const
+{
+	for (const FScenoFixtureTypeRow& Type : FixtureTypes)
+	{
+		if (Type.Id == TypeId)
+		{
+			OutType = Type;
+			return true;
+		}
+	}
+	return false;
+}
+
+bool FScenoViewportClient::GetSelectedFixtureType(FScenoFixtureTypeRow& OutType) const
+{
+	if (!Fixtures.IsValidIndex(SelectedFixtureIndex))
+	{
+		return false;
+	}
+	return FindFixtureType(Fixtures[SelectedFixtureIndex].TypeId, OutType);
 }
 
 // ---------------------------------------------------------------------------
@@ -1273,8 +1324,24 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 	MenuItemScreenPos.Empty();
 	if (bPlacementMenuOpen)
 	{
+		const FScenoFixtureTypeRow* SelectedType = nullptr;
+		for (const FScenoFixtureTypeRow& Type : FixtureTypes)
+		{
+			if (Type.Id == PlacementTypeId)
+			{
+				SelectedType = &Type;
+				break;
+			}
+		}
+		TArray<FString> DetailLines;
+		if (SelectedType != nullptr)
+		{
+			DetailLines = MakeTypeDetailLines(*SelectedType);
+		}
+		const float MenuHeight = 70.0f + FixtureTypes.Num() * 22.0f + DetailLines.Num() * 16.0f;
+
 		// Fond semi-transparent.
-		FCanvasTileItem Bg(FVector2D(10.0, 10.0), FVector2D(320.0, 30.0 + FixtureTypes.Num() * 22.0),
+		FCanvasTileItem Bg(FVector2D(10.0, 10.0), FVector2D(440.0, MenuHeight),
 			FLinearColor(0.05f, 0.05f, 0.1f, 0.85f));
 		Bg.BlendMode = SE_BLEND_Translucent;
 		Canvas->DrawItem(Bg);
@@ -1296,10 +1363,23 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 			Y += 22.0f;
 		}
 
+		// Fiche technique du type survole/selectionne (T3).
+		if (DetailLines.Num() > 0)
+		{
+			Y += 5.0f;
+			for (const FString& Line : DetailLines)
+			{
+				FCanvasTextItem Detail(FVector2D(15.0, Y), FText::FromString(Line),
+					GEngine->GetSmallFont(), FLinearColor(0.72f, 0.86f, 1.0f, 1.0f));
+				Canvas->DrawItem(Detail);
+				Y += 16.0f;
+			}
+		}
+
 		// Indication du type selectionne.
 		if (!PlacementTypeId.IsEmpty())
 		{
-			FCanvasTextItem Hint(FVector2D(15.0, Y + 5.0),
+			FCanvasTextItem Hint(FVector2D(15.0, Y + 7.0),
 				FText::FromString(TEXT("Clic sur le sol pour placer, Echap pour annuler")),
 				GEngine->GetSmallFont(), FLinearColor(0.7f, 0.7f, 0.7f, 1.0f));
 			Canvas->DrawItem(Hint);
@@ -1320,6 +1400,55 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 				FVector2D(PxSize * 2.0f, PxSize * 2.0f), FLinearColor(1.0f, 1.0f, 0.0f, 0.5f));
 			Tile.BlendMode = SE_BLEND_Translucent;
 			Canvas->DrawItem(Tile);
+		}
+	}
+
+	// --- Fiche technique de la fixture selectionnee (T3) -------------------
+	if (Fixtures.IsValidIndex(SelectedFixtureIndex))
+	{
+		const FScenoViewportFixture& Selected = Fixtures[SelectedFixtureIndex];
+		FScenoFixtureTypeRow Type;
+		const bool bHasType = FindFixtureType(Selected.TypeId, Type);
+
+		TArray<FString> Lines;
+		Lines.Add(bHasType
+			? FString::Printf(TEXT("%s  ·  %s"), *Type.Manufacturer, *Type.Name)
+			: FString::Printf(TEXT("Type inconnu : %s"), *Selected.TypeId));
+		Lines.Add(FString::Printf(TEXT("Patch : univers %d  ·  adresse %03d  ·  mode %s"),
+			Selected.Universe, Selected.Address,
+			Selected.DmxMode.IsEmpty() ? TEXT("?") : *Selected.DmxMode));
+		if (bHasType)
+		{
+			Lines.Append(MakeTypeDetailLines(Type));
+		}
+		else
+		{
+			Lines.Add(TEXT("Fiche technique absente de la bibliotheque."));
+		}
+
+		const float PanelWidth = 460.0f;
+		const float PanelHeight = 18.0f + Lines.Num() * 16.0f;
+		const float PanelX = 10.0f;
+		const float PanelY = FMath::Max(10.0f, static_cast<float>(ViewportSize.Y) - PanelHeight - 10.0f);
+
+		FCanvasTileItem Bg(FVector2D(PanelX, PanelY), FVector2D(PanelWidth, PanelHeight),
+			FLinearColor(0.05f, 0.05f, 0.1f, 0.85f));
+		Bg.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Bg);
+
+		FCanvasTextItem Title(FVector2D(PanelX + 8.0f, PanelY + 5.0f),
+			FText::FromString(TEXT("FICHE FIXTURE")), GEngine->GetSmallFont(), FLinearColor::Yellow);
+		Canvas->DrawItem(Title);
+
+		float Y = PanelY + 20.0f;
+		for (int32 LineIndex = 0; LineIndex < Lines.Num(); ++LineIndex)
+		{
+			const FLinearColor Color = LineIndex == 0
+				? FLinearColor::White : FLinearColor(0.72f, 0.86f, 1.0f, 1.0f);
+			FCanvasTextItem Line(FVector2D(PanelX + 8.0f, Y), FText::FromString(Lines[LineIndex]),
+				GEngine->GetSmallFont(), Color);
+			Canvas->DrawItem(Line);
+			Y += 16.0f;
 		}
 	}
 

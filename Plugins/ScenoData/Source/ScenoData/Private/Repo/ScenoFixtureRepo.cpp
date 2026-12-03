@@ -30,6 +30,25 @@ namespace
 	const TCHAR* SelectFixtureColumns =
 		TEXT("SELECT id, project_id, layer_id, type_id, dmx_mode, universe, address, ")
 		TEXT("pos_x, pos_y, pos_z, rot_pitch, rot_yaw, rot_roll, circuit_id, meta_json, revision FROM fixture");
+
+	FScenoFixtureTypeRow ReadTypeRow(const FSQLitePreparedStatement& Statement)
+	{
+		FScenoFixtureTypeRow Type;
+		Type.Id = ScenoRepo::ReadString(Statement, TEXT("id"));
+		Type.Name = ScenoRepo::ReadString(Statement, TEXT("name"));
+		Type.Manufacturer = ScenoRepo::ReadString(Statement, TEXT("manufacturer"));
+		Type.Category = ScenoRepo::ReadString(Statement, TEXT("category"));
+		Statement.GetColumnValueByName(TEXT("gdtf_blob"), Type.GdtfBlob);
+		Type.Footprint = ScenoRepo::ReadInt(Statement, TEXT("footprint"));
+		Type.ModesJson = ScenoRepo::ReadString(Statement, TEXT("modes_json"));
+		Type.WidthCm = ScenoRepo::ReadDouble(Statement, TEXT("width_cm"));
+		Type.HeightCm = ScenoRepo::ReadDouble(Statement, TEXT("height_cm"));
+		Type.DepthCm = ScenoRepo::ReadDouble(Statement, TEXT("depth_cm"));
+		Type.WeightKg = ScenoRepo::ReadDouble(Statement, TEXT("weight_kg"));
+		Type.PowerWatts = ScenoRepo::ReadDouble(Statement, TEXT("power_watts"));
+		Type.Connectors = ScenoRepo::ReadString(Statement, TEXT("connectors"));
+		return Type;
+	}
 }
 
 void FScenoFixtureRepo::BindFixture(FSQLitePreparedStatement& Statement, const FScenoFixture& Fixture)
@@ -333,10 +352,14 @@ int32 FScenoFixtureRepo::CountAtAddress(int32 Universe, int32 Address)
 bool FScenoFixtureRepo::UpsertType(const FScenoFixtureTypeRow& Type)
 {
 	FSQLitePreparedStatement Statement = Database.GetHandle().PrepareStatement(
-		TEXT("INSERT INTO fixture_type (id, name, manufacturer, gdtf_blob, footprint, modes_json) ")
-		TEXT("VALUES (:id, :name, :manufacturer, :gdtf, :footprint, :modes) ")
+		TEXT("INSERT INTO fixture_type (id, name, manufacturer, category, gdtf_blob, footprint, ")
+		TEXT("modes_json, width_cm, height_cm, depth_cm, weight_kg, power_watts, connectors) ")
+		TEXT("VALUES (:id, :name, :manufacturer, :category, :gdtf, :footprint, :modes, ")
+		TEXT(":width, :height, :depth, :weight, :power, :connectors) ")
 		TEXT("ON CONFLICT(id) DO UPDATE SET name = :name, manufacturer = :manufacturer, ")
-		TEXT("gdtf_blob = :gdtf, footprint = :footprint, modes_json = :modes;"));
+		TEXT("category = :category, gdtf_blob = :gdtf, footprint = :footprint, modes_json = :modes, ")
+		TEXT("width_cm = :width, height_cm = :height, depth_cm = :depth, weight_kg = :weight, ")
+		TEXT("power_watts = :power, connectors = :connectors;"));
 	if (!Statement.IsValid() || Type.Id.IsEmpty())
 	{
 		return false;
@@ -345,6 +368,7 @@ bool FScenoFixtureRepo::UpsertType(const FScenoFixtureTypeRow& Type)
 	Statement.SetBindingValueByName(TEXT(":id"), Type.Id);
 	Statement.SetBindingValueByName(TEXT(":name"), Type.Name);
 	Statement.SetBindingValueByName(TEXT(":manufacturer"), Type.Manufacturer);
+	Statement.SetBindingValueByName(TEXT(":category"), Type.Category);
 	if (Type.GdtfBlob.Num() > 0)
 	{
 		Statement.SetBindingValueByName(TEXT(":gdtf"),
@@ -356,13 +380,21 @@ bool FScenoFixtureRepo::UpsertType(const FScenoFixtureTypeRow& Type)
 	}
 	Statement.SetBindingValueByName(TEXT(":footprint"), Type.Footprint);
 	Statement.SetBindingValueByName(TEXT(":modes"), Type.ModesJson);
+	Statement.SetBindingValueByName(TEXT(":width"), Type.WidthCm);
+	Statement.SetBindingValueByName(TEXT(":height"), Type.HeightCm);
+	Statement.SetBindingValueByName(TEXT(":depth"), Type.DepthCm);
+	Statement.SetBindingValueByName(TEXT(":weight"), Type.WeightKg);
+	Statement.SetBindingValueByName(TEXT(":power"), Type.PowerWatts);
+	Statement.SetBindingValueByName(TEXT(":connectors"), Type.Connectors);
 	return Statement.Execute();
 }
 
 bool FScenoFixtureRepo::GetType(const FString& Id, FScenoFixtureTypeRow& OutType)
 {
 	FSQLitePreparedStatement Statement = Database.GetHandle().PrepareStatement(
-		TEXT("SELECT id, name, manufacturer, gdtf_blob, footprint, modes_json FROM fixture_type WHERE id = :id;"));
+		TEXT("SELECT id, name, manufacturer, category, gdtf_blob, footprint, modes_json, ")
+		TEXT("width_cm, height_cm, depth_cm, weight_kg, power_watts, connectors ")
+		TEXT("FROM fixture_type WHERE id = :id;"));
 	if (!Statement.IsValid())
 	{
 		return false;
@@ -371,13 +403,7 @@ bool FScenoFixtureRepo::GetType(const FString& Id, FScenoFixtureTypeRow& OutType
 	Statement.SetBindingValueByName(TEXT(":id"), Id);
 	const int64 Rows = Statement.Execute([&OutType](const FSQLitePreparedStatement& InStatement)
 	{
-		OutType.Id = ScenoRepo::ReadString(InStatement, TEXT("id"));
-		OutType.Name = ScenoRepo::ReadString(InStatement, TEXT("name"));
-		OutType.Manufacturer = ScenoRepo::ReadString(InStatement, TEXT("manufacturer"));
-		OutType.GdtfBlob.Reset();
-		InStatement.GetColumnValueByName(TEXT("gdtf_blob"), OutType.GdtfBlob);
-		OutType.Footprint = ScenoRepo::ReadInt(InStatement, TEXT("footprint"));
-		OutType.ModesJson = ScenoRepo::ReadString(InStatement, TEXT("modes_json"));
+		OutType = ReadTypeRow(InStatement);
 		return ESQLitePreparedStatementExecuteRowResult::Continue;
 	});
 
@@ -388,7 +414,8 @@ int32 FScenoFixtureRepo::ListTypes(TArray<FScenoFixtureTypeRow>& OutTypes)
 {
 	OutTypes.Reset();
 	FSQLitePreparedStatement Statement = Database.GetHandle().PrepareStatement(
-		TEXT("SELECT id, name, manufacturer, gdtf_blob, footprint, modes_json FROM fixture_type ")
+		TEXT("SELECT id, name, manufacturer, category, gdtf_blob, footprint, modes_json, ")
+		TEXT("width_cm, height_cm, depth_cm, weight_kg, power_watts, connectors FROM fixture_type ")
 		TEXT("ORDER BY manufacturer COLLATE NOCASE, name COLLATE NOCASE;"));
 	if (!Statement.IsValid())
 	{
@@ -397,14 +424,7 @@ int32 FScenoFixtureRepo::ListTypes(TArray<FScenoFixtureTypeRow>& OutTypes)
 
 	const int64 Rows = Statement.Execute([&OutTypes](const FSQLitePreparedStatement& InStatement)
 	{
-		FScenoFixtureTypeRow Type;
-		Type.Id = ScenoRepo::ReadString(InStatement, TEXT("id"));
-		Type.Name = ScenoRepo::ReadString(InStatement, TEXT("name"));
-		Type.Manufacturer = ScenoRepo::ReadString(InStatement, TEXT("manufacturer"));
-		InStatement.GetColumnValueByName(TEXT("gdtf_blob"), Type.GdtfBlob);
-		Type.Footprint = ScenoRepo::ReadInt(InStatement, TEXT("footprint"));
-		Type.ModesJson = ScenoRepo::ReadString(InStatement, TEXT("modes_json"));
-		OutTypes.Add(MoveTemp(Type));
+		OutTypes.Add(ReadTypeRow(InStatement));
 		return ESQLitePreparedStatementExecuteRowResult::Continue;
 	});
 
@@ -415,7 +435,8 @@ bool FScenoFixtureRepo::FindTypeByManufacturerModel(const FString& Manufacturer,
 	FScenoFixtureTypeRow& OutType)
 {
 	FSQLitePreparedStatement Statement = Database.GetHandle().PrepareStatement(
-		TEXT("SELECT id, name, manufacturer, gdtf_blob, footprint, modes_json FROM fixture_type ")
+		TEXT("SELECT id, name, manufacturer, category, gdtf_blob, footprint, modes_json, ")
+		TEXT("width_cm, height_cm, depth_cm, weight_kg, power_watts, connectors FROM fixture_type ")
 		TEXT("WHERE manufacturer = :manufacturer COLLATE NOCASE AND name = :name COLLATE NOCASE LIMIT 1;"));
 	if (!Statement.IsValid())
 	{
@@ -426,12 +447,7 @@ bool FScenoFixtureRepo::FindTypeByManufacturerModel(const FString& Manufacturer,
 	Statement.SetBindingValueByName(TEXT(":name"), Model);
 	const int64 Rows = Statement.Execute([&OutType](const FSQLitePreparedStatement& InStatement)
 	{
-		OutType.Id = ScenoRepo::ReadString(InStatement, TEXT("id"));
-		OutType.Name = ScenoRepo::ReadString(InStatement, TEXT("name"));
-		OutType.Manufacturer = ScenoRepo::ReadString(InStatement, TEXT("manufacturer"));
-		InStatement.GetColumnValueByName(TEXT("gdtf_blob"), OutType.GdtfBlob);
-		OutType.Footprint = ScenoRepo::ReadInt(InStatement, TEXT("footprint"));
-		OutType.ModesJson = ScenoRepo::ReadString(InStatement, TEXT("modes_json"));
+		OutType = ReadTypeRow(InStatement);
 		return ESQLitePreparedStatementExecuteRowResult::Continue;
 	});
 

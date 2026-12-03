@@ -94,10 +94,15 @@ private:
 	TSharedRef<SWidget> MakeLayoutPanel();
 	TSharedRef<SWidget> MakeRiggingPanel();
 	TSharedRef<SWidget> MakeFixturesPanel();
+	TSharedRef<SWidget> MakeTypesPanel();
 	TSharedRef<SWidget> MakeMarketPanel();
 
 	void ShowPanel(int32 Index);
 	void SetStatus(const FString& Message);
+	/** Reconstruit la liste des fiches techniques et le formulaire du type selectionne (T3). */
+	void RefreshTypesPanel(bool bRebuildFields = true);
+	void SelectMetadataType(const FString& TypeId);
+	void ApplyMetadataField(const FString& Field, const FText& Text);
 
 	void RunPhotometry();
 	void AddSheet();
@@ -118,6 +123,10 @@ private:
 	TSharedPtr<SWidgetSwitcher> Switcher;
 	TSharedPtr<STextBlock> StatusText;
 	TSharedPtr<STextBlock> PanelText;
+	TSharedPtr<class SVerticalBox> TypeListBox;
+	TSharedPtr<class SVerticalBox> TypeFieldsBox;
+	TSharedPtr<STextBlock> MetadataStatus;
+	FString MetadataTypeId;
 	FScenoSheetDocument Document;
 	int32 DroppedFixtures = 0;
 
