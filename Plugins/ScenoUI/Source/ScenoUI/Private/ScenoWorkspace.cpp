@@ -7,6 +7,8 @@
 #include "Binding/ScenoChangeSet.h"
 #include "Binding/ScenoFixtureCache.h"
 #include "Calc/ScenoRiggingPersistence.h"
+#include "Calc/ScenoRiggingReport.h"
+#include "Calc/ScenoRiggingScene.h"
 #include "Calc/TrussSolver.h"
 #include "Db/ScenoDatabase.h"
 #include "Export/ScenoSceneJson.h"
@@ -30,6 +32,7 @@
 #include "Layout/ScenoLayoutExport.h"
 #include "Market/ScenoPluginInstaller.h"
 #include "Misc/Paths.h"
+#include "Misc/DateTime.h"
 #include "Photo/ScenoLuxSurfaceActor.h"
 #include "Photo/ScenoPhotometryComponent.h"
 #include "Repo/ScenoDataTypes.h"
@@ -44,10 +47,20 @@
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Layout/SSeparator.h"
 #include "Widgets/Layout/SWidgetSwitcher.h"
+#include "Widgets/Notifications/SProgressBar.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
 
 #define LOCTEXT_NAMESPACE "ScenoUI"
+
+/** Resultat du dernier calcul de rigging affiche dans l'onglet T8. */
+struct FScenoRiggingViewState
+{
+	FScenoStructure Structure;
+	FScenoStructureResult Result;
+	TArray<FString> Warnings;
+	FString StructureId;
+};
 
 
 namespace
@@ -59,14 +72,16 @@ namespace
 		const TCHAR* Name;
 		int32 Footprint;
 		const TCHAR* DmxMode;
+		/** Masse de demonstration (kg) : a remplacer par la fiche constructeur. */
+		double WeightKg;
 	};
 
 	const FScenoPaletteType PaletteTypes[] =
 	{
-		{ TEXT("moving-head"), TEXT("Moving head"), 16, TEXT("Basic") },
-		{ TEXT("par-led"), TEXT("PAR LED"), 8, TEXT("Basic") },
-		{ TEXT("profile"), TEXT("Profile"), 8, TEXT("Basic") },
-		{ TEXT("strobe"), TEXT("Strobe"), 4, TEXT("Basic") },
+		{ TEXT("moving-head"), TEXT("Moving head"), 16, TEXT("Basic"), 22.0 },
+		{ TEXT("par-led"), TEXT("PAR LED"), 8, TEXT("Basic"), 3.0 },
+		{ TEXT("profile"), TEXT("Profile"), 8, TEXT("Basic"), 7.0 },
+		{ TEXT("strobe"), TEXT("Strobe"), 4, TEXT("Basic"), 6.0 },
 	};
 
 	const FScenoPaletteType* FindPaletteType(const FString& TypeId)
@@ -277,15 +292,75 @@ TSharedRef<SWidget> SScenoWorkspace::MakeRiggingPanel()
 	return SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().Padding(4.f)
 		[
-			SNew(SButton)
-			.Text(LOCTEXT("DemoRigging", "Calculer et persister une structure de demonstration"))
-			.OnClicked_Lambda([this]() { RunRigging(); return FReply::Handled(); })
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, 6.f, 0.f)
+			[
+				SNew(STextBlock).Text(LOCTEXT("RiggingCapacity", "Capacite palan (kg)"))
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 8.f, 0.f)
+			[
+				SNew(SBox).WidthOverride(80.f)
+				[
+					SAssignNew(RiggingCapacityBox, SEditableTextBox)
+					.Text(LOCTEXT("RiggingCapacityValue", "1000"))
+				]
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 4.f, 0.f)
+			[
+				SNew(SButton)
+				.Text(LOCTEXT("SceneRigging", "Calculer depuis la scene"))
+				.OnClicked(this, &SScenoWorkspace::OnRunSceneRigging)
+			]
+			+ SHorizontalBox::Slot().AutoWidth()
+			[
+				SNew(SButton)
+				.Text(LOCTEXT("DemoRigging", "Demonstration"))
+				.OnClicked_Lambda([this]() { RunRigging(); return FReply::Handled(); })
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(4.f, 0.f, 4.f, 4.f)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 4.f, 0.f)
+			[
+				SNew(SButton)
+				.Text(LOCTEXT("RiggingPdf", "Exporter PDF"))
+				.OnClicked(this, &SScenoWorkspace::OnExportRiggingPdf)
+			]
+			+ SHorizontalBox::Slot().AutoWidth()
+			[
+				SNew(SButton)
+				.Text(LOCTEXT("RiggingCsv", "Exporter CSV"))
+				.OnClicked(this, &SScenoWorkspace::OnExportRiggingCsv)
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(6.f, 2.f)
+		[
+			SNew(STextBlock)
+			.Text(LOCTEXT("RiggingDisclaimer", "Section d'exemple sx30 et capacite de palan saisie : outil d'aide a la decision, a valider par un bureau d'etudes. Un calque devient un pont ; les charges sont projetees sur son axe le plus long."))
+			.AutoWrapText(true)
+			.ColorAndOpacity(FLinearColor(0.85f, 0.72f, 0.35f, 1.0f))
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(6.f, 2.f)
+		[
+			SAssignNew(RiggingSummaryText, STextBlock)
+			.Text(LOCTEXT("RiggingNoResult", "Aucun calcul. Choisissez une capacite puis Calculer depuis la scene."))
+			.AutoWrapText(true)
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(6.f, 6.f, 6.f, 2.f)
+		[
+			SNew(STextBlock)
+			.Text(LOCTEXT("RiggingLoadView", "Vue de charge"))
+			.Font(FAppStyle::GetFontStyle("HeadingExtraSmall"))
+			.ColorAndOpacity(FLinearColor(0.95f, 0.85f, 0.45f, 1.0f))
 		]
 		+ SVerticalBox::Slot().FillHeight(1.f).Padding(4.f)
 		[
-			SNew(STextBlock)
-			.Text(LOCTEXT("RiggingHelp", "Section 30 m, travee 12 m, deux points de levage 500 kg. Le resultat est sauvegarde dans la table sceno_state."))
-			.AutoWrapText(true)
+			SNew(SScrollBox)
+			+ SScrollBox::Slot()
+			[
+				SAssignNew(RiggingResultsBox, SVerticalBox)
+			]
 		];
 }
 
@@ -1738,6 +1813,9 @@ void SScenoWorkspace::RunRigging()
 		return;
 	}
 
+	TArray<FString> Warnings;
+	ApplyRigging(Structure, Result, Warnings, TEXT("demo"));
+
 	FScenoDatabase RigDatabase;
 	FString Persistence = TEXT("non sauvegarde");
 	if (RigDatabase.Open(DatabasePath(), Error))
@@ -1754,6 +1832,271 @@ void SScenoWorkspace::RunRigging()
 	SetStatus(FString::Printf(
 		TEXT("Rigging : charge %.1f kg, utilisation %.2f, alertes %d/%d ; %s."),
 		Result.TotalLoadKg, Result.MaxUtilization, Result.NumWarnings, Result.NumCritical, *Persistence));
+}
+
+FReply SScenoWorkspace::OnRunSceneRigging()
+{
+	if (!EnsureDataSession() || !Database.IsValid())
+	{
+		return FReply::Handled();
+	}
+
+	const double CapacityKg = RiggingCapacityBox.IsValid()
+		? FCString::Atod(*RiggingCapacityBox->GetText().ToString()) : 0.0;
+	if (CapacityKg <= 0.0)
+	{
+		SetStatus(TEXT("Rigging : capacite de palan invalide (kg > 0 attendu)."));
+		return FReply::Handled();
+	}
+
+	FScenoRiggingSceneSettings Settings;
+	Settings.Section = ScenoRiggingScene::MakeExampleSection();
+	Settings.HoistCapacityKg = CapacityKg;
+
+	FScenoStructure Structure;
+	TArray<FString> Warnings;
+	FString Error;
+	if (!ScenoRiggingScene::BuildFromProject(*Database, ProjectId(), Settings, Structure, Warnings, Error))
+	{
+		RiggingState.Reset();
+		RefreshRiggingResults();
+		SetStatus(FString::Printf(TEXT("Rigging scene : %s"), *Error));
+		if (RiggingSummaryText.IsValid())
+		{
+			RiggingSummaryText->SetText(FText::FromString(FString::Printf(TEXT("Calcul impossible : %s"), *Error)));
+			RiggingSummaryText->SetColorAndOpacity(FSlateColor(ScenoSafetyFactors::StatusColor(EScenoRiggingStatus::Critical)));
+		}
+		return FReply::Handled();
+	}
+
+	FScenoStructureResult Result;
+	if (!ScenoTrussSolver::Solve(Structure, Result, Error))
+	{
+		RiggingState.Reset();
+		RefreshRiggingResults();
+		SetStatus(FString::Printf(TEXT("Rigging scene : %s"), *Error));
+		return FReply::Handled();
+	}
+
+	ApplyRigging(Structure, Result, Warnings, Settings.StructureId);
+	ScenoRiggingPersistence::SaveStructure(*Database, ProjectId(), Settings.StructureId, Structure, Error);
+
+	SetStatus(FString::Printf(
+		TEXT("Rigging scene : %d pont(s), charge %.1f kg, utilisation max %.0f %%, alertes %d/%d."),
+		Result.Spans.Num(), Result.TotalLoadKg, Result.MaxUtilization * 100.0,
+		Result.NumWarnings, Result.NumCritical));
+	return FReply::Handled();
+}
+
+void SScenoWorkspace::ApplyRigging(const FScenoStructure& Structure, const FScenoStructureResult& Result,
+	const TArray<FString>& Warnings, const FString& StructureId)
+{
+	RiggingState = MakeShared<FScenoRiggingViewState>();
+	RiggingState->Structure = Structure;
+	RiggingState->Result = Result;
+	RiggingState->Warnings = Warnings;
+	RiggingState->StructureId = StructureId;
+	RefreshRiggingResults();
+}
+
+void SScenoWorkspace::RefreshRiggingResults()
+{
+	if (!RiggingResultsBox.IsValid())
+	{
+		return;
+	}
+	RiggingResultsBox->ClearChildren();
+
+	if (!RiggingState.IsValid())
+	{
+		if (RiggingSummaryText.IsValid())
+		{
+			RiggingSummaryText->SetText(LOCTEXT("RiggingNoResult", "Aucun calcul. Choisissez une capacite puis Calculer depuis la scene."));
+			RiggingSummaryText->SetColorAndOpacity(FSlateColor(FLinearColor::White));
+		}
+		return;
+	}
+
+	const FScenoStructureResult& Result = RiggingState->Result;
+	const FLinearColor SummaryColor = Result.HasCriticalAlerts()
+		? ScenoSafetyFactors::StatusColor(EScenoRiggingStatus::Critical)
+		: Result.NumWarnings > 0 ? ScenoSafetyFactors::StatusColor(EScenoRiggingStatus::Warning)
+		: ScenoSafetyFactors::StatusColor(EScenoRiggingStatus::Ok);
+	if (RiggingSummaryText.IsValid())
+	{
+		RiggingSummaryText->SetText(FText::FromString(FString::Printf(
+			TEXT("%s : %d pont(s), charge totale %.1f kg, utilisation max %.0f %% · %d alerte(s) rouge, %d orange."),
+			RiggingState->Structure.Name.IsEmpty() ? TEXT("Structure") : *RiggingState->Structure.Name,
+			Result.Spans.Num(), Result.TotalLoadKg, Result.MaxUtilization * 100.0,
+			Result.NumCritical, Result.NumWarnings)));
+		RiggingSummaryText->SetColorAndOpacity(FSlateColor(SummaryColor));
+	}
+
+	for (const FScenoSpanResult& SpanResult : Result.Spans)
+	{
+		const FScenoTrussSpan* Span = RiggingState->Structure.Spans.FindByPredicate(
+			[&SpanResult](const FScenoTrussSpan& Candidate) { return Candidate.Id == SpanResult.SpanId; });
+		const FScenoTrussSection* Section = Span != nullptr
+			? RiggingState->Structure.FindSection(Span->SectionId) : nullptr;
+		const FLinearColor Color = ScenoSafetyFactors::StatusColor(SpanResult.Status);
+		const float Percent = FMath::Clamp(static_cast<float>(SpanResult.Utilization), 0.0f, 1.0f);
+
+		TArray<FString> LoadTexts;
+		if (Span != nullptr)
+		{
+			for (const FScenoLoad& Load : Span->Loads)
+			{
+				LoadTexts.Add(FString::Printf(TEXT("%s %.1f kg @ %.2f m"),
+					*Load.Name, Load.MassKg, Load.PositionM));
+			}
+		}
+
+		RiggingResultsBox->AddSlot().AutoHeight().Padding(3.f)
+		[
+			SNew(SBorder)
+			.BorderImage(FAppStyle::GetBrush("ToolPanel.GroupBorder"))
+			.BorderBackgroundColor(Color.CopyWithNewOpacity(0.12f))
+			.Padding(6.f)
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(STextBlock)
+					.Text(FText::FromString(FString::Printf(TEXT("%s · %.2f m · %s"),
+						*SpanResult.SpanId, SpanResult.LengthM,
+						*ScenoSafetyFactors::StatusLabel(SpanResult.Status))))
+					.ColorAndOpacity(FSlateColor(Color))
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 3.f)
+				[
+					SNew(SBox).HeightOverride(8.f)
+					[
+						SNew(SProgressBar)
+						.Percent_Lambda([Percent]() { return TOptional<float>(Percent); })
+						.FillColorAndOpacity(FSlateColor(Color))
+					]
+				]
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(STextBlock)
+					.Text(FText::FromString(FString::Printf(
+						TEXT("Utilisation %.0f %% · RA %.1f / RB %.1f kg · fleche %.1f mm (L/%.0f)"),
+						SpanResult.Utilization * 100.0, SpanResult.ReactionAKg, SpanResult.ReactionBKg,
+						SpanResult.MaxDeflectionMm, Section != nullptr ? Section->DeflectionLimitRatio : 0.0)))
+					.AutoWrapText(true)
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 2.f, 0.f, 0.f)
+				[
+					SNew(STextBlock)
+					.Text(FText::FromString(LoadTexts.Num() > 0
+						? FString::Printf(TEXT("Charges : %s"), *FString::Join(LoadTexts, TEXT(" · ")))
+						: TEXT("Aucune charge ponctuelle.")))
+					.AutoWrapText(true)
+					.ColorAndOpacity(FLinearColor(0.72f, 0.80f, 0.90f, 1.0f))
+				]
+			]
+		];
+	}
+
+	if (Result.Hoists.Num() > 0)
+	{
+		RiggingResultsBox->AddSlot().AutoHeight().Padding(6.f, 8.f, 6.f, 2.f)
+		[
+			SNew(STextBlock).Text(LOCTEXT("RiggingHoists", "Points de levage"))
+			.ColorAndOpacity(FLinearColor(0.95f, 0.85f, 0.45f, 1.0f))
+		];
+		for (const FScenoHoistResult& Hoist : Result.Hoists)
+		{
+			RiggingResultsBox->AddSlot().AutoHeight().Padding(6.f, 1.f)
+			[
+				SNew(STextBlock)
+				.Text(FText::FromString(FString::Printf(TEXT("%s · %.1f / %.1f kg · %.2f:1 · %s"),
+					Hoist.Name.IsEmpty() ? *Hoist.HoistId : *Hoist.Name,
+					Hoist.LoadKg, Hoist.CapacityKg, Hoist.SafetyFactor,
+					*ScenoSafetyFactors::StatusLabel(Hoist.Status))))
+				.ColorAndOpacity(FSlateColor(ScenoSafetyFactors::StatusColor(Hoist.Status)))
+			];
+		}
+	}
+
+	if (Result.Alerts.Num() > 0)
+	{
+		RiggingResultsBox->AddSlot().AutoHeight().Padding(6.f, 8.f, 6.f, 2.f)
+		[
+			SNew(STextBlock).Text(LOCTEXT("RiggingAlerts", "Alertes"))
+			.ColorAndOpacity(FLinearColor(0.95f, 0.85f, 0.45f, 1.0f))
+		];
+		for (const FScenoRiggingAlert& Alert : Result.Alerts)
+		{
+			RiggingResultsBox->AddSlot().AutoHeight().Padding(6.f, 1.f)
+			[
+				SNew(STextBlock)
+				.Text(FText::FromString(FString::Printf(TEXT("[%s] %s : %s"),
+					*ScenoSafetyFactors::StatusLabel(Alert.Severity), *Alert.Code, *Alert.Message)))
+				.ColorAndOpacity(FSlateColor(ScenoSafetyFactors::StatusColor(Alert.Severity)))
+				.AutoWrapText(true)
+			];
+		}
+	}
+
+	for (const FString& Warning : RiggingState->Warnings)
+	{
+		RiggingResultsBox->AddSlot().AutoHeight().Padding(6.f, 1.f)
+		[
+			SNew(STextBlock)
+			.Text(FText::FromString(FString::Printf(TEXT("Avertissement : %s"), *Warning)))
+			.ColorAndOpacity(FLinearColor(0.92f, 0.68f, 0.30f, 1.0f))
+			.AutoWrapText(true)
+		];
+	}
+}
+
+FReply SScenoWorkspace::OnExportRiggingPdf()
+{
+	if (!RiggingState.IsValid())
+	{
+		SetStatus(TEXT("Rigging : aucun calcul a exporter."));
+		return FReply::Handled();
+	}
+
+	const FString Directory = FPaths::ProjectSavedDir() / TEXT("ScenoRigging");
+	IFileManager::Get().MakeDirectory(*Directory, true);
+	const FString Path = Directory / FString::Printf(TEXT("rigging-%s.pdf"),
+		*FDateTime::Now().ToString(TEXT("%Y%m%d-%H%M%S")));
+	FString Error;
+	if (ScenoRiggingReport::WritePdf(RiggingState->Structure, RiggingState->Result, ProjectId(), Path, Error))
+	{
+		SetStatus(FString::Printf(TEXT("Rigging PDF ecrit : %s"), *Path));
+	}
+	else
+	{
+		SetStatus(FString::Printf(TEXT("Rigging PDF : %s"), *Error));
+	}
+	return FReply::Handled();
+}
+
+FReply SScenoWorkspace::OnExportRiggingCsv()
+{
+	if (!RiggingState.IsValid())
+	{
+		SetStatus(TEXT("Rigging : aucun calcul a exporter."));
+		return FReply::Handled();
+	}
+
+	const FString Directory = FPaths::ProjectSavedDir() / TEXT("ScenoRigging");
+	IFileManager::Get().MakeDirectory(*Directory, true);
+	const FString Path = Directory / FString::Printf(TEXT("rigging-%s.csv"),
+		*FDateTime::Now().ToString(TEXT("%Y%m%d-%H%M%S")));
+	FString Error;
+	if (ScenoRiggingReport::WriteCsv(RiggingState->Structure, RiggingState->Result, Path, TEXT(';'), Error))
+	{
+		SetStatus(FString::Printf(TEXT("Rigging CSV ecrit : %s"), *Path));
+	}
+	else
+	{
+		SetStatus(FString::Printf(TEXT("Rigging CSV : %s"), *Error));
+	}
+	return FReply::Handled();
 }
 
 void SScenoWorkspace::RefreshMarket()
@@ -1824,6 +2167,14 @@ bool SScenoWorkspace::EnsureDataSession()
 		FScenoFixtureTypeRow Existing;
 		if (Repository.GetType(Palette.Id, Existing))
 		{
+			// Les types de palette crees avant T8 n'avaient pas de masse : completee une fois
+			// avec la valeur de demonstration, sans toucher aux autres champs de la fiche.
+			if (Existing.WeightKg <= 0.0 && Palette.WeightKg > 0.0
+				&& Existing.Manufacturer == TEXT("Sceno"))
+			{
+				Existing.WeightKg = Palette.WeightKg;
+				Repository.UpsertType(Existing);
+			}
 			continue;
 		}
 		FScenoFixtureTypeRow Type;
@@ -1831,6 +2182,7 @@ bool SScenoWorkspace::EnsureDataSession()
 		Type.Name = Palette.Name;
 		Type.Manufacturer = TEXT("Sceno");
 		Type.Footprint = Palette.Footprint;
+		Type.WeightKg = Palette.WeightKg;
 		Type.ModesJson = FString::Printf(TEXT("[{\"name\":\"%s\",\"footprint\":%d}]"),
 			Palette.DmxMode, Palette.Footprint);
 		Repository.UpsertType(Type);

@@ -12,6 +12,9 @@ class SScenoDropZone;
 class FScenoChangeBus;
 class FScenoDatabase;
 class FScenoFixtureCache;
+struct FScenoRiggingViewState;
+struct FScenoStructure;
+struct FScenoStructureResult;
 
 DECLARE_DELEGATE_OneParam(FOnScenoFixtureDropped, const FString& /*TypeId*/);
 
@@ -132,6 +135,13 @@ private:
 	void RunPhotometry();
 	void AddSheet();
 	void RunRigging();
+	/** Construit les ponts depuis les calques et les poids de fixtures, puis affiche les charges (T8). */
+	FReply OnRunSceneRigging();
+	FReply OnExportRiggingPdf();
+	FReply OnExportRiggingCsv();
+	void ApplyRigging(const FScenoStructure& Structure, const FScenoStructureResult& Result,
+		const TArray<FString>& Warnings, const FString& StructureId);
+	void RefreshRiggingResults();
 	void RefreshMarket();
 
 	/** Ouvre la base si besoin, garantit projet/calque/types, charge le cache et synchronise la scene. */
@@ -155,6 +165,10 @@ private:
 	TSharedPtr<class SVerticalBox> CableListBox;
 	TSharedPtr<class SVerticalBox> PatchListBox;
 	TSharedPtr<STextBlock> CablesStatus;
+	TSharedPtr<FScenoRiggingViewState> RiggingState;
+	TSharedPtr<class SVerticalBox> RiggingResultsBox;
+	TSharedPtr<STextBlock> RiggingSummaryText;
+	TSharedPtr<class SEditableTextBox> RiggingCapacityBox;
 	FString CableFilter;
 	bool bSortCablesByLength = false;
 	FString SelectedCableId;
