@@ -134,7 +134,7 @@ Deux défauts qu'aucun test ne voyait :
 | Build éditeur | exit 0 |
 | Build Game | exit 0 |
 | `Sceno.Placement.Menu` | recherche mono/multi-mots et par connecteur, casse et espaces, filtres fabricant/classe cumulés, favoris en tête et triés, filtre « favoris seuls », facettes triées et cycliques, compteurs, fiche technique (valeurs absentes incluses), caractères de saisie acceptés/refusés, favoris relus, retirés, fichier absent, fichier corrompu, format inconnu |
-| Suite `Sceno` | **179 tests**, 0 échec |
+| Suite `Sceno` | **183 tests**, 0 échec |
 | Captures écran (`-ScenoProofMenu`) | 9 captures ; l'état journalisé (requête, filtres, modèle choisi, favoris, nombre de lignes) correspond à l'image à chaque étape ; le menu fermé ne laisse aucun reste |
 
 ## 9. Limites

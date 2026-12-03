@@ -85,7 +85,7 @@ Les fichiers sont nommés `plan.pdf`, `scene.json`, `materiel.csv`, `patch.csv` 
 | `Sceno.Export.Json` | réussi : snapshot, aller-retour JSON, champs, fichier, version inconnue refusée |
 | `Sceno.Layout.Csv.Exports` | réussi : patch, inventaire, câblage, matériel agrégé, BOM, séparateur |
 | Tests PDF existants | `Sceno.Layout.Pdf.*`, `Sceno.Layout.TitleBlock.Database`, `Sceno.Layout.Legend.Automatic` |
-| Suite `Sceno` | **179 tests**, 0 échec |
+| Suite `Sceno` | **183 tests**, 0 échec |
 
 ## 6. Limites
 

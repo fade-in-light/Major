@@ -40,6 +40,16 @@ namespace
 		return Key == Name;
 	}
 
+	/** Raccourcis affiches sous le menu de placement : leur nombre entre dans la geometrie. */
+	const TCHAR* const PlacementHintLines[] =
+	{
+		TEXT("Taper pour rechercher  ·  Retour arriere pour effacer"),
+		TEXT("Fleches haut/bas pour choisir  ·  Entree pour valider le modele"),
+		TEXT("Tab : fabricant suivant  ·  clic sur * : favori"),
+		TEXT("Clic sur le sol pour placer  ·  Echap pour fermer")
+	};
+	constexpr int32 PlacementHintCount = UE_ARRAY_COUNT(PlacementHintLines);
+
 	/**
 	 * Lignes de fiche technique communes au menu de placement et a l'inspecteur (T3).
 	 *
@@ -891,6 +901,22 @@ void FScenoViewportClient::RefreshPlacementFilter()
 			? FixtureTypes[PlacementFilteredIndices[Selected]].Id : FString();
 	}
 	PlacementSelectedIndex = Selected;
+
+	// Geometrie : le dessin et les clics la lisent, donc une ligne cliquable est bien celle
+	// qui est affichee. La fiche n'a de lignes que si un type est selectionne.
+	int32 DetailCount = 0;
+	FScenoFixtureTypeRow SelectedType;
+	if (!PlacementTypeId.IsEmpty() && FindFixtureType(PlacementTypeId, SelectedType))
+	{
+		TArray<FString> DetailLines;
+		ScenoPlacementMenu::DescribeType(SelectedType, DetailLines);
+		DetailCount = DetailLines.Num();
+	}
+	PlacementLayout = ScenoPlacementMenu::BuildLayout(PlacementFilteredIndices.Num(), DetailCount,
+		PlacementHintCount);
+	MenuItemScreenPos = PlacementLayout.RowPositions;
+	PlacementFacetScreenPos = PlacementLayout.FacetPositions;
+	PlacementStarScreenPos = PlacementLayout.StarPositions;
 }
 
 void FScenoViewportClient::MovePlacementSelection(int32 Delta)
@@ -1561,51 +1587,40 @@ void FScenoViewportClient::OnMouseButtonDown(int32 Button, const FVector2D& Posi
 	// Mode placement : clic sur un item du menu selectionne le type.
 	if (Button == 0 && bPlacementMenuOpen)
 	{
-		// Filtres cliquables : chaque clic passe a la valeur suivante puis revient a « tous ».
-		for (int32 FacetIndex = 0; FacetIndex < PlacementFacetScreenPos.Num(); ++FacetIndex)
+		// Les zones viennent de la meme geometrie que le dessin (ScenoPlacementMenu::BuildLayout).
+		const int32 FacetIndex = ScenoPlacementMenu::HitTestFacet(PlacementLayout, Position);
+		if (FacetIndex >= 0)
 		{
-			const FVector2D& Chip = PlacementFacetScreenPos[FacetIndex];
-			if (Position.X >= Chip.X && Position.X <= Chip.X + 420.0
-				&& Position.Y >= Chip.Y && Position.Y <= Chip.Y + 20.0)
+			if (FacetIndex == 0)
 			{
-				if (FacetIndex == 0)
-				{
-					CyclePlacementManufacturer();
-				}
-				else
-				{
-					CyclePlacementCategory();
-				}
-				return;
+				CyclePlacementManufacturer();
 			}
+			else
+			{
+				CyclePlacementCategory();
+			}
+			return;
 		}
 
-		for (int32 i = 0; i < MenuItemScreenPos.Num(); ++i)
+		const int32 RowIndex = ScenoPlacementMenu::HitTestRow(PlacementLayout, Position);
+		if (RowIndex >= 0 && PlacementFilteredIndices.IsValidIndex(RowIndex))
 		{
-			const FVector2D& ItemPos = MenuItemScreenPos[i];
-			if (Position.X >= ItemPos.X && Position.X <= ItemPos.X + 300.0
-				&& Position.Y >= ItemPos.Y && Position.Y <= ItemPos.Y + 20.0)
+			PlacementSelectedIndex = RowIndex;
+			if (FixtureTypes.IsValidIndex(PlacementFilteredIndices[RowIndex]))
 			{
-				PlacementSelectedIndex = i;
-				if (PlacementFilteredIndices.IsValidIndex(i)
-					&& FixtureTypes.IsValidIndex(PlacementFilteredIndices[i]))
-				{
-					PlacementTypeId = FixtureTypes[PlacementFilteredIndices[i]].Id;
-				}
+				PlacementTypeId = FixtureTypes[PlacementFilteredIndices[RowIndex]].Id;
+			}
 
-				// Clic sur l'etoile du debut de ligne : le favori bascule, le menu reste ouvert.
-				const bool bOnStar = PlacementStarScreenPos.IsValidIndex(i)
-					&& Position.X <= PlacementStarScreenPos[i].X + 16.0;
-				if (bOnStar)
-				{
-					TogglePlacementFavorite();
-					return;
-				}
-
-				// Retour a l'ecran principal de modelisation.
-				bPlacementMenuOpen = false;
+			// Clic sur l'etoile du debut de ligne : le favori bascule, le menu reste ouvert.
+			if (ScenoPlacementMenu::HitTestStar(PlacementLayout, RowIndex, Position))
+			{
+				TogglePlacementFavorite();
 				return;
 			}
+
+			// Retour a l'ecran principal de modelisation.
+			bPlacementMenuOpen = false;
+			return;
 		}
 
 		// Clic ailleurs : place une fixture.
@@ -2170,48 +2185,29 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 	LastCableCount = DrawnCables;
 
 	// --- Menu de placement (E21) : liste des types de fixtures ---------------
-	MenuItemScreenPos.Empty();
-	PlacementFacetScreenPos.Empty();
-	PlacementStarScreenPos.Empty();
+	// La geometrie vient de `PlacementLayout` (T14) : les clics testent les memes rectangles.
 	if (bPlacementMenuOpen)
 	{
-		const FScenoFixtureTypeRow* SelectedType = nullptr;
-		for (const int32 TypeIndex : PlacementFilteredIndices)
-		{
-			if (FixtureTypes.IsValidIndex(TypeIndex) && FixtureTypes[TypeIndex].Id == PlacementTypeId)
-			{
-				SelectedType = &FixtureTypes[TypeIndex];
-				break;
-			}
-		}
+		const FScenoPlacementLayout& Layout = PlacementLayout;
 		TArray<FString> DetailLines;
-		if (SelectedType != nullptr)
+		FScenoFixtureTypeRow SelectedType;
+		if (!PlacementTypeId.IsEmpty() && FindFixtureType(PlacementTypeId, SelectedType))
 		{
-			DetailLines = MakeTypeDetailLines(*SelectedType);
+			DetailLines = MakeTypeDetailLines(SelectedType);
 		}
 
-		const TCHAR* Hints[] =
-		{
-			TEXT("Taper pour rechercher  ·  Retour arriere pour effacer"),
-			TEXT("Fleches haut/bas pour choisir  ·  Entree pour valider le modele"),
-			TEXT("Tab : fabricant suivant  ·  clic sur * : favori"),
-			TEXT("Clic sur le sol pour placer  ·  Echap pour fermer")
-		};
-		const int32 HintCount = UE_ARRAY_COUNT(Hints);
-		const int32 EmptyRow = PlacementFilteredIndices.Num() == 0 ? 1 : 0;
-		const float MenuHeight = 112.0f + (PlacementFilteredIndices.Num() + EmptyRow) * 22.0f
-			+ DetailLines.Num() * 16.0f + HintCount * 14.0f + 18.0f;
-
-		// Fond semi-transparent.
 		// Fond quasi opaque et sombre : en translucide, la grille claire traverse le panneau et
 		// rend les lignes secondaires (fiche, raccourcis) illisibles ; en gris moyen, le texte
 		// blanc perd son contraste.
-		FCanvasTileItem Bg(FVector2D(10.0, 10.0), FVector2D(520.0, MenuHeight),
+		FCanvasTileItem Bg(FVector2D(Layout.PanelX, Layout.PanelY),
+			FVector2D(Layout.PanelWidth, Layout.PanelHeight),
 			FLinearColor(0.006f, 0.008f, 0.014f, 0.98f));
 		Bg.BlendMode = SE_BLEND_Translucent;
 		Canvas->DrawItem(Bg);
 
-		FCanvasTextItem Title(FVector2D(15.0, 12.0), FText::FromString(TEXT("Modeles — recherche et filtres")),
+		const float TextX = Layout.PanelX + 5.0f;
+		FCanvasTextItem Title(FVector2D(TextX, Layout.TitleY),
+			FText::FromString(TEXT("Modeles — recherche et filtres")),
 			GEngine->GetSmallFont(), FLinearColor::White);
 		Canvas->DrawItem(Title);
 
@@ -2219,37 +2215,34 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 		const FString QueryLine = PlacementQuery.IsEmpty()
 			? FString(TEXT("Recherche : (tapez pour filtrer)"))
 			: FString::Printf(TEXT("Recherche : %s_"), *PlacementQuery);
-		FCanvasTextItem QueryItem(FVector2D(15.0, 30.0), FText::FromString(QueryLine),
+		FCanvasTextItem QueryItem(FVector2D(TextX, Layout.QueryY), FText::FromString(QueryLine),
 			GEngine->GetSmallFont(),
 			PlacementQuery.IsEmpty() ? FLinearColor(0.74f, 0.78f, 0.82f) : FLinearColor(0.95f, 0.95f, 0.6f));
 		Canvas->DrawItem(QueryItem);
 
 		// Filtres cliquables : « tous » puis chaque valeur, en boucle.
-		FCanvasTextItem ManufacturerChip(FVector2D(15.0, 50.0),
+		FCanvasTextItem ManufacturerChip(FVector2D(TextX, Layout.ManufacturerY),
 			FText::FromString(ScenoPlacementMenu::DescribeFacet(TEXT("Fabricant"), PlacementManufacturer)),
 			GEngine->GetSmallFont(),
 			PlacementManufacturer.IsEmpty() ? FLinearColor(0.74f, 0.78f, 0.82f) : FLinearColor(0.55f, 0.85f, 1.0f));
 		Canvas->DrawItem(ManufacturerChip);
-		PlacementFacetScreenPos.Add(FVector2D(10.0, 50.0));
 
-		FCanvasTextItem CategoryChip(FVector2D(15.0, 70.0),
+		FCanvasTextItem CategoryChip(FVector2D(TextX, Layout.CategoryY),
 			FText::FromString(ScenoPlacementMenu::DescribeFacet(TEXT("Classe"), PlacementCategory)),
 			GEngine->GetSmallFont(),
 			PlacementCategory.IsEmpty() ? FLinearColor(0.74f, 0.78f, 0.82f) : FLinearColor(0.55f, 0.85f, 1.0f));
 		Canvas->DrawItem(CategoryChip);
-		PlacementFacetScreenPos.Add(FVector2D(10.0, 70.0));
 
 		const FString CountLine = ScenoPlacementMenu::DescribeCount(PlacementFilteredIndices.Num(),
 			FixtureTypes.Num());
-		FCanvasTextItem CountItem(FVector2D(15.0, 92.0), FText::FromString(CountLine),
+		FCanvasTextItem CountItem(FVector2D(TextX, Layout.CountY), FText::FromString(CountLine),
 			GEngine->GetSmallFont(), FLinearColor(0.82f, 0.84f, 0.88f));
 		Canvas->DrawItem(CountItem);
 
-		float Y = 112.0f;
 		for (int32 Index = 0; Index < PlacementFilteredIndices.Num(); ++Index)
 		{
 			const int32 TypeIndex = PlacementFilteredIndices[Index];
-			if (!FixtureTypes.IsValidIndex(TypeIndex))
+			if (!FixtureTypes.IsValidIndex(TypeIndex) || !Layout.RowPositions.IsValidIndex(Index))
 			{
 				continue;
 			}
@@ -2264,44 +2257,37 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 			const FString Label = FString::Printf(TEXT("%s %s - %s%s"),
 				bFavorite ? TEXT("*") : TEXT(" "), *Type.Manufacturer, *Type.Name, *CategorySuffix);
 
-			FCanvasTextItem Item(FVector2D(15.0, Y), FText::FromString(Label),
-				GEngine->GetSmallFont(), RowColor);
+			FCanvasTextItem Item(FVector2D(TextX, Layout.RowPositions[Index].Y),
+				FText::FromString(Label), GEngine->GetSmallFont(), RowColor);
 			Canvas->DrawItem(Item);
-			MenuItemScreenPos.Add(FVector2D(10.0, Y));
-			PlacementStarScreenPos.Add(FVector2D(15.0, Y));
-			Y += 22.0f;
 		}
 
 		if (PlacementFilteredIndices.Num() == 0)
 		{
-			FCanvasTextItem EmptyItem(FVector2D(15.0, Y),
+			FCanvasTextItem EmptyItem(FVector2D(TextX, Layout.RowsTop),
 				FText::FromString(TEXT("Aucun modele ne correspond.")), GEngine->GetSmallFont(),
 				FLinearColor(0.85f, 0.70f, 0.70f));
 			Canvas->DrawItem(EmptyItem);
-			Y += 22.0f;
 		}
 
 		// Fiche technique du type selectionne (T3, texte commun a l'inspecteur).
-		if (DetailLines.Num() > 0)
+		float Y = Layout.DetailsTop;
+		for (const FString& Line : DetailLines)
 		{
-			Y += 4.0f;
-			for (const FString& Line : DetailLines)
-			{
-				FCanvasTextItem Detail(FVector2D(15.0, Y), FText::FromString(Line),
-					GEngine->GetSmallFont(), FLinearColor(0.78f, 0.90f, 1.0f, 1.0f));
-				Canvas->DrawItem(Detail);
-				Y += 16.0f;
-			}
+			FCanvasTextItem Detail(FVector2D(TextX, Y), FText::FromString(Line),
+				GEngine->GetSmallFont(), FLinearColor(0.78f, 0.90f, 1.0f, 1.0f));
+			Canvas->DrawItem(Detail);
+			Y += Layout.DetailHeight;
 		}
 
 		// Raccourcis, affiches pour ne pas avoir a les deviner.
-		Y += 6.0f;
-		for (const TCHAR* Hint : Hints)
+		Y = Layout.HintsTop;
+		for (const TCHAR* Hint : PlacementHintLines)
 		{
-			FCanvasTextItem HintItem(FVector2D(15.0, Y), FText::FromString(Hint),
+			FCanvasTextItem HintItem(FVector2D(TextX, Y), FText::FromString(Hint),
 				GEngine->GetSmallFont(), FLinearColor(0.80f, 0.83f, 0.87f));
 			Canvas->DrawItem(HintItem);
-			Y += 14.0f;
+			Y += Layout.HintHeight;
 		}
 	}
 

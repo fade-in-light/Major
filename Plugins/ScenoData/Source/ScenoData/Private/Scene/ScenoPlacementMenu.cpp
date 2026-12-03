@@ -319,6 +319,75 @@ bool ScenoPlacementMenu::SaveFavorites(const FString& Path, const TSet<FString>&
 	return true;
 }
 
+FScenoPlacementLayout ScenoPlacementMenu::BuildLayout(int32 RowCount, int32 DetailCount,
+	int32 HintCount)
+{
+	FScenoPlacementLayout Layout;
+	const int32 Rows = FMath::Max(0, RowCount);
+	const int32 Details = FMath::Max(0, DetailCount);
+	const int32 Hints = FMath::Max(0, HintCount);
+	// Une liste vide affiche quand meme une ligne (« aucun modele »), d'ou la ligne en plus.
+	const int32 ListRows = Rows > 0 ? Rows : 1;
+
+	Layout.RowPositions.Reserve(ListRows);
+	Layout.StarPositions.Reserve(ListRows);
+	for (int32 Index = 0; Index < Rows; ++Index)
+	{
+		const FVector2D Row(Layout.PanelX, Layout.RowsTop + Index * Layout.RowHeight);
+		Layout.RowPositions.Add(Row);
+		// L'etoile occupe le debut de la ligne, la ou le texte commence.
+		Layout.StarPositions.Add(FVector2D(Row.X + 5.0f, Row.Y));
+	}
+
+	Layout.FacetPositions.Add(FVector2D(Layout.PanelX, Layout.ManufacturerY));
+	Layout.FacetPositions.Add(FVector2D(Layout.PanelX, Layout.CategoryY));
+
+	Layout.DetailsTop = Layout.RowsTop + ListRows * Layout.RowHeight + 4.0f;
+	Layout.HintsTop = Layout.DetailsTop + Details * Layout.DetailHeight + 6.0f;
+	Layout.PanelHeight = Layout.HintsTop + Hints * Layout.HintHeight + 12.0f;
+	return Layout;
+}
+
+int32 ScenoPlacementMenu::HitTestRow(const FScenoPlacementLayout& Layout, const FVector2D& Position)
+{
+	for (int32 Index = 0; Index < Layout.RowPositions.Num(); ++Index)
+	{
+		const FVector2D& Row = Layout.RowPositions[Index];
+		if (Position.X >= Row.X && Position.X <= Row.X + Layout.RowWidth
+			&& Position.Y >= Row.Y && Position.Y <= Row.Y + Layout.RowHitHeight)
+		{
+			return Index;
+		}
+	}
+	return INDEX_NONE;
+}
+
+int32 ScenoPlacementMenu::HitTestFacet(const FScenoPlacementLayout& Layout, const FVector2D& Position)
+{
+	for (int32 Index = 0; Index < Layout.FacetPositions.Num(); ++Index)
+	{
+		const FVector2D& Facet = Layout.FacetPositions[Index];
+		if (Position.X >= Facet.X && Position.X <= Facet.X + Layout.FacetWidth
+			&& Position.Y >= Facet.Y && Position.Y <= Facet.Y + Layout.RowHitHeight)
+		{
+			return Index;
+		}
+	}
+	return INDEX_NONE;
+}
+
+bool ScenoPlacementMenu::HitTestStar(const FScenoPlacementLayout& Layout, int32 RowIndex,
+	const FVector2D& Position)
+{
+	if (!Layout.StarPositions.IsValidIndex(RowIndex))
+	{
+		return false;
+	}
+	const FVector2D& Star = Layout.StarPositions[RowIndex];
+	return Position.X >= Star.X && Position.X <= Star.X + Layout.StarWidth
+		&& Position.Y >= Star.Y && Position.Y <= Star.Y + Layout.RowHitHeight;
+}
+
 bool ScenoPlacementMenu::ToggleFavorite(TSet<FString>& Favorites, const FString& TypeId)
 {
 	if (TypeId.IsEmpty())

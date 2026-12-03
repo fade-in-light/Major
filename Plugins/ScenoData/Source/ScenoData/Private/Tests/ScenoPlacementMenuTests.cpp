@@ -228,4 +228,84 @@ bool FScenoPlacementMenuTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// ---------------------------------------------------------------------------
+// Sceno.Placement.Layout — geometrie partagee par le dessin et les clics (T14).
+//
+// Si ces valeurs derivent, un clic ne tombe plus sur la ligne qu'il vise : c'est
+// exactement ce que la preuve a l'ecran montrait avant correction.
+// ---------------------------------------------------------------------------
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FScenoPlacementLayoutTest, "Sceno.Placement.Layout",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FScenoPlacementLayoutTest::RunTest(const FString& Parameters)
+{
+	const FScenoPlacementLayout Layout = ScenoPlacementMenu::BuildLayout(6, 4, 4);
+	TestEqual(TEXT("six lignes"), Layout.RowPositions.Num(), 6);
+	TestEqual(TEXT("six etoiles"), Layout.StarPositions.Num(), 6);
+	TestEqual(TEXT("deux puces de filtre"), Layout.FacetPositions.Num(), 2);
+	TestEqual(TEXT("premiere ligne en haut de liste"), static_cast<double>(Layout.RowPositions[0].Y),
+		static_cast<double>(Layout.RowsTop), 1e-4);
+	TestEqual(TEXT("pas constant entre lignes"),
+		static_cast<double>(Layout.RowPositions[1].Y - Layout.RowPositions[0].Y),
+		static_cast<double>(Layout.RowHeight), 1e-4);
+	TestEqual(TEXT("etoile au debut de la ligne"), static_cast<double>(Layout.StarPositions[0].X),
+		static_cast<double>(Layout.RowPositions[0].X + 5.0f), 1e-4);
+	TestEqual(TEXT("fiche sous la liste"), Layout.DetailsTop,
+		Layout.RowsTop + 6 * Layout.RowHeight + 4.0f, 1e-4f);
+	TestEqual(TEXT("raccourcis sous la fiche"), Layout.HintsTop,
+		Layout.DetailsTop + 4 * Layout.DetailHeight + 6.0f, 1e-4f);
+	TestEqual(TEXT("panneau assez haut"), Layout.PanelHeight,
+		Layout.HintsTop + 4 * Layout.HintHeight + 12.0f, 1e-4f);
+
+	// --- clic sur une ligne -------------------------------------------------
+	TestEqual(TEXT("clic dans la premiere ligne"),
+		ScenoPlacementMenu::HitTestRow(Layout, Layout.RowPositions[0] + FVector2D(60.0f, 5.0f)), 0);
+	TestEqual(TEXT("clic dans la troisieme ligne"),
+		ScenoPlacementMenu::HitTestRow(Layout, Layout.RowPositions[2] + FVector2D(60.0f, 5.0f)), 2);
+	TestEqual(TEXT("clic sous la derniere ligne"),
+		ScenoPlacementMenu::HitTestRow(Layout,
+			Layout.RowPositions[5] + FVector2D(60.0f, Layout.RowHitHeight + 3.0f)), INDEX_NONE);
+	TestEqual(TEXT("clic a droite de la ligne"),
+		ScenoPlacementMenu::HitTestRow(Layout,
+			Layout.RowPositions[0] + FVector2D(Layout.RowWidth + 5.0f, 5.0f)), INDEX_NONE);
+	TestEqual(TEXT("clic au-dessus de la liste"),
+		ScenoPlacementMenu::HitTestRow(Layout, FVector2D(60.0f, 5.0f)), INDEX_NONE);
+
+	// --- clic sur les puces -------------------------------------------------
+	TestEqual(TEXT("puce fabricant"),
+		ScenoPlacementMenu::HitTestFacet(Layout, Layout.FacetPositions[0] + FVector2D(30.0f, 4.0f)), 0);
+	TestEqual(TEXT("puce classe"),
+		ScenoPlacementMenu::HitTestFacet(Layout, Layout.FacetPositions[1] + FVector2D(30.0f, 4.0f)), 1);
+	TestEqual(TEXT("au-dessus des puces"),
+		ScenoPlacementMenu::HitTestFacet(Layout, FVector2D(30.0f, Layout.ManufacturerY - 5.0f)), INDEX_NONE);
+	TestEqual(TEXT("a droite des puces"),
+		ScenoPlacementMenu::HitTestFacet(Layout,
+			Layout.FacetPositions[0] + FVector2D(Layout.FacetWidth + 5.0f, 4.0f)), INDEX_NONE);
+
+	// --- etoile : seulement le debut de sa propre ligne ---------------------
+	TestTrue(TEXT("bord droit de l'etoile"),
+		ScenoPlacementMenu::HitTestStar(Layout, 0,
+			Layout.StarPositions[0] + FVector2D(Layout.StarWidth, 4.0f)));
+	TestFalse(TEXT("juste apres l'etoile"),
+		ScenoPlacementMenu::HitTestStar(Layout, 0,
+			Layout.StarPositions[0] + FVector2D(Layout.StarWidth + 4.0f, 4.0f)));
+	TestTrue(TEXT("etoile de la ligne 3"),
+		ScenoPlacementMenu::HitTestStar(Layout, 2, Layout.StarPositions[2] + FVector2D(3.0f, 4.0f)));
+	TestFalse(TEXT("etoile d'une autre ligne"),
+		ScenoPlacementMenu::HitTestStar(Layout, 2, Layout.StarPositions[0] + FVector2D(3.0f, 4.0f)));
+	TestFalse(TEXT("ligne hors liste"),
+		ScenoPlacementMenu::HitTestStar(Layout, 9, Layout.StarPositions[0] + FVector2D(3.0f, 4.0f)));
+
+	// --- liste vide : le message occupe une ligne, mais rien n'est cliquable --
+	const FScenoPlacementLayout Empty = ScenoPlacementMenu::BuildLayout(0, 0, 4);
+	TestEqual(TEXT("liste vide : aucune ligne"), Empty.RowPositions.Num(), 0);
+	TestEqual(TEXT("liste vide : clic sans effet"),
+		ScenoPlacementMenu::HitTestRow(Empty, FVector2D(60.0f, Empty.RowsTop + 4.0f)), INDEX_NONE);
+	TestEqual(TEXT("liste vide : une ligne reservee au message"), Empty.DetailsTop,
+		Empty.RowsTop + Empty.RowHeight + 4.0f, 1e-4f);
+	TestTrue(TEXT("liste vide : panneau non nul"), Empty.PanelHeight > Empty.HintsTop);
+
+	return true;
+}
+
 #endif

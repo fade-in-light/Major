@@ -184,7 +184,9 @@ public:
 	int32 GetPlacementSelectedIndex() const { return PlacementSelectedIndex; }
 	/** Favoris charges depuis `Saved/ScenoPlacementFavorites.json`. */
 	const TSet<FString>& GetPlacementFavorites() const { return PlacementFavorites; }
-	/** Zones ecran calculees au dernier dessin : lignes, filtres et etoiles du menu (T13). */
+	/** Geometrie du menu, recalculee a chaque changement de filtre (T13/T14). */
+	const FScenoPlacementLayout& GetPlacementLayout() const { return PlacementLayout; }
+	/** Zones ecran des lignes, filtres et etoiles du menu (T13). */
 	const TArray<FVector2D>& GetPlacementRowScreenPos() const { return MenuItemScreenPos; }
 	const TArray<FVector2D>& GetPlacementFacetScreenPos() const { return PlacementFacetScreenPos; }
 	const TArray<FVector2D>& GetPlacementStarScreenPos() const { return PlacementStarScreenPos; }
@@ -395,6 +397,8 @@ private:
 	/** Zones cliquables des deux filtres et des etoiles de favori. */
 	TArray<FVector2D> PlacementFacetScreenPos;
 	TArray<FVector2D> PlacementStarScreenPos;
+	/** Geometrie calculee avec les filtres : dessin et clics lisent la meme structure. */
+	FScenoPlacementLayout PlacementLayout;
 
 	/** Id de la fixture selectionnee (survit aux rechargements qui reordonnent la liste). */
 	FString SelectedFixtureId;

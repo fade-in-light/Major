@@ -29,6 +29,7 @@ public class ScenoData : ModuleRules
 		RuntimeDependencies.Add(Path.Combine(MigrationsDir, "008_add_accessories.sql"));
 		RuntimeDependencies.Add(Path.Combine(MigrationsDir, "009_add_cabling.sql"));
 		RuntimeDependencies.Add(Path.Combine(MigrationsDir, "010_add_viewport_camera.sql"));
+		RuntimeDependencies.Add(Path.Combine(MigrationsDir, "011_add_fixture_type_metadata.sql"));
 		RuntimeDependencies.Add(Path.Combine(MigrationsDir, "012_add_collaboration.sql"));
 	}
 }
