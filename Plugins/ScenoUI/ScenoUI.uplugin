@@ -23,6 +23,7 @@
 		{ "Name": "ScenoLayout", "Enabled": true },
 		{ "Name": "ScenoMarket", "Enabled": true },
 		{ "Name": "ScenoPhotometry", "Enabled": true },
-		{ "Name": "ScenoRigging", "Enabled": true }
+		{ "Name": "ScenoRigging", "Enabled": true },
+		{ "Name": "ScenoViewport", "Enabled": true }
 	]
 }

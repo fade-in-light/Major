@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Scene/ScenoRoom.h"
 #include "Scene/ScenoViewportGrid.h"
 #include "Scene/ScenoViewportInput.h"
 #include "Scene/ScenoFrameStats.h"
@@ -109,6 +110,17 @@ public:
 		FScenoChangeBus* InBus = nullptr);
 	/** Relit fixtures et cables depuis la base branchee. */
 	void LoadScene();
+
+	// --- salle (T9) -------------------------------------------------------
+	/** Salle active dessinee autour des fixtures (limites, obstacles, zones techniques). */
+	void SetRoom(const FScenoRoom& InRoom);
+	void ClearRoom();
+	bool HasRoom() const { return bHasRoom; }
+	const FScenoRoom& GetRoom() const { return Room; }
+	void SetRoomVisible(bool bVisible) { bRoomVisible = bVisible; }
+	bool IsRoomVisible() const { return bRoomVisible; }
+	/** Recharge la salle active du projet depuis sceno_state. */
+	void LoadRoom();
 
 	/** Callback du bus de modifications (rafraichissement automatique). */
 	void OnChangeSetReceived(const FScenoChangeSet& ChangeSet);
@@ -270,6 +282,8 @@ public:
 	int32 GetLastCableCount() const { return LastCableCount; }
 	/** Dernier nombre de volumes 3D dessines (T7). */
 	int32 GetLastVolumeCount() const { return LastVolumeCount; }
+	/** Dernier nombre d'obstacles de salle dessines (T9). */
+	int32 GetLastRoomObstacleCount() const { return LastRoomObstacleCount; }
 	/** Duree du dernier rendu des volumes, en millisecondes (T7). */
 	double GetLastPreviewMs() const { return LastPreviewMs; }
 
@@ -302,6 +316,7 @@ private:
 	int32 LastFixtureCount = 0;
 	int32 LastCableCount = 0;
 	int32 LastVolumeCount = 0;
+	int32 LastRoomObstacleCount = 0;
 	double LastPreviewMs = 0.0;
 	double LastGridStepCm = 0.0;
 	FScenoFrameStats FrameStats;
@@ -322,6 +337,11 @@ private:
 	/** Donnees de scene (E18). */
 	TArray<FScenoViewportFixture> Fixtures;
 	TArray<FScenoViewportCable> Cables;
+
+	/** Salle active (T9). */
+	FScenoRoom Room;
+	bool bHasRoom = false;
+	bool bRoomVisible = true;
 
 	/** Types de fixtures disponibles (bibliotheque). */
 	TArray<FScenoFixtureTypeRow> FixtureTypes;
@@ -351,6 +371,8 @@ private:
 	bool bPublishingLocalChange = false;
 
 	bool IsSceneEditable() const;
+	/** Vrai sans salle active, sinon point dans l'emprise horizontale de la salle. */
+	bool IsInsideActiveRoom(const FVector& Point) const;
 	void SelectFixtureById(const FString& Id);
 	void SelectCableById(const FString& Id);
 	bool PublishLocalChangeSet(const FScenoChangeSet& ChangeSet);

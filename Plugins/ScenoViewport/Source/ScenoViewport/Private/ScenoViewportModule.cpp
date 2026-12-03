@@ -309,6 +309,40 @@ namespace ScenoViewportBridge
 		const TSharedPtr<FScenoViewportClient> Client = Viewport->GetClient();
 		return Client.IsValid() && Client->IsConnectedToProject();
 	}
+
+	SCENOVIEWPORT_API bool SetRoom(const FScenoRoom& Room)
+	{
+		if (!GScenoViewportWindow.IsValid())
+		{
+			return false;
+		}
+
+		const TSharedRef<SScenoViewport> Viewport =
+			StaticCastSharedRef<SScenoViewport>(GScenoViewportWindow->GetContent());
+		const TSharedPtr<FScenoViewportClient> Client = Viewport->GetClient();
+		if (!Client.IsValid())
+		{
+			return false;
+		}
+		Client->SetRoom(Room);
+		return true;
+	}
+
+	SCENOVIEWPORT_API void ClearRoom()
+	{
+		if (!GScenoViewportWindow.IsValid())
+		{
+			return;
+		}
+
+		const TSharedRef<SScenoViewport> Viewport =
+			StaticCastSharedRef<SScenoViewport>(GScenoViewportWindow->GetContent());
+		const TSharedPtr<FScenoViewportClient> Client = Viewport->GetClient();
+		if (Client.IsValid())
+		{
+			Client->ClearRoom();
+		}
+	}
 }
 
 /**

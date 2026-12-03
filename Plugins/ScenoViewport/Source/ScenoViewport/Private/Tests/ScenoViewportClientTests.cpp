@@ -6,6 +6,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Scene/ScenoViewportModel.h"
+#include "Scene/ScenoRoom.h"
 #include "Viewport/ScenoViewportClient.h"
 #include "Db/ScenoDatabase.h"
 #include "Repo/ScenoProjectRepo.h"
@@ -1020,6 +1021,36 @@ bool FScenoViewportCablingTest::RunTest(const FString& Parameters)
 
 	Database.Close();
 	IFileManager::Get().DeleteDirectory(*Directory, false, true);
+	return true;
+}
+
+// ---------------------------------------------------------------------------
+// Sceno.Viewport.Room — la salle active est poussee sans base et peut etre retiree.
+// ---------------------------------------------------------------------------
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FScenoViewportRoomTest, "Sceno.Viewport.Room",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FScenoViewportRoomTest::RunTest(const FString& Parameters)
+{
+	FScenoViewportClient Client;
+	TestFalse(TEXT("aucune salle au depart"), Client.HasRoom());
+	TestFalse(TEXT("pas d'obstacle dessine"), Client.GetLastRoomObstacleCount() > 0);
+
+	FScenoRoom Room;
+	TestTrue(TEXT("modele trouve"), ScenoRoomLibrary::FindTemplate(TEXT("blackbox-12x8"), Room));
+	Client.SetRoom(Room);
+	TestTrue(TEXT("salle active"), Client.HasRoom());
+	TestEqual(TEXT("nom de salle"), Client.GetRoom().Name, Room.Name);
+	TestEqual(TEXT("obstacles de salle"), Client.GetRoom().Obstacles.Num(), Room.Obstacles.Num());
+	TestTrue(TEXT("salle visible par defaut"), Client.IsRoomVisible());
+
+	Client.SetRoomVisible(false);
+	TestFalse(TEXT("salle masquee"), Client.IsRoomVisible());
+	Client.SetRoomVisible(true);
+	Client.ClearRoom();
+	TestFalse(TEXT("salle retiree"), Client.HasRoom());
+	TestEqual(TEXT("compteur remis a zero"), Client.GetLastRoomObstacleCount(), 0);
+
 	return true;
 }
 

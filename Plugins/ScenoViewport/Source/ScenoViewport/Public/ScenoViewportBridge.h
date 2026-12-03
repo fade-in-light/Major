@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Scene/ScenoRoom.h"
 
 class FScenoDatabase;
 class FScenoChangeBus;
@@ -24,4 +25,9 @@ namespace ScenoViewportBridge
 
 	/** Vrai si le viewport est branche sur un projet. */
 	SCENOVIEWPORT_API bool IsConnectedToProject();
+
+	/** Pousse la salle active dans le viewport ouvert. Faux si aucune fenetre n'est ouverte. */
+	SCENOVIEWPORT_API bool SetRoom(const FScenoRoom& Room);
+	/** Retire la salle du viewport ouvert. */
+	SCENOVIEWPORT_API void ClearRoom();
 }

@@ -36,6 +36,9 @@
 #include "Photo/ScenoLuxSurfaceActor.h"
 #include "Photo/ScenoPhotometryComponent.h"
 #include "Repo/ScenoDataTypes.h"
+#include "Scene/ScenoRoom.h"
+#include "Scene/ScenoRoomPersistence.h"
+#include "ScenoViewportBridge.h"
 #include "Styling/AppStyle.h"
 #include "Scene/AScenoFixtureActor.h"
 #include "UScenoBeamComponent.h"
@@ -193,6 +196,7 @@ void SScenoWorkspace::Construct(const FArguments& InArgs)
 			+ SWidgetSwitcher::Slot()[MakeValidationPanel()]
 			+ SWidgetSwitcher::Slot()[MakeExportPanel()]
 			+ SWidgetSwitcher::Slot()[MakeMarketPanel()]
+			+ SWidgetSwitcher::Slot()[MakeRoomPanel()]
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(6.f)
 		[
@@ -246,7 +250,8 @@ TSharedRef<SWidget> SScenoWorkspace::MakeToolbar()
 		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Cables", "Cables & DMX"), 5)]
 		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Validation", "Validation"), 6)]
 		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Export", "Export"), 7)]
-		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Market", "Marketplace"), 8)];
+		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Market", "Marketplace"), 8)]
+		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Room", "Salle"), 9)];
 }
 
 TSharedRef<SWidget> SScenoWorkspace::MakePhotometryPanel()
@@ -1619,6 +1624,303 @@ FReply SScenoWorkspace::OnOpenExportFolder()
 	return FReply::Handled();
 }
 
+TSharedRef<SWidget> SScenoWorkspace::MakeRoomPanel()
+{
+	ActiveRoom = ScenoRoomLibrary::MakeDefault();
+
+	TSharedRef<SVerticalBox> TemplateList = SNew(SVerticalBox);
+	for (const FScenoRoom& Template : ScenoRoomLibrary::GetTemplates())
+	{
+		TemplateList->AddSlot()
+			.AutoHeight()
+			.Padding(1.f)
+		[
+			SNew(SButton)
+			.Text(FText::FromString(FString::Printf(TEXT("%s - %.0f x %.0f x %.0f cm"),
+				*Template.Name, Template.WidthCm, Template.DepthCm, Template.HeightCm)))
+			.ToolTipText(FText::FromString(FString::Printf(TEXT("%d obstacle(s), %d zone(s) technique(s)"),
+				Template.Obstacles.Num(), Template.CountObstacles(EScenoRoomObstacleKind::TechnicalZone))))
+			.OnClicked_Lambda([this, TemplateId = Template.Id]()
+			{
+				SelectRoomTemplate(TemplateId);
+				return FReply::Handled();
+			})
+		];
+	}
+
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(4.f)
+		[
+			SNew(STextBlock)
+			.Text(LOCTEXT("RoomLibrary", "Bibliotheque de salles"))
+			.Font(FAppStyle::GetFontStyle("HeadingExtraSmall"))
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(4.f, 0.f)
+		[
+			TemplateList
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(4.f)
+		[
+			SNew(STextBlock)
+			.Text(LOCTEXT("RoomCustom", "Dimensions personnalisees (cm)"))
+			.Font(FAppStyle::GetFontStyle("HeadingExtraSmall"))
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(4.f, 0.f)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, 4.f, 0.f)
+			[
+				SNew(STextBlock).Text(LOCTEXT("RoomWidth", "Largeur"))
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 8.f, 0.f)
+			[
+				SNew(SBox).WidthOverride(70.f)
+				[
+					SAssignNew(RoomWidthBox, SEditableTextBox)
+					.Text(FText::FromString(FString::Printf(TEXT("%.0f"), ActiveRoom.WidthCm)))
+				]
+			]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, 4.f, 0.f)
+			[
+				SNew(STextBlock).Text(LOCTEXT("RoomDepth", "Profondeur"))
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 8.f, 0.f)
+			[
+				SNew(SBox).WidthOverride(70.f)
+				[
+					SAssignNew(RoomDepthBox, SEditableTextBox)
+					.Text(FText::FromString(FString::Printf(TEXT("%.0f"), ActiveRoom.DepthCm)))
+				]
+			]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, 4.f, 0.f)
+			[
+				SNew(STextBlock).Text(LOCTEXT("RoomHeight", "Hauteur"))
+			]
+			+ SHorizontalBox::Slot().AutoWidth()
+			[
+				SNew(SBox).WidthOverride(70.f)
+				[
+					SAssignNew(RoomHeightBox, SEditableTextBox)
+					.Text(FText::FromString(FString::Printf(TEXT("%.0f"), ActiveRoom.HeightCm)))
+				]
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(4.f)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 4.f, 0.f)
+			[
+				SNew(SButton)
+				.Text(LOCTEXT("RoomApply", "Appliquer dimensions"))
+				.OnClicked(this, &SScenoWorkspace::OnApplyRoomDimensions)
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 4.f, 0.f)
+			[
+				SNew(SButton)
+				.Text(LOCTEXT("RoomShow", "Afficher dans le viewport"))
+				.OnClicked(this, &SScenoWorkspace::OnShowRoomInViewport)
+			]
+			+ SHorizontalBox::Slot().AutoWidth()
+			[
+				SNew(SButton)
+				.Text(LOCTEXT("RoomClear", "Effacer la salle"))
+				.OnClicked(this, &SScenoWorkspace::OnClearRoom)
+			]
+		]
+		+ SVerticalBox::Slot().FillHeight(1.f).Padding(4.f)
+		[
+			SNew(SScrollBox)
+			+ SScrollBox::Slot()
+			[
+				SAssignNew(RoomStatusText, STextBlock)
+				.Text(LOCTEXT("RoomNoSelection", "Aucune salle chargee. Choisissez un modele ou saisissez des dimensions."))
+				.AutoWrapText(true)
+			]
+		];
+}
+
+void SScenoWorkspace::RefreshRoomPanel()
+{
+	if (!EnsureDataSession() || !Database.IsValid())
+	{
+		if (RoomStatusText.IsValid())
+		{
+			RoomStatusText->SetText(LOCTEXT("RoomNoSession", "Session de donnees indisponible : impossible de charger la salle du projet."));
+		}
+		return;
+	}
+
+	if (!bRoomLoaded)
+	{
+		FString Error;
+		if (ScenoRoomPersistence::LoadActive(*Database, ProjectId(), ActiveRoom, Error))
+		{
+			bRoomLoaded = true;
+		}
+		else
+		{
+			ActiveRoom = ScenoRoomLibrary::MakeDefault();
+			bRoomLoaded = true;
+		}
+	}
+
+	if (RoomWidthBox.IsValid())
+	{
+		RoomWidthBox->SetText(FText::FromString(FString::Printf(TEXT("%.0f"), ActiveRoom.WidthCm)));
+	}
+	if (RoomDepthBox.IsValid())
+	{
+		RoomDepthBox->SetText(FText::FromString(FString::Printf(TEXT("%.0f"), ActiveRoom.DepthCm)));
+	}
+	if (RoomHeightBox.IsValid())
+	{
+		RoomHeightBox->SetText(FText::FromString(FString::Printf(TEXT("%.0f"), ActiveRoom.HeightCm)));
+	}
+
+	TArray<FString> Warnings;
+	ScenoRoomValidation::Validate(ActiveRoom, Warnings);
+	TArray<FString> Lines;
+	Lines.Add(FString::Printf(TEXT("%s - %.0f x %.0f x %.0f cm"), *ActiveRoom.Name,
+		ActiveRoom.WidthCm, ActiveRoom.DepthCm, ActiveRoom.HeightCm));
+	Lines.Add(FString::Printf(TEXT("%d obstacle(s), dont %d zone(s) technique(s)."), ActiveRoom.Obstacles.Num(),
+		ActiveRoom.CountObstacles(EScenoRoomObstacleKind::TechnicalZone)));
+	for (const FScenoRoomObstacle& Obstacle : ActiveRoom.Obstacles)
+	{
+		Lines.Add(FString::Printf(TEXT("- %s [%s] centre (%.0f, %.0f) taille %.0f x %.0f x %.0f%s"),
+			*Obstacle.Name, ScenoRoomKinds::ToString(Obstacle.Kind), Obstacle.Center.X, Obstacle.Center.Y,
+			Obstacle.SizeCm.X, Obstacle.SizeCm.Y, Obstacle.SizeCm.Z,
+			Obstacle.bBlocksPlacement ? TEXT(" bloquant") : TEXT("")));
+	}
+	for (const FString& Warning : Warnings)
+	{
+		Lines.Add(FString::Printf(TEXT("Attention : %s"), *Warning));
+	}
+	if (RoomStatusText.IsValid())
+	{
+		RoomStatusText->SetText(FText::FromString(FString::Join(Lines, TEXT("\n"))));
+	}
+
+	ApplyRoomToViewport();
+}
+
+void SScenoWorkspace::SelectRoomTemplate(const FString& TemplateId)
+{
+	if (!EnsureDataSession() || !Database.IsValid())
+	{
+		return;
+	}
+
+	FScenoRoom Selected;
+	if (!ScenoRoomLibrary::FindTemplate(TemplateId, Selected))
+	{
+		SetStatus(FString::Printf(TEXT("Salle inconnue : %s"), *TemplateId));
+		return;
+	}
+
+	ActiveRoom = MoveTemp(Selected);
+	bRoomLoaded = true;
+	ApplyRoomToViewport();
+	FString Error;
+	if (SaveRoom(Error))
+	{
+		SetStatus(FString::Printf(TEXT("Salle selectionnee et enregistree : %s."), *ActiveRoom.Name));
+	}
+	else
+	{
+		SetStatus(FString::Printf(TEXT("Salle affichee mais non enregistree : %s"), *Error));
+	}
+	RefreshRoomPanel();
+}
+
+FReply SScenoWorkspace::OnApplyRoomDimensions()
+{
+	if (!EnsureDataSession() || !Database.IsValid())
+	{
+		return FReply::Handled();
+	}
+
+	const double Width = FCString::Atod(*RoomWidthBox->GetText().ToString());
+	const double Depth = FCString::Atod(*RoomDepthBox->GetText().ToString());
+	const double Height = FCString::Atod(*RoomHeightBox->GetText().ToString());
+	if (Width <= 0.0 || Depth <= 0.0 || Height <= 0.0 || Width > 100000.0 || Depth > 100000.0
+		|| Height > 100000.0)
+	{
+		SetStatus(TEXT("Salle : largeur, profondeur et hauteur doivent etre comprises entre 0 et 100000 cm."));
+		return FReply::Handled();
+	}
+
+	ActiveRoom.WidthCm = Width;
+	ActiveRoom.DepthCm = Depth;
+	ActiveRoom.HeightCm = Height;
+	bRoomLoaded = true;
+
+	ApplyRoomToViewport();
+	FString Error;
+	if (!SaveRoom(Error))
+	{
+		SetStatus(FString::Printf(TEXT("Salle non enregistree : %s"), *Error));
+		RefreshRoomPanel();
+		return FReply::Handled();
+	}
+
+	TArray<FString> Warnings;
+	ScenoRoomValidation::Validate(ActiveRoom, Warnings);
+	SetStatus(Warnings.Num() > 0
+		? FString::Printf(TEXT("Dimensions appliquees et enregistrees ; %d avertissement(s) de limites."), Warnings.Num())
+		: TEXT("Dimensions appliquees et enregistrees."));
+	RefreshRoomPanel();
+	return FReply::Handled();
+}
+
+FReply SScenoWorkspace::OnShowRoomInViewport()
+{
+	if (!bRoomLoaded)
+	{
+		RefreshRoomPanel();
+	}
+	if (ScenoViewportBridge::SetRoom(ActiveRoom))
+	{
+		SetStatus(FString::Printf(TEXT("Salle affichee dans le viewport : %s."), *ActiveRoom.Name));
+	}
+	else
+	{
+		SetStatus(TEXT("Salle chargee, mais aucune fenetre de viewport n'est ouverte."));
+	}
+	return FReply::Handled();
+}
+
+FReply SScenoWorkspace::OnClearRoom()
+{
+	if (!EnsureDataSession() || !Database.IsValid())
+	{
+		return FReply::Handled();
+	}
+
+	FString Error;
+	ScenoRoomPersistence::DeleteActive(*Database, ProjectId(), Error);
+	ScenoViewportBridge::ClearRoom();
+	ActiveRoom = ScenoRoomLibrary::MakeDefault();
+	bRoomLoaded = true;
+	SetStatus(TEXT("Salle active effacee du projet."));
+	RefreshRoomPanel();
+	return FReply::Handled();
+}
+
+void SScenoWorkspace::ApplyRoomToViewport()
+{
+	ScenoViewportBridge::SetRoom(ActiveRoom);
+}
+
+bool SScenoWorkspace::SaveRoom(FString& OutError)
+{
+	if (!Database.IsValid())
+	{
+		OutError = TEXT("base indisponible");
+		return false;
+	}
+	return ScenoRoomPersistence::SaveActive(*Database, ProjectId(), ActiveRoom, OutError);
+}
+
 TSharedRef<SWidget> SScenoWorkspace::MakeMarketPanel()
 {
 	return SNew(SVerticalBox)
@@ -1663,6 +1965,10 @@ void SScenoWorkspace::ShowPanel(int32 Index)
 	else if (Index == 6)
 	{
 		RunValidation();
+	}
+	else if (Index == 9)
+	{
+		RefreshRoomPanel();
 	}
 }
 

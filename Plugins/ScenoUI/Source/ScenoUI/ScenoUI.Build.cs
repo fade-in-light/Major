@@ -18,7 +18,7 @@ public class ScenoUI : ModuleRules
 			"Slate", "SlateCore", "InputCore", "EditorStyle", "ToolMenus", "UnrealEd",
 			"LevelEditor", "Projects", "Json", "JsonUtilities",
 			"ScenoCore", "ScenoData", "ScenoLayout", "ScenoMarket", "ScenoPhotometry", "ScenoRigging",
-			"ScenoVector"
+			"ScenoVector", "ScenoViewport"
 		});
 	}
 }

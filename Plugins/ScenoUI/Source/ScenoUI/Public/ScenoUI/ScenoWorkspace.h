@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Layout/ScenoSheet.h"
+#include "Scene/ScenoRoom.h"
 #include "Validation/ScenoValidation.h"
 #include "Widgets/SCompoundWidget.h"
 
@@ -103,6 +104,7 @@ private:
 	TSharedRef<SWidget> MakeValidationPanel();
 	TSharedRef<SWidget> MakeExportPanel();
 	TSharedRef<SWidget> MakeMarketPanel();
+	TSharedRef<SWidget> MakeRoomPanel();
 
 	void ShowPanel(int32 Index);
 	void SetStatus(const FString& Message);
@@ -143,6 +145,14 @@ private:
 		const TArray<FString>& Warnings, const FString& StructureId);
 	void RefreshRiggingResults();
 	void RefreshMarket();
+	/** Charge la salle active du projet et met a jour le panneau Salle (T9). */
+	void RefreshRoomPanel();
+	void SelectRoomTemplate(const FString& TemplateId);
+	FReply OnApplyRoomDimensions();
+	FReply OnShowRoomInViewport();
+	FReply OnClearRoom();
+	void ApplyRoomToViewport();
+	bool SaveRoom(FString& OutError);
 
 	/** Ouvre la base si besoin, garantit projet/calque/types, charge le cache et synchronise la scene. */
 	bool EnsureDataSession();
@@ -169,6 +179,12 @@ private:
 	TSharedPtr<class SVerticalBox> RiggingResultsBox;
 	TSharedPtr<STextBlock> RiggingSummaryText;
 	TSharedPtr<class SEditableTextBox> RiggingCapacityBox;
+	FScenoRoom ActiveRoom;
+	bool bRoomLoaded = false;
+	TSharedPtr<class SEditableTextBox> RoomWidthBox;
+	TSharedPtr<class SEditableTextBox> RoomDepthBox;
+	TSharedPtr<class SEditableTextBox> RoomHeightBox;
+	TSharedPtr<STextBlock> RoomStatusText;
 	FString CableFilter;
 	bool bSortCablesByLength = false;
 	FString SelectedCableId;

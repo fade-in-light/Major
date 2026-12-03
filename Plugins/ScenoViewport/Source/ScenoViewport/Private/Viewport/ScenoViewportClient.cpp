@@ -14,6 +14,7 @@
 #include "Scene/ScenoCableCommands.h"
 #include "Scene/ScenoCabling.h"
 #include "Scene/ScenoPreview3D.h"
+#include "Scene/ScenoRoomPersistence.h"
 #include "Binding/ScenoChangeBus.h"
 #include "Binding/ScenoUndoStack.h"
 #include "Db/ScenoDatabase.h"
@@ -350,6 +351,40 @@ void FScenoViewportClient::SetDatabase(FScenoDatabase* InDatabase, const FString
 
 	LoadFixtureTypes();
 	LoadScene();
+	LoadRoom();
+}
+
+void FScenoViewportClient::SetRoom(const FScenoRoom& InRoom)
+{
+	Room = InRoom;
+	bHasRoom = true;
+}
+
+void FScenoViewportClient::ClearRoom()
+{
+	Room = FScenoRoom();
+	bHasRoom = false;
+	LastRoomObstacleCount = 0;
+}
+
+void FScenoViewportClient::LoadRoom()
+{
+	if (Database == nullptr || ProjectId.IsEmpty() || !Database->IsOpen())
+	{
+		ClearRoom();
+		return;
+	}
+
+	FScenoRoom Loaded;
+	FString Error;
+	if (ScenoRoomPersistence::LoadActive(*Database, ProjectId, Loaded, Error))
+	{
+		SetRoom(Loaded);
+	}
+	else
+	{
+		ClearRoom();
+	}
 }
 
 void FScenoViewportClient::LoadScene()
@@ -498,6 +533,7 @@ void FScenoViewportClient::ClearScene()
 	PendingCableFromId.Empty();
 	LastActionMessage.Empty();
 	ClearHistory();
+	ClearRoom();
 }
 
 // ---------------------------------------------------------------------------
@@ -837,6 +873,11 @@ bool FScenoViewportClient::PlaceFixture(const FVector& Position)
 	Fixture.TypeId = PlacementTypeId;
 	const FScenoSnapResult Snap = SnapPosition(Position, -1);
 	SnapGuides = Snap.Guides;
+	if (!IsInsideActiveRoom(Snap.Position))
+	{
+		LastActionMessage = TEXT("Placement refuse : hors des limites de la salle.");
+		return false;
+	}
 	Fixture.Location = Snap.Position;
 	Fixture.Rotation = FRotator::ZeroRotator;
 	Fixture.Universe = 1;
@@ -851,6 +892,11 @@ bool FScenoViewportClient::PlaceFixture(const FVector& Position)
 	RecordCreatedFixture(Fixture);
 	LoadScene();
 	return true;
+}
+
+bool FScenoViewportClient::IsInsideActiveRoom(const FVector& Point) const
+{
+	return !bHasRoom || Room.ContainsXY(Point);
 }
 
 void FScenoViewportClient::SelectFixture(int32 Index)
@@ -1083,6 +1129,11 @@ bool FScenoViewportClient::DuplicateSelected()
 
 	Fixture.Id = FGuid::NewGuid().ToString();
 	Fixture.Location += FVector(50.0, 50.0, 0.0); // decalage pour visibilite
+	if (!IsInsideActiveRoom(Fixture.Location))
+	{
+		LastActionMessage = TEXT("Duplication refusee : hors des limites de la salle.");
+		return false;
+	}
 
 	if (!Repo.Insert(Fixture))
 	{
@@ -1161,6 +1212,11 @@ bool FScenoViewportClient::MoveSelected(const FVector& Delta)
 	const FScenoSnapResult Snap = SnapPosition(OldLocation + Delta, SelectedFixtureIndex);
 	SnapGuides = Snap.Guides;
 	const FVector NewLocation = Snap.Position;
+	if (!IsInsideActiveRoom(NewLocation))
+	{
+		LastActionMessage = TEXT("Deplacement refuse : hors des limites de la salle.");
+		return false;
+	}
 	if (NewLocation.Equals(OldLocation, 0.001))
 	{
 		return true;
@@ -1698,6 +1754,64 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 				: Segment.Axis == GridAxisY ? AxisYColor : GridColor);
 			Item.LineThickness = Segment.Axis != GridAxisNone ? 1.5f : 1.0f;
 			Canvas->DrawItem(Item);
+		}
+	}
+
+	// --- Salle (T9) : limites, obstacles et zones techniques ------------------
+	LastRoomObstacleCount = 0;
+	if (bHasRoom && bRoomVisible)
+	{
+		auto DrawRoomBox = [this, Canvas](const FScenoPreviewBox& Box, const FLinearColor& Color,
+			float Thickness) -> bool
+		{
+			FScenoPreviewProjectedBox Projected;
+			if (!ScenoPreview::ProjectBox(Camera, ViewportSize, ScenoViewport::DefaultFov, Box, Projected))
+			{
+				return false;
+			}
+			bool bDrew = false;
+			for (const FIntPoint& Edge : ScenoPreview::GetBoxEdges())
+			{
+				if (!Projected.Depths.IsValidIndex(Edge.X) || !Projected.Depths.IsValidIndex(Edge.Y)
+					|| Projected.Depths[Edge.X] <= ScenoViewport::NearClipCm
+					|| Projected.Depths[Edge.Y] <= ScenoViewport::NearClipCm)
+				{
+					continue;
+				}
+				FCanvasLineItem Line(Projected.Corners[Edge.X], Projected.Corners[Edge.Y]);
+				Line.SetColor(Color);
+				Line.LineThickness = Thickness;
+				Canvas->DrawItem(Line);
+				bDrew = true;
+			}
+			return bDrew;
+		};
+
+		const FScenoPreviewBox RoomBox = ScenoPreview::MakeBox(FVector::ZeroVector,
+			FRotator::ZeroRotator, Room.WidthCm, Room.DepthCm, Room.HeightCm, 100.0);
+		DrawRoomBox(RoomBox, FLinearColor(0.25f, 0.65f, 1.0f, 0.72f), 2.0f);
+
+		for (const FScenoRoomObstacle& Obstacle : Room.Obstacles)
+		{
+			FLinearColor Color(0.85f, 0.80f, 0.35f, 0.85f);
+			switch (Obstacle.Kind)
+			{
+			case EScenoRoomObstacleKind::Wall: Color = FLinearColor(0.55f, 0.55f, 0.62f, 0.85f); break;
+			case EScenoRoomObstacleKind::Column: Color = FLinearColor(0.95f, 0.35f, 0.25f, 0.90f); break;
+			case EScenoRoomObstacleKind::Stage: Color = FLinearColor(1.0f, 0.55f, 0.20f, 0.85f); break;
+			case EScenoRoomObstacleKind::Riser: Color = FLinearColor(0.95f, 0.70f, 0.25f, 0.85f); break;
+			case EScenoRoomObstacleKind::TechnicalZone: Color = FLinearColor(0.15f, 0.85f, 0.85f, 0.80f); break;
+			default: break;
+			}
+
+			const FVector Anchor = Obstacle.Center - FVector(0.0, 0.0, Obstacle.SizeCm.Z * 0.5);
+			const FScenoPreviewBox Box = ScenoPreview::MakeBox(Anchor,
+				FRotator(0.0, Obstacle.RotationYaw, 0.0), Obstacle.SizeCm.X, Obstacle.SizeCm.Y,
+				Obstacle.SizeCm.Z, 10.0);
+			if (DrawRoomBox(Box, Color, Obstacle.Kind == EScenoRoomObstacleKind::TechnicalZone ? 1.0f : 1.5f))
+			{
+				++LastRoomObstacleCount;
+			}
 		}
 	}
 
