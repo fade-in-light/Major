@@ -54,8 +54,9 @@ Elle compare le snapshot sélectionné à la scène **courante** du projet.
 ## 3. Restauration
 
 La restauration remplace, pour le projet courant, les câbles, fixtures, circuits et calques
-par ceux du snapshot, puis remet à jour les types et le nom du projet. Elle s’exécute dans une
-transaction SQLite `BEGIN IMMEDIATE` :
+par ceux du snapshot, puis remet à jour le nom du projet. Elle ne restaure que les fiches de
+types réellement référencées par les fixtures du snapshot : les autres types globaux ne sont
+ni écrasés ni supprimés. Elle s’exécute dans une transaction SQLite `BEGIN IMMEDIATE` :
 
 - une erreur de lecture, de validation ou d’écriture annule toute la transaction ;
 - la scène courante reste alors intacte ;
@@ -72,8 +73,9 @@ sont rechargés. Les acteurs dont la fixture n’existe plus sont détruits.
 |---|---|
 | Build éditeur | exit 0 |
 | Build Game | exit 0 |
-| `Sceno.Snapshot.Versions` | création, liste, comparaison, restauration, refus d’un JSON corrompu et conservation du blob GDTF |
-| Suite `Sceno` | **174 tests**, 0 échec |
+| `Sceno.Snapshot.Versions` | création, liste, comparaison, restauration, refus d’un JSON corrompu, conservation du blob GDTF et préservation d’un type global non utilisé |
+| `Sceno.Snapshot.RestoreRollback` | échec réel de clé primaire en fin de transaction, scène et projet voisin intacts après rollback |
+| Suite `Sceno` | **175 tests**, 0 échec |
 
 Le test enregistre une scène avec un calque, un type, un circuit, une fixture et un câble,
 crée un premier snapshot, déplace la fixture et en ajoute une seconde, puis vérifie la
@@ -86,8 +88,8 @@ comparaison et restaure le premier état.
 - **Pas de fusion** : une restauration remplace la scène ; elle ne combine pas deux versions.
 - **Pas d’auto-save** : les snapshots sont explicites et nommés ; l’enregistrement du projet
   reste une opération distincte.
-- **Bibliothèque de types globale** : les types du snapshot sont ajoutés ou mis à jour, mais
-  aucun type global n’est supprimé.
+- **Bibliothèque de types globale** : seuls les types référencés par les fixtures du snapshot
+  sont restaurés ; les autres fiches globales ne sont ni modifiées ni supprimées.
 - **Comparaison de surface** : elle ne produit pas de diff ligne à ligne des métadonnées ni
   des tables non prises en charge.
 - **Suppression immédiate** : le bouton Supprimer enlève le fichier du snapshot, sans Corbeille

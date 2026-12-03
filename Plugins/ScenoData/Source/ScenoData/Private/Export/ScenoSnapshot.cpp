@@ -453,8 +453,23 @@ bool ScenoSnapshots::Restore(FScenoDatabase& Database, const FString& ProjectId,
 			return Fail(FString::Printf(TEXT("creation du circuit %s impossible"), *Circuit.Id));
 		}
 	}
+	// Les types sont globaux et partages par les projets : le snapshot embarque toute
+	// la bibliotheque, mais restaurer une scene ne doit pas modifier les fiches qu'aucune
+	// de ses fixtures n'utilise. Seuls les types references sont restaures.
+	TSet<FString> UsedTypeIds;
+	for (const FScenoFixture& Fixture : Scene.Fixtures)
+	{
+		if (!Fixture.TypeId.IsEmpty())
+		{
+			UsedTypeIds.Add(Fixture.TypeId);
+		}
+	}
 	for (const FScenoFixtureTypeRow& SnapshotType : Scene.Types)
 	{
+		if (!UsedTypeIds.Contains(SnapshotType.Id))
+		{
+			continue;
+		}
 		FScenoFixtureTypeRow Type = SnapshotType;
 		// Le blob GDTF n'est pas dans le JSON de scene (format diffusable) : on conserve
 		// celui de la fiche existante au lieu de l'effacer avec une valeur nulle.
