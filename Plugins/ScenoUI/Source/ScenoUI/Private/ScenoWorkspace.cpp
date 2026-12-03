@@ -37,6 +37,7 @@
 #include "Photo/ScenoPhotometryComponent.h"
 #include "Repo/ScenoDataTypes.h"
 #include "Scene/ScenoRoom.h"
+#include "Export/ScenoSnapshot.h"
 #include "Scene/ScenoRoomPersistence.h"
 #include "ScenoViewportBridge.h"
 #include "Styling/AppStyle.h"
@@ -197,6 +198,7 @@ void SScenoWorkspace::Construct(const FArguments& InArgs)
 			+ SWidgetSwitcher::Slot()[MakeExportPanel()]
 			+ SWidgetSwitcher::Slot()[MakeMarketPanel()]
 			+ SWidgetSwitcher::Slot()[MakeRoomPanel()]
+			+ SWidgetSwitcher::Slot()[MakeVersionsPanel()]
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(6.f)
 		[
@@ -251,7 +253,8 @@ TSharedRef<SWidget> SScenoWorkspace::MakeToolbar()
 		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Validation", "Validation"), 6)]
 		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Export", "Export"), 7)]
 		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Market", "Marketplace"), 8)]
-		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Room", "Salle"), 9)];
+		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Room", "Salle"), 9)]
+		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Versions", "Versions"), 10)];
 }
 
 TSharedRef<SWidget> SScenoWorkspace::MakePhotometryPanel()
@@ -1921,6 +1924,267 @@ bool SScenoWorkspace::SaveRoom(FString& OutError)
 	return ScenoRoomPersistence::SaveActive(*Database, ProjectId(), ActiveRoom, OutError);
 }
 
+TSharedRef<SWidget> SScenoWorkspace::MakeVersionsPanel()
+{
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(4.f)
+		[
+			SNew(STextBlock)
+			.Text(LOCTEXT("VersionsTitle", "Snapshots nommes de la scene"))
+			.Font(FAppStyle::GetFontStyle("HeadingExtraSmall"))
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(4.f, 0.f)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0.f, 0.f, 6.f, 0.f)
+			[
+				SNew(SBox).HeightOverride(24.f)
+				[
+					SAssignNew(SnapshotNameBox, SEditableTextBox)
+					.HintText(LOCTEXT("SnapshotNameHint", "Nom de la version"))
+				]
+			]
+			+ SHorizontalBox::Slot().AutoWidth()
+			[
+				SNew(SButton)
+				.Text(LOCTEXT("SnapshotCreate", "Creer un snapshot"))
+				.OnClicked(this, &SScenoWorkspace::OnCreateSnapshot)
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(4.f, 2.f)
+		[
+			SNew(STextBlock)
+			.Text(LOCTEXT("SnapshotHelp", "Chaque snapshot est un fichier JSON versionne dans Saved/ScenoSnapshots. La restauration remplace la scene du projet dans une transaction ; un fichier invalide est refuse sans modifier la base."))
+			.AutoWrapText(true)
+			.ColorAndOpacity(FLinearColor(0.75f, 0.78f, 0.82f, 1.0f))
+		]
+		+ SVerticalBox::Slot().FillHeight(1.f).Padding(4.f)
+		[
+			SNew(SScrollBox)
+			+ SScrollBox::Slot()
+			[
+				SAssignNew(SnapshotListBox, SVerticalBox)
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(4.f)
+		[
+			SAssignNew(SnapshotStatusText, STextBlock)
+			.Text(LOCTEXT("SnapshotNoVersions", "Aucun snapshot pour ce projet."))
+			.AutoWrapText(true)
+		]
+		;
+}
+
+void SScenoWorkspace::RefreshVersionsPanel()
+{
+	if (!SnapshotListBox.IsValid())
+	{
+		return;
+	}
+	SnapshotListBox->ClearChildren();
+	SnapshotInfos.Reset();
+
+	if (!EnsureDataSession() || !Database.IsValid())
+	{
+		SnapshotListBox->AddSlot().AutoHeight().Padding(4.f)
+		[
+			SNew(STextBlock).Text(LOCTEXT("SnapshotNoSession", "Session de donnees indisponible."))
+		];
+		return;
+	}
+
+	TArray<FString> Warnings;
+	ScenoSnapshots::List(ProjectId(), SnapshotInfos, Warnings);
+	for (const FScenoSnapshotInfo& Info : SnapshotInfos)
+	{
+		const FString Path = Info.Path;
+		SnapshotListBox->AddSlot().AutoHeight().Padding(2.f)
+		[
+			SNew(SBorder).Padding(4.f)
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight()
+					[
+						SNew(STextBlock)
+						.Text(FText::FromString(Info.Name))
+						.Font(FAppStyle::GetFontStyle("NormalFontBold"))
+					]
+					+ SVerticalBox::Slot().AutoHeight()
+					[
+						SNew(STextBlock)
+						.Text(FText::FromString(FString::Printf(TEXT("%s - %d calque(s), %d fixture(s), %d cable(s)"),
+							*Info.GetDateTime().ToString(TEXT("%Y-%m-%d %H:%M")), Info.Layers, Info.Fixtures, Info.Cables)))
+						.ColorAndOpacity(FLinearColor(0.72f, 0.76f, 0.82f, 1.0f))
+					]
+				]
+				+ SHorizontalBox::Slot().AutoWidth().Padding(2.f, 0.f)
+				[
+					SNew(SButton)
+					.Text(LOCTEXT("SnapshotRestore", "Restaurer"))
+					.OnClicked_Lambda([this, Path]() { return OnRestoreSnapshot(Path); })
+				]
+				+ SHorizontalBox::Slot().AutoWidth().Padding(2.f, 0.f)
+				[
+					SNew(SButton)
+					.Text(LOCTEXT("SnapshotCompare", "Comparer"))
+					.OnClicked_Lambda([this, Path]() { return OnCompareSnapshot(Path); })
+				]
+				+ SHorizontalBox::Slot().AutoWidth().Padding(2.f, 0.f)
+				[
+					SNew(SButton)
+					.Text(LOCTEXT("SnapshotDelete", "Supprimer"))
+					.OnClicked_Lambda([this, Path]() { return OnDeleteSnapshot(Path); })
+				]
+			]
+		];
+	}
+
+	if (SnapshotInfos.Num() == 0)
+	{
+		SnapshotListBox->AddSlot().AutoHeight().Padding(4.f)
+		[
+			SNew(STextBlock).Text(LOCTEXT("SnapshotEmpty", "Aucun snapshot enregistre."))
+		];
+	}
+	if (SnapshotStatusText.IsValid())
+	{
+		FString Summary = FString::Printf(TEXT("%d snapshot(s) pour le projet."), SnapshotInfos.Num());
+		if (Warnings.Num() > 0)
+		{
+			Summary += FString::Printf(TEXT(" %d fichier(s) ignore(s)."), Warnings.Num());
+		}
+		SnapshotStatusText->SetText(FText::FromString(Summary));
+	}
+}
+
+FReply SScenoWorkspace::OnCreateSnapshot()
+{
+	if (!EnsureDataSession() || !Database.IsValid())
+	{
+		return FReply::Handled();
+	}
+	const FString Name = SnapshotNameBox.IsValid() ? SnapshotNameBox->GetText().ToString() : FString();
+	FScenoSnapshotInfo Info;
+	FString Error;
+	if (!ScenoSnapshots::Create(*Database, ProjectId(), Name, Info, Error))
+	{
+		SetStatus(FString::Printf(TEXT("Snapshot non cree : %s"), *Error));
+		if (SnapshotStatusText.IsValid())
+		{
+			SnapshotStatusText->SetText(FText::FromString(FString::Printf(TEXT("Echec : %s"), *Error)));
+		}
+		return FReply::Handled();
+	}
+	RefreshVersionsPanel();
+	if (SnapshotStatusText.IsValid())
+	{
+		SnapshotStatusText->SetText(FText::FromString(FString::Printf(TEXT("Snapshot cree : %s (%d fixture(s))."),
+			*Info.Name, Info.Fixtures)));
+	}
+	SetStatus(FString::Printf(TEXT("Snapshot cree : %s."), *Info.Name));
+	return FReply::Handled();
+}
+
+FReply SScenoWorkspace::OnRestoreSnapshot(FString Path)
+{
+	if (!EnsureDataSession() || !Database.IsValid())
+	{
+		return FReply::Handled();
+	}
+	FString Error;
+	if (!ScenoSnapshots::Restore(*Database, ProjectId(), Path, Error))
+	{
+		SetStatus(FString::Printf(TEXT("Restauration refusee : %s"), *Error));
+		if (SnapshotStatusText.IsValid())
+		{
+			SnapshotStatusText->SetText(FText::FromString(FString::Printf(TEXT("Restauration refusee : %s"), *Error)));
+		}
+		return FReply::Handled();
+	}
+
+	// Le cache et les acteurs doivent suivre la scene remplacee.
+	if (FixtureCache.IsValid())
+	{
+		FixtureCache->Reload(DataProjectId);
+		TSet<FString> Remaining;
+		for (const TPair<FString, FScenoFixture>& Pair : FixtureCache->GetAll())
+		{
+			Remaining.Add(Pair.Key);
+		}
+		UWorld* World = GEditor != nullptr ? GEditor->GetEditorWorldContext().World() : nullptr;
+		if (World != nullptr)
+		{
+			TArray<AScenoFixtureActor*> Removed;
+			for (TActorIterator<AScenoFixtureActor> It(World); It; ++It)
+			{
+				if (!Remaining.Contains(It->FixtureId))
+				{
+					Removed.Add(*It);
+				}
+			}
+			for (AScenoFixtureActor* Actor : Removed)
+			{
+				Actor->Destroy();
+			}
+		}
+		SceneFixtureIds.Reset();
+		SyncSceneFromCache();
+	}
+	ScenoViewportBridge::ReloadScene();
+	RefreshTypesPanel();
+	RefreshCablesPanel();
+	RefreshVersionsPanel();
+	const FString Message = TEXT("Snapshot restaure. La scene du projet a ete remplacee.");
+	if (SnapshotStatusText.IsValid())
+	{
+		SnapshotStatusText->SetText(FText::FromString(Message));
+	}
+	SetStatus(Message);
+	return FReply::Handled();
+}
+
+FReply SScenoWorkspace::OnCompareSnapshot(FString Path)
+{
+	if (!EnsureDataSession() || !Database.IsValid())
+	{
+		return FReply::Handled();
+	}
+	TArray<FString> Lines;
+	FString Error;
+	if (!ScenoSnapshots::CompareToCurrent(*Database, ProjectId(), Path, Lines, Error))
+	{
+		SetStatus(FString::Printf(TEXT("Comparaison impossible : %s"), *Error));
+		return FReply::Handled();
+	}
+	const FString Diff = FString::Join(Lines, TEXT("\n"));
+	if (SnapshotStatusText.IsValid())
+	{
+		SnapshotStatusText->SetText(FText::FromString(Diff));
+	}
+	SetStatus(TEXT("Comparaison snapshot / scene courante affichee."));
+	return FReply::Handled();
+}
+
+FReply SScenoWorkspace::OnDeleteSnapshot(FString Path)
+{
+	FString Error;
+	if (!ScenoSnapshots::DeleteFile(Path, Error))
+	{
+		SetStatus(FString::Printf(TEXT("Suppression impossible : %s"), *Error));
+		return FReply::Handled();
+	}
+	RefreshVersionsPanel();
+	if (SnapshotStatusText.IsValid())
+	{
+		SnapshotStatusText->SetText(LOCTEXT("SnapshotDeleted", "Snapshot supprime."));
+	}
+	SetStatus(TEXT("Snapshot supprime."));
+	return FReply::Handled();
+}
+
 TSharedRef<SWidget> SScenoWorkspace::MakeMarketPanel()
 {
 	return SNew(SVerticalBox)
@@ -1969,6 +2233,10 @@ void SScenoWorkspace::ShowPanel(int32 Index)
 	else if (Index == 9)
 	{
 		RefreshRoomPanel();
+	}
+	else if (Index == 10)
+	{
+		RefreshVersionsPanel();
 	}
 }
 

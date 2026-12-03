@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Layout/ScenoSheet.h"
+#include "Export/ScenoSnapshot.h"
 #include "Scene/ScenoRoom.h"
 #include "Validation/ScenoValidation.h"
 #include "Widgets/SCompoundWidget.h"
@@ -105,6 +106,7 @@ private:
 	TSharedRef<SWidget> MakeExportPanel();
 	TSharedRef<SWidget> MakeMarketPanel();
 	TSharedRef<SWidget> MakeRoomPanel();
+	TSharedRef<SWidget> MakeVersionsPanel();
 
 	void ShowPanel(int32 Index);
 	void SetStatus(const FString& Message);
@@ -153,6 +155,11 @@ private:
 	FReply OnClearRoom();
 	void ApplyRoomToViewport();
 	bool SaveRoom(FString& OutError);
+	void RefreshVersionsPanel();
+	FReply OnCreateSnapshot();
+	FReply OnRestoreSnapshot(FString Path);
+	FReply OnCompareSnapshot(FString Path);
+	FReply OnDeleteSnapshot(FString Path);
 
 	/** Ouvre la base si besoin, garantit projet/calque/types, charge le cache et synchronise la scene. */
 	bool EnsureDataSession();
@@ -185,6 +192,10 @@ private:
 	TSharedPtr<class SEditableTextBox> RoomDepthBox;
 	TSharedPtr<class SEditableTextBox> RoomHeightBox;
 	TSharedPtr<STextBlock> RoomStatusText;
+	TSharedPtr<class SEditableTextBox> SnapshotNameBox;
+	TSharedPtr<class SVerticalBox> SnapshotListBox;
+	TSharedPtr<STextBlock> SnapshotStatusText;
+	TArray<FScenoSnapshotInfo> SnapshotInfos;
 	FString CableFilter;
 	bool bSortCablesByLength = false;
 	FString SelectedCableId;

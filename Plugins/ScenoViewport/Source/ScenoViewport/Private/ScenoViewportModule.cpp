@@ -343,6 +343,24 @@ namespace ScenoViewportBridge
 			Client->ClearRoom();
 		}
 	}
+
+	SCENOVIEWPORT_API void ReloadScene()
+	{
+		if (!GScenoViewportWindow.IsValid())
+		{
+			return;
+		}
+
+		const TSharedRef<SScenoViewport> Viewport =
+			StaticCastSharedRef<SScenoViewport>(GScenoViewportWindow->GetContent());
+		const TSharedPtr<FScenoViewportClient> Client = Viewport->GetClient();
+		if (Client.IsValid())
+		{
+			Client->LoadFixtureTypes();
+			Client->LoadScene();
+			Client->LoadRoom();
+		}
+	}
 }
 
 /**

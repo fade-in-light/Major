@@ -80,7 +80,7 @@ La hauteur n’est pas utilisée pour bloquer un placement de gril ou de palan.
 | `Sceno.Room.Library` | quatre modèles, bornes, obstacles, JSON et validation |
 | `Sceno.Room.Persistence` | sauvegarde, relecture, blob corrompu refusé, suppression |
 | `Sceno.Viewport.Room` | salle poussée, dimensions et obstacles exposés, retrait, compteur remis à zéro |
-| Suite `Sceno` | **172 tests**, 0 échec |
+| Suite `Sceno` | **174 tests**, 0 échec |
 
 Le test de bibliothèque vérifie notamment la black box : 12 × 8 × 6 m, deux poteaux, une scène,
 une zone technique, rejet d’un point à 700 cm en X et clamp à 600 cm.

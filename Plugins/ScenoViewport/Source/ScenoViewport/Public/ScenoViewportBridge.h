@@ -30,4 +30,6 @@ namespace ScenoViewportBridge
 	SCENOVIEWPORT_API bool SetRoom(const FScenoRoom& Room);
 	/** Retire la salle du viewport ouvert. */
 	SCENOVIEWPORT_API void ClearRoom();
+	/** Relit types, fixtures, cables et salle apres une restauration de snapshot. */
+	SCENOVIEWPORT_API void ReloadScene();
 }
