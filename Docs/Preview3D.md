@@ -84,7 +84,7 @@ Slate/RHI et non par `Draw`.
 | Build Game | exit 0 |
 | `Sceno.Preview3D` | réussi : dimensions, rotation, repli, 8 coins/12 arêtes, projection, refus derrière caméra, cadrage, coût CPU |
 | `Sceno.Viewport.Preview3D` | réussi : options par défaut, touches P/L/F, masquage, cadrage sur sélection |
-| Suite `Sceno` | **175 tests**, 0 échec |
+| Suite `Sceno` | **177 tests**, 0 échec |
 
 ## 6. Limites
 

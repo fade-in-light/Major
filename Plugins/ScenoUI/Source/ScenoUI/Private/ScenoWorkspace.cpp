@@ -37,6 +37,7 @@
 #include "Photo/ScenoPhotometryComponent.h"
 #include "Repo/ScenoDataTypes.h"
 #include "Scene/ScenoRoom.h"
+#include "Collab/ScenoCollaboration.h"
 #include "Export/ScenoSnapshot.h"
 #include "Scene/ScenoRoomPersistence.h"
 #include "ScenoViewportBridge.h"
@@ -199,6 +200,7 @@ void SScenoWorkspace::Construct(const FArguments& InArgs)
 			+ SWidgetSwitcher::Slot()[MakeMarketPanel()]
 			+ SWidgetSwitcher::Slot()[MakeRoomPanel()]
 			+ SWidgetSwitcher::Slot()[MakeVersionsPanel()]
+			+ SWidgetSwitcher::Slot()[MakeTeamPanel()]
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(6.f)
 		[
@@ -219,6 +221,14 @@ SScenoWorkspace::~SScenoWorkspace()
 	if (FixtureCache.IsValid())
 	{
 		FixtureCache->DetachFromBus();
+	}
+	// Quitter la scene libere les verrous : un poste ferme ne bloque aucune entite.
+	// (Pas de Database->IsOpen() ici : la verification inline tire SQLiteCore dans ScenoUI.)
+	if (bDataSessionOpen && Database.IsValid() && !TeamPeerId.IsEmpty())
+	{
+		FString LeaveError;
+		ScenoCollaboration::LeavePeer(*Database, TeamPeerId, LeaveError);
+		TeamPeerId.Empty();
 	}
 	FixtureCache.Reset();
 	ChangeBus.Reset();
@@ -254,7 +264,8 @@ TSharedRef<SWidget> SScenoWorkspace::MakeToolbar()
 		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Export", "Export"), 7)]
 		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Market", "Marketplace"), 8)]
 		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Room", "Salle"), 9)]
-		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Versions", "Versions"), 10)];
+		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Versions", "Versions"), 10)]
+		+ SHorizontalBox::Slot().AutoWidth().Padding(2.f)[Button(LOCTEXT("Team", "Equipe"), 11)];
 }
 
 TSharedRef<SWidget> SScenoWorkspace::MakePhotometryPanel()
@@ -2238,6 +2249,10 @@ void SScenoWorkspace::ShowPanel(int32 Index)
 	{
 		RefreshVersionsPanel();
 	}
+	else if (Index == 11)
+	{
+		RefreshTeamPanel();
+	}
 }
 
 void SScenoWorkspace::SetStatus(const FString& Message)
@@ -2684,6 +2699,303 @@ void SScenoWorkspace::RefreshMarket()
 			Installed.Num(), *FString::Join(Installed, TEXT(", "))));
 }
 
+TSharedRef<SWidget> SScenoWorkspace::MakeTeamPanel()
+{
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(4.f)
+		[
+			SNew(STextBlock)
+			.Text(LOCTEXT("TeamTitle", "Collaboration de la scene"))
+			.Font(FAppStyle::GetFontStyle("HeadingExtraSmall"))
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(4.f, 0.f)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0.f, 0.f, 6.f, 0.f)
+			[
+				SNew(SBox).HeightOverride(24.f)
+				[
+					SAssignNew(TeamNameBox, SEditableTextBox)
+					.HintText(LOCTEXT("TeamNameHint", "Votre nom"))
+				]
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(2.f, 0.f)
+			[
+				SNew(SButton)
+				.Text(LOCTEXT("TeamJoin", "Rejoindre"))
+				.OnClicked(this, &SScenoWorkspace::OnJoinTeam)
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(2.f, 0.f)
+			[
+				SNew(SButton)
+				.Text(LOCTEXT("TeamLeave", "Quitter"))
+				.OnClicked(this, &SScenoWorkspace::OnLeaveTeam)
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(4.f, 2.f)
+		[
+			SNew(STextBlock)
+			.Text(LOCTEXT("TeamHelp", "La base du projet porte la presence, les verrous et le journal. Une modification fondee sur une revision devenue ancienne est refusee et listee comme conflit : la scene n'est jamais ecrasee."))
+			.AutoWrapText(true)
+			.ColorAndOpacity(FLinearColor(0.75f, 0.78f, 0.82f, 1.0f))
+		]
+		+ SVerticalBox::Slot().FillHeight(1.f).Padding(4.f)
+		[
+			SNew(SScrollBox)
+			+ SScrollBox::Slot()
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f)
+				[
+					SAssignNew(TeamPeersBox, SVerticalBox)
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f)
+				[
+					SAssignNew(TeamLocksBox, SVerticalBox)
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f)
+				[
+					SAssignNew(TeamChangesBox, SVerticalBox)
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f)
+				[
+					SAssignNew(TeamConflictsBox, SVerticalBox)
+				]
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(4.f)
+		[
+			SAssignNew(TeamStatusText, STextBlock)
+			.Text(LOCTEXT("TeamNoPeers", "Aucun pair actif."))
+			.AutoWrapText(true)
+		];
+}
+
+void SScenoWorkspace::RefreshTeamPanel()
+{
+	if (!TeamPeersBox.IsValid())
+	{
+		return;
+	}
+
+	TeamPeersBox->ClearChildren();
+	TeamLocksBox->ClearChildren();
+	TeamChangesBox->ClearChildren();
+	TeamConflictsBox->ClearChildren();
+
+	if (!EnsureDataSession() || !Database.IsValid())
+	{
+		TeamPeersBox->AddSlot().AutoHeight().Padding(2.f)
+		[
+			SNew(STextBlock).Text(LOCTEXT("TeamNoSession", "Session de donnees indisponible."))
+		];
+		return;
+	}
+
+	// Battement de presence : un pair supprime ailleurs est oublie au lieu d'echouer.
+	if (!TeamPeerId.IsEmpty())
+	{
+		FString BeatError;
+		if (!ScenoCollaboration::RefreshPeer(*Database, TeamPeerId, BeatError))
+		{
+			TeamPeerId.Empty();
+		}
+	}
+
+	const FLinearColor TitleColor(0.76f, 0.80f, 0.86f, 1.0f);
+	const FLinearColor LineColor(0.85f, 0.87f, 0.90f, 1.0f);
+	const FLinearColor MutedColor(0.66f, 0.70f, 0.75f, 1.0f);
+
+	auto SectionTitle = [TitleColor](const FText& Text)
+	{
+		return SNew(STextBlock)
+			.Text(Text)
+			.Font(FAppStyle::GetFontStyle("NormalFontBold"))
+			.ColorAndOpacity(TitleColor);
+	};
+
+	auto AddLine = [](const TSharedPtr<SVerticalBox>& Box, const FString& Line,
+		const FLinearColor& Color)
+	{
+		Box->AddSlot().AutoHeight().Padding(2.f, 1.f)
+		[
+			SNew(STextBlock)
+			.Text(FText::FromString(Line))
+			.ColorAndOpacity(Color)
+			.AutoWrapText(true)
+		];
+	};
+
+	// --- Presents ---------------------------------------------------------
+	TArray<FScenoPeer> Peers;
+	ScenoCollaboration::ListActivePeers(*Database, ProjectId(), Peers);
+	TeamPeersBox->AddSlot().AutoHeight().Padding(2.f)
+	[
+		SectionTitle(LOCTEXT("TeamPeersTitle", "Presents"))
+	];
+	for (const FScenoPeer& Peer : Peers)
+	{
+		const bool bSelf = Peer.Id == TeamPeerId;
+		AddLine(TeamPeersBox, FString::Printf(TEXT("%s%s - vu a %s"),
+			*Peer.DisplayName, bSelf ? TEXT(" (vous)") : TEXT(""),
+			*FDateTime::FromUnixTimestamp(Peer.LastSeen).ToString(TEXT("%H:%M:%S"))),
+			bSelf ? FLinearColor(0.55f, 0.78f, 1.0f) : LineColor);
+	}
+	if (Peers.Num() == 0)
+	{
+		AddLine(TeamPeersBox, TEXT("Aucun pair actif."), MutedColor);
+	}
+
+	auto PeerLabel = [&Peers](const FString& PeerId)
+	{
+		for (const FScenoPeer& Peer : Peers)
+		{
+			if (Peer.Id == PeerId)
+			{
+				return Peer.DisplayName;
+			}
+		}
+		return PeerId.Left(8);
+	};
+
+	// --- Verrous ----------------------------------------------------------
+	TArray<FScenoEntityLock> Locks;
+	ScenoCollaboration::ListLocks(*Database, ProjectId(), Locks);
+	TeamLocksBox->AddSlot().AutoHeight().Padding(2.f)
+	[
+		SectionTitle(LOCTEXT("TeamLocksTitle", "Verrous"))
+	];
+	for (const FScenoEntityLock& Lock : Locks)
+	{
+		AddLine(TeamLocksBox, FString::Printf(TEXT("%s %s - detenu par %s"),
+			*Lock.EntityKind, *Lock.EntityId.Left(8), *PeerLabel(Lock.OwnerId)), LineColor);
+	}
+	if (Locks.Num() == 0)
+	{
+		AddLine(TeamLocksBox, TEXT("Aucun verrou."), MutedColor);
+	}
+
+	// --- Journal ----------------------------------------------------------
+	TArray<FScenoChange> Changes;
+	ScenoCollaboration::ListChanges(*Database, ProjectId(), 0, Changes);
+	TeamChangesBox->AddSlot().AutoHeight().Padding(2.f)
+	[
+		SectionTitle(LOCTEXT("TeamChangesTitle", "Journal des modifications"))
+	];
+	const int32 FirstShown = FMath::Max(0, Changes.Num() - 10);
+	for (int32 Index = Changes.Num() - 1; Index >= FirstShown; --Index)
+	{
+		const FScenoChange& Change = Changes[Index];
+		AddLine(TeamChangesBox, FString::Printf(TEXT("#%lld %s %s %s %s - %s"), Change.Seq,
+			*PeerLabel(Change.PeerId), *Change.Op, *Change.EntityKind,
+			*Change.EntityId.Left(8), ScenoCollaboration::ChangeStateLabel(Change.State)),
+			Change.State == EScenoChangeState::Conflict ? FLinearColor(0.95f, 0.62f, 0.62f) : LineColor);
+	}
+	if (Changes.Num() == 0)
+	{
+		AddLine(TeamChangesBox, TEXT("Aucun changement journalise."), MutedColor);
+	}
+
+	// --- Conflits ---------------------------------------------------------
+	TArray<FScenoConflict> Conflicts;
+	ScenoCollaboration::ListConflicts(*Database, ProjectId(), Conflicts, false);
+	TeamConflictsBox->AddSlot().AutoHeight().Padding(2.f)
+	[
+		SectionTitle(LOCTEXT("TeamConflictsTitle", "Conflits ouverts"))
+	];
+	for (const FScenoConflict& Conflict : Conflicts)
+	{
+		const int64 Seq = Conflict.Seq;
+		TeamConflictsBox->AddSlot().AutoHeight().Padding(2.f, 1.f)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
+			[
+				SNew(STextBlock)
+				.Text(FText::FromString(FString::Printf(TEXT("%s %s par %s : base %d, courant %d"),
+					*Conflict.EntityKind, *Conflict.EntityId.Left(8),
+					*PeerLabel(Conflict.PeerId), Conflict.BaseRevision, Conflict.CurrentRevision)))
+				.ColorAndOpacity(FLinearColor(0.95f, 0.72f, 0.55f))
+				.AutoWrapText(true)
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(4.f, 0.f)
+			[
+				SNew(SButton)
+				.Text(LOCTEXT("TeamResolve", "Resoudre"))
+				.OnClicked_Lambda([this, Seq]() { return OnResolveTeamConflict(Seq); })
+			]
+		];
+	}
+	if (Conflicts.Num() == 0)
+	{
+		AddLine(TeamConflictsBox, TEXT("Aucun conflit ouvert."), MutedColor);
+	}
+
+	if (TeamStatusText.IsValid())
+	{
+		TeamStatusText->SetText(FText::FromString(FString::Printf(
+			TEXT("%d present(s), %d verrou(s), %d conflit(s) ouvert(s)."),
+			Peers.Num(), Locks.Num(), Conflicts.Num())));
+	}
+}
+
+FReply SScenoWorkspace::OnJoinTeam()
+{
+	if (!EnsureDataSession() || !Database.IsValid())
+	{
+		return FReply::Handled();
+	}
+
+	const FString Name = TeamNameBox.IsValid() ? TeamNameBox->GetText().ToString() : FString();
+	FScenoPeer Peer;
+	FString Error;
+	if (!ScenoCollaboration::JoinPeer(*Database, ProjectId(), Name, Peer, Error))
+	{
+		SetStatus(FString::Printf(TEXT("Equipe : %s"), *Error));
+		return FReply::Handled();
+	}
+
+	TeamPeerId = Peer.Id;
+	RefreshTeamPanel();
+	SetStatus(FString::Printf(TEXT("Equipe : %s present sur la scene."), *Peer.DisplayName));
+	return FReply::Handled();
+}
+
+FReply SScenoWorkspace::OnLeaveTeam()
+{
+	if (bDataSessionOpen && Database.IsValid() && !TeamPeerId.IsEmpty())
+	{
+		FString Error;
+		if (!ScenoCollaboration::LeavePeer(*Database, TeamPeerId, Error))
+		{
+			SetStatus(FString::Printf(TEXT("Equipe : %s"), *Error));
+		}
+		TeamPeerId.Empty();
+	}
+	RefreshTeamPanel();
+	SetStatus(TEXT("Equipe : vous avez quitte la scene."));
+	return FReply::Handled();
+}
+
+FReply SScenoWorkspace::OnResolveTeamConflict(int64 Seq)
+{
+	if (!EnsureDataSession() || !Database.IsValid())
+	{
+		return FReply::Handled();
+	}
+
+	FString Error;
+	if (!ScenoCollaboration::ResolveConflict(*Database, Seq, TEXT("garder la version locale"), Error))
+	{
+		SetStatus(FString::Printf(TEXT("Conflit non resolu : %s"), *Error));
+		return FReply::Handled();
+	}
+
+	RefreshTeamPanel();
+	SetStatus(TEXT("Conflit marque comme resolu (version locale conservee)."));
+	return FReply::Handled();
+}
+
 bool SScenoWorkspace::EnsureDataSession()
 {
 	if (bDataSessionOpen && Database.IsValid() && FixtureCache.IsValid())
@@ -2778,6 +3090,24 @@ bool SScenoWorkspace::EnsureDataSession()
 		Loaded, SceneFixtureIds.Num()));
 	RefreshTypesPanel();
 	RefreshCablesPanel();
+
+	// T11 : la fenetre se declare presente des l'ouverture de la session. Un pair laisse par
+	// une session precedente du meme processus est retire d'abord pour ne pas le doubler.
+	if (!TeamPeerId.IsEmpty())
+	{
+		ScenoCollaboration::LeavePeer(*Database, TeamPeerId, Error);
+		TeamPeerId.Empty();
+	}
+	FScenoPeer SelfPeer;
+	if (ScenoCollaboration::JoinPeer(*Database, DataProjectId, FPlatformProcess::UserName(),
+		SelfPeer, Error))
+	{
+		TeamPeerId = SelfPeer.Id;
+	}
+	else
+	{
+		UE_LOG(LogScenoApp, Warning, TEXT("[ScenoUI] Presence non enregistree : %s"), *Error);
+	}
 	return true;
 }
 

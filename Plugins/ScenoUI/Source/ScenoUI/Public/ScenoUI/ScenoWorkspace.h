@@ -107,6 +107,7 @@ private:
 	TSharedRef<SWidget> MakeMarketPanel();
 	TSharedRef<SWidget> MakeRoomPanel();
 	TSharedRef<SWidget> MakeVersionsPanel();
+	TSharedRef<SWidget> MakeTeamPanel();
 
 	void ShowPanel(int32 Index);
 	void SetStatus(const FString& Message);
@@ -160,6 +161,11 @@ private:
 	FReply OnRestoreSnapshot(FString Path);
 	FReply OnCompareSnapshot(FString Path);
 	FReply OnDeleteSnapshot(FString Path);
+	/** Recharge la presence, les verrous, le journal et les conflits de l'onglet Equipe (T11). */
+	void RefreshTeamPanel();
+	FReply OnJoinTeam();
+	FReply OnLeaveTeam();
+	FReply OnResolveTeamConflict(int64 Seq);
 
 	/** Ouvre la base si besoin, garantit projet/calque/types, charge le cache et synchronise la scene. */
 	bool EnsureDataSession();
@@ -196,6 +202,14 @@ private:
 	TSharedPtr<class SVerticalBox> SnapshotListBox;
 	TSharedPtr<STextBlock> SnapshotStatusText;
 	TArray<FScenoSnapshotInfo> SnapshotInfos;
+	TSharedPtr<class SEditableTextBox> TeamNameBox;
+	TSharedPtr<class SVerticalBox> TeamPeersBox;
+	TSharedPtr<class SVerticalBox> TeamLocksBox;
+	TSharedPtr<class SVerticalBox> TeamChangesBox;
+	TSharedPtr<class SVerticalBox> TeamConflictsBox;
+	TSharedPtr<STextBlock> TeamStatusText;
+	/** Pair de cette fenetre dans la scene ; vide tant que la session n'est pas rejointe. */
+	FString TeamPeerId;
 	FString CableFilter;
 	bool bSortCablesByLength = false;
 	FString SelectedCableId;

@@ -22,14 +22,14 @@ namespace
 {
 	const TCHAR* SnapshotFormat = TEXT("sceno.snapshot");
 
-	FString ReadString(const TSharedPtr<FJsonObject>& Object, const TCHAR* Field)
+	FString ReadSnapshotString(const TSharedPtr<FJsonObject>& Object, const TCHAR* Field)
 	{
 		FString Value;
 		Object->TryGetStringField(Field, Value);
 		return Value;
 	}
 
-	double ReadNumber(const TSharedPtr<FJsonObject>& Object, const TCHAR* Field, double Default = 0.0)
+	double ReadSnapshotNumber(const TSharedPtr<FJsonObject>& Object, const TCHAR* Field, double Default = 0.0)
 	{
 		double Value = Default;
 		Object->TryGetNumberField(Field, Value);
@@ -57,21 +57,21 @@ namespace
 			OutError = TEXT("JSON de snapshot invalide");
 			return false;
 		}
-		if (ReadString(Root, TEXT("format")) != SnapshotFormat)
+		if (ReadSnapshotString(Root, TEXT("format")) != SnapshotFormat)
 		{
 			OutError = TEXT("format de snapshot inconnu");
 			return false;
 		}
-		if (FMath::RoundToInt(ReadNumber(Root, TEXT("version"))) != ScenoSnapshots::CurrentVersion)
+		if (FMath::RoundToInt(ReadSnapshotNumber(Root, TEXT("version"))) != ScenoSnapshots::CurrentVersion)
 		{
 			OutError = TEXT("version de snapshot non prise en charge");
 			return false;
 		}
 
-		OutInfo.Id = ReadString(Root, TEXT("id"));
-		OutInfo.ProjectId = ReadString(Root, TEXT("project_id"));
-		OutInfo.Name = ReadString(Root, TEXT("name"));
-		OutInfo.CreatedAt = static_cast<int64>(ReadNumber(Root, TEXT("created_at")));
+		OutInfo.Id = ReadSnapshotString(Root, TEXT("id"));
+		OutInfo.ProjectId = ReadSnapshotString(Root, TEXT("project_id"));
+		OutInfo.Name = ReadSnapshotString(Root, TEXT("name"));
+		OutInfo.CreatedAt = static_cast<int64>(ReadSnapshotNumber(Root, TEXT("created_at")));
 		if (OutInfo.Id.IsEmpty() || OutInfo.ProjectId.IsEmpty())
 		{
 			OutError = TEXT("snapshot sans identifiant ou sans projet");
