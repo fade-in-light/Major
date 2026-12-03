@@ -531,6 +531,131 @@ void FScenoViewportClient::SelectFixtureById(const FString& Id)
 	SelectFixture(-1);
 }
 
+void FScenoViewportClient::SetGridVisible(bool bVisible)
+{
+	bGridVisible = bVisible;
+}
+
+void FScenoViewportClient::SetSnapEnabled(bool bEnabled)
+{
+	bSnapEnabled = bEnabled;
+	if (!bSnapEnabled)
+	{
+		ClearSnapGuides();
+	}
+}
+
+void FScenoViewportClient::SetSnapToGrid(bool bEnabled)
+{
+	bSnapToGrid = bEnabled;
+}
+
+void FScenoViewportClient::SetSnapToFixtures(bool bEnabled)
+{
+	bSnapToFixtures = bEnabled;
+}
+
+void FScenoViewportClient::SetSnapToleranceCm(float InTolerance)
+{
+	SnapToleranceCm = FMath::Max(0.0f, InTolerance);
+}
+
+void FScenoViewportClient::SetGridSnapStepCm(float InStepCm)
+{
+	GridSnapStepCm = FMath::Max(0.0f, InStepCm);
+}
+
+float FScenoViewportClient::GetEffectiveGridStepCm() const
+{
+	if (GridSnapStepCm > 0.0f)
+	{
+		return GridSnapStepCm;
+	}
+	if (LastGridStepCm > 0.0)
+	{
+		return static_cast<float>(LastGridStepCm);
+	}
+	return static_cast<float>(ScenoViewport::GridStepCm(Camera.Distance));
+}
+
+FScenoSnapResult FScenoViewportClient::SnapPosition(const FVector& InPosition,
+	int32 IgnoreFixtureIndex) const
+{
+	FScenoSnapResult Result;
+	Result.Position = InPosition;
+	if (!bSnapEnabled)
+	{
+		return Result;
+	}
+
+	// 1. Grille : arrondi au pas effectif, dans le plan du sol.
+	const double Step = GetEffectiveGridStepCm();
+	if (bSnapToGrid && Step > 0.0)
+	{
+		const double SnappedX = FMath::RoundToDouble(InPosition.X / Step) * Step;
+		const double SnappedY = FMath::RoundToDouble(InPosition.Y / Step) * Step;
+		Result.Position.X = SnappedX;
+		Result.Position.Y = SnappedY;
+		Result.bGridSnapped = !FMath::IsNearlyEqual(SnappedX, InPosition.X, 1e-6)
+			|| !FMath::IsNearlyEqual(SnappedY, InPosition.Y, 1e-6);
+	}
+
+	// 2. Fixtures : aligne chaque axe sur la fixture la plus proche dans la tolerance.
+	if (bSnapToFixtures && SnapToleranceCm > 0.0f)
+	{
+		double BestXDist = SnapToleranceCm;
+		double BestYDist = SnapToleranceCm;
+		int32 BestX = -1;
+		int32 BestY = -1;
+		for (int32 Index = 0; Index < Fixtures.Num(); ++Index)
+		{
+			if (Index == IgnoreFixtureIndex)
+			{
+				continue;
+			}
+			const double Dx = FMath::Abs(Result.Position.X - Fixtures[Index].Position.X);
+			if (Dx < BestXDist)
+			{
+				BestXDist = Dx;
+				BestX = Index;
+			}
+			const double Dy = FMath::Abs(Result.Position.Y - Fixtures[Index].Position.Y);
+			if (Dy < BestYDist)
+			{
+				BestYDist = Dy;
+				BestY = Index;
+			}
+		}
+
+		const double HalfLength = FMath::Max(500.0, Camera.Distance * 0.75);
+		if (BestX >= 0)
+		{
+			Result.Position.X = Fixtures[BestX].Position.X;
+			Result.bFixtureSnapped = true;
+			FScenoSnapGuide Guide;
+			Guide.Start = FVector(Result.Position.X, Result.Position.Y - HalfLength, 0.0);
+			Guide.End = FVector(Result.Position.X, Result.Position.Y + HalfLength, 0.0);
+			Result.Guides.Add(Guide);
+		}
+		if (BestY >= 0)
+		{
+			Result.Position.Y = Fixtures[BestY].Position.Y;
+			Result.bFixtureSnapped = true;
+			FScenoSnapGuide Guide;
+			Guide.Start = FVector(Result.Position.X - HalfLength, Result.Position.Y, 0.0);
+			Guide.End = FVector(Result.Position.X + HalfLength, Result.Position.Y, 0.0);
+			Result.Guides.Add(Guide);
+		}
+	}
+
+	return Result;
+}
+
+void FScenoViewportClient::ClearSnapGuides()
+{
+	SnapGuides.Reset();
+}
+
 void FScenoViewportClient::TogglePlacementMenu()
 {
 	bPlacementMenuOpen = !bPlacementMenuOpen;
@@ -555,7 +680,9 @@ bool FScenoViewportClient::PlaceFixture(const FVector& Position)
 	Fixture.Id = FGuid::NewGuid().ToString();
 	Fixture.ProjectId = ProjectId;
 	Fixture.TypeId = PlacementTypeId;
-	Fixture.Location = Position;
+	const FScenoSnapResult Snap = SnapPosition(Position, -1);
+	SnapGuides = Snap.Guides;
+	Fixture.Location = Snap.Position;
 	Fixture.Rotation = FRotator::ZeroRotator;
 	Fixture.Universe = 1;
 	Fixture.Address = 1;
@@ -682,7 +809,13 @@ bool FScenoViewportClient::MoveSelected(const FVector& Delta)
 	const FScenoViewportFixture& Src = Fixtures[SelectedFixtureIndex];
 	const FString FixtureId = Src.Id;
 	const FVector OldLocation = Src.Position;
-	const FVector NewLocation = OldLocation + Delta;
+	const FScenoSnapResult Snap = SnapPosition(OldLocation + Delta, SelectedFixtureIndex);
+	SnapGuides = Snap.Guides;
+	const FVector NewLocation = Snap.Position;
+	if (NewLocation.Equals(OldLocation, 0.001))
+	{
+		return true;
+	}
 
 	FScenoFixture Fixture;
 	FScenoFixtureRepo Repo(*Database);
@@ -864,6 +997,7 @@ bool FScenoViewportClient::LoadCamera()
 void FScenoViewportClient::OnMouseButtonDown(int32 Button, const FVector2D& Position)
 {
 	LastMousePosition = Position;
+	SnapGuides.Reset();
 
 	// Mode placement : clic sur un item du menu selectionne le type.
 	if (Button == 0 && bPlacementMenuOpen)
@@ -938,6 +1072,19 @@ void FScenoViewportClient::OnMouseMove(const FVector2D& Position)
 {
 	if (Drag == EScenoViewportDrag::None)
 	{
+		// Apercu des guides pendant le placement : la position visee est snappee avant le clic.
+		if (bPlacementMenuOpen)
+		{
+			FVector WorldPosition;
+			if (ScreenToWorld(Position, WorldPosition))
+			{
+				SnapGuides = SnapPosition(WorldPosition, -1).Guides;
+			}
+			else
+			{
+				SnapGuides.Reset();
+			}
+		}
 		LastMousePosition = Position;
 		return;
 	}
@@ -968,7 +1115,7 @@ bool FScenoViewportClient::OnKeyDown(const FString& KeyName)
 	// "m" = touche M (QWERTY et AZERTY via caractere). "comma" = position physique QWERTY
 	// de la touche marquee M sur un clavier AZERTY (UE envoie le nom de la touche physique).
 	if (KeyIs(Key, TEXT("m")) || KeyIs(Key, TEXT("comma"))) { TogglePlacementMenu(); return true; }
-	if (KeyIs(Key, TEXT("escape"))) { bPlacementMenuOpen = false; SelectedFixtureIndex = -1; return true; }
+	if (KeyIs(Key, TEXT("escape"))) { bPlacementMenuOpen = false; SelectedFixtureIndex = -1; ClearSnapGuides(); return true; }
 	if (KeyIs(Key, TEXT("g"))) { return DuplicateSelected(); }
 	if (KeyIs(Key, TEXT("r"))) { return RotateSelected(15.0f); }
 	if (KeyIs(Key, TEXT("left"))) { return RotateSelected(-5.0f); }
@@ -1036,10 +1183,13 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 
 	const double TGridStart = FPlatformTime::Seconds();
 	FScenoGrid Grid;
-	if (CVarScenoViewportDrawGrid.GetValueOnGameThread() != 0)
+	const bool bDrawGridNow = bGridVisible && CVarScenoViewportDrawGrid.GetValueOnGameThread() != 0;
+	if (bDrawGridNow)
 	{
-		Grid = ScenoViewport::BuildGrid(Camera, ViewportSize);
+		Grid = ScenoViewport::BuildGrid(Camera, ViewportSize, ScenoViewport::DefaultFov, 0,
+			GetGridSnapStepCm());
 		LastGridSegments = Grid.Segments.Num();
+		LastGridStepCm = Grid.StepCm;
 	}
 	else
 	{
@@ -1048,7 +1198,7 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 	const double TGridEnd = FPlatformTime::Seconds();
 
 	const double TCanvasStart = FPlatformTime::Seconds();
-	if (CVarScenoViewportDrawGrid.GetValueOnGameThread() != 0)
+	if (bDrawGridNow)
 	{
 		for (const FScenoGridSegment& Segment : Grid.Segments)
 		{
@@ -1056,6 +1206,26 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 			Item.SetColor(Segment.Axis == GridAxisX ? AxisXColor
 				: Segment.Axis == GridAxisY ? AxisYColor : GridColor);
 			Item.LineThickness = Segment.Axis != GridAxisNone ? 1.5f : 1.0f;
+			Canvas->DrawItem(Item);
+		}
+	}
+
+	// --- Guides d'alignement (T2) : lignes claires sur le sol -----------------
+	for (const FScenoSnapGuide& Guide : SnapGuides)
+	{
+		FVector2D GuideStart;
+		FVector2D GuideEnd;
+		double StartDepth = 0.0;
+		double EndDepth = 0.0;
+		if (ScenoViewport::ProjectToScreen(Camera, Guide.Start, ViewportSize,
+			ScenoViewport::DefaultFov, GuideStart, StartDepth)
+			&& ScenoViewport::ProjectToScreen(Camera, Guide.End, ViewportSize,
+				ScenoViewport::DefaultFov, GuideEnd, EndDepth)
+			&& StartDepth > ScenoViewport::NearClipCm && EndDepth > ScenoViewport::NearClipCm)
+		{
+			FCanvasLineItem Item(GuideStart, GuideEnd);
+			Item.SetColor(FLinearColor(0.10f, 0.85f, 1.0f, 0.95f));
+			Item.LineThickness = 1.5f;
 			Canvas->DrawItem(Item);
 		}
 	}

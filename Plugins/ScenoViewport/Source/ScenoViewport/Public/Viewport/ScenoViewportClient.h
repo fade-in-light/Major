@@ -37,6 +37,22 @@ struct SCENOVIEWPORT_API FScenoViewportCable
 	FLinearColor Color = FLinearColor(0.8f, 0.8f, 0.8f, 0.9f);
 };
 
+/** Ligne d'alignement affichee pendant un snap (monde, sol Z=0). */
+struct SCENOVIEWPORT_API FScenoSnapGuide
+{
+	FVector Start = FVector::ZeroVector;
+	FVector End = FVector::ZeroVector;
+};
+
+/** Resultat du snap d'une position : position corrigee et guides a afficher. */
+struct SCENOVIEWPORT_API FScenoSnapResult
+{
+	FVector Position = FVector::ZeroVector;
+	bool bGridSnapped = false;
+	bool bFixtureSnapped = false;
+	TArray<FScenoSnapGuide> Guides;
+};
+
 /**
  * Client de viewport runtime (E17) : camera orbitale, grille metrique, entrees.
  *
@@ -133,6 +149,27 @@ public:
 	/** Convertit une position ecran en position monde (intersection avec le sol Z=0). */
 	bool ScreenToWorld(const FVector2D& ScreenPos, FVector& OutWorld) const;
 
+	// --- grille, snap et alignement (T2) ----------------------------------
+	void SetGridVisible(bool bVisible);
+	bool IsGridVisible() const { return bGridVisible; }
+	void SetSnapEnabled(bool bEnabled);
+	bool IsSnapEnabled() const { return bSnapEnabled; }
+	void SetSnapToGrid(bool bEnabled);
+	bool IsSnapToGrid() const { return bSnapToGrid; }
+	void SetSnapToFixtures(bool bEnabled);
+	bool IsSnapToFixtures() const { return bSnapToFixtures; }
+	void SetSnapToleranceCm(float InTolerance);
+	float GetSnapToleranceCm() const { return SnapToleranceCm; }
+	/** 0 = pas automatique (celui de la grille visible). */
+	void SetGridSnapStepCm(float InStepCm);
+	float GetGridSnapStepCm() const { return GridSnapStepCm; }
+	/** Pas effectivement utilise par le snap (explicite ou pas de la grille). */
+	float GetEffectiveGridStepCm() const;
+	/** Calcule la position snappee ; IgnoreFixtureIndex exclut la fixture deplacee. */
+	FScenoSnapResult SnapPosition(const FVector& InPosition, int32 IgnoreFixtureIndex = -1) const;
+	const TArray<FScenoSnapGuide>& GetSnapGuides() const { return SnapGuides; }
+	void ClearSnapGuides();
+
 	// --- historique d'edition (T1) ----------------------------------------
 	/** Annule la derniere action d'edition (placement, duplication, rotation, deplacement, suppression). */
 	bool Undo();
@@ -204,7 +241,17 @@ private:
 	int32 LastGridSegments = 0;
 	int32 LastFixtureCount = 0;
 	int32 LastCableCount = 0;
+	double LastGridStepCm = 0.0;
 	FScenoFrameStats FrameStats;
+
+	/** Reglages de grille/snap (T2). */
+	bool bGridVisible = true;
+	bool bSnapEnabled = true;
+	bool bSnapToGrid = true;
+	bool bSnapToFixtures = true;
+	float SnapToleranceCm = 25.0f;
+	float GridSnapStepCm = 0.0f;
+	TArray<FScenoSnapGuide> SnapGuides;
 
 	/** Donnees de scene (E18). */
 	TArray<FScenoViewportFixture> Fixtures;

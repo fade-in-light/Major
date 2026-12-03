@@ -56,8 +56,11 @@ namespace ScenoViewport
 	 *
 	 * `HalfLines` : 0 = dimensionnement automatique sur l'ecran, valeur positive = nombre de
 	 * pas imposes de chaque cote, valeur negative = aucune ligne (utile aux tests).
+	 * `StepOverrideCm` : 0 = pas automatique, valeur positive = pas impose (grille et snap
+	 * doivent alors partager le meme pas).
 	 * Les lignes passant par l'origine du monde sont marquees comme axes.
 	 */
 	SCENODATA_API FScenoGrid BuildGrid(const FScenoViewportCamera& Camera,
-		const FVector2D& ViewportSize, double Fov = ScenoViewport::DefaultFov, int32 HalfLines = 0);
+		const FVector2D& ViewportSize, double Fov = ScenoViewport::DefaultFov, int32 HalfLines = 0,
+		double StepOverrideCm = 0.0);
 }

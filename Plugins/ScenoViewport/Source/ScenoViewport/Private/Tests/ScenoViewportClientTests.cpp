@@ -626,4 +626,141 @@ bool FScenoViewportMoveShortcutTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// ---------------------------------------------------------------------------
+// Sceno.Viewport.Snap — T2 : grille, fixtures et guides d'alignement.
+// ---------------------------------------------------------------------------
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FScenoViewportSnapTest, "Sceno.Viewport.Snap",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FScenoViewportSnapTest::RunTest(const FString& Parameters)
+{
+	const FString Directory = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Automation"),
+		TEXT("ScenoViewportSnap"));
+	IFileManager::Get().MakeDirectory(*Directory, true);
+	const FString DatabasePath = FPaths::Combine(Directory, TEXT("snap.db"));
+	IFileManager::Get().Delete(*DatabasePath, false, true);
+
+	FScenoDatabase Database;
+	FString Error;
+	if (!TestTrue(TEXT("base ouverte"), Database.Open(DatabasePath, Error)))
+	{
+		IFileManager::Get().DeleteDirectory(*Directory, false, true);
+		return false;
+	}
+
+	FScenoProjectRepo Projects(Database);
+	FScenoProject Project;
+	Project.Name = TEXT("Projet snap");
+	if (!TestTrue(TEXT("projet cree"), Projects.Create(Project)))
+	{
+		Database.Close();
+		IFileManager::Get().DeleteDirectory(*Directory, false, true);
+		return false;
+	}
+
+	FScenoFixtureTypeRow Type;
+	Type.Id = TEXT("type.snap");
+	Type.Name = TEXT("Fixture snap");
+	Type.Manufacturer = TEXT("Sceno");
+	Type.Footprint = 16;
+	FScenoFixtureRepo Fixtures(Database);
+	if (!TestTrue(TEXT("type cree"), Fixtures.UpsertType(Type)))
+	{
+		Database.Close();
+		IFileManager::Get().DeleteDirectory(*Directory, false, true);
+		return false;
+	}
+
+	FScenoViewportClient Client;
+	Client.SetViewportSize(FVector2D(1280.0, 720.0));
+	Client.SetDatabase(&Database, Project.Id, nullptr);
+	Client.SetCamera(ScenoViewport::MakeDefault());
+	Client.SetPlacementTypeId(TEXT("type.snap"));
+	Client.SetGridSnapStepCm(50.0f);
+	Client.SetSnapToleranceCm(30.0f);
+
+	TestTrue(TEXT("grille visible par defaut"), Client.IsGridVisible());
+	Client.SetGridVisible(false);
+	TestFalse(TEXT("grille masquable"), Client.IsGridVisible());
+	Client.SetGridVisible(true);
+	TestEqual(TEXT("pas de snap impose"), Client.GetEffectiveGridStepCm(), 50.0f, 1e-4f);
+
+	TestTrue(TEXT("fixture 1 placee"), Client.PlaceFixture(FVector(200.0, 200.0, 0.0)));
+	TestTrue(TEXT("fixture 2 placee"), Client.PlaceFixture(FVector(400.0, 400.0, 0.0)));
+	TestEqual(TEXT("deux fixtures"), Client.GetFixtureCount(), 2);
+
+	// --- snap grille -------------------------------------------------------
+	FScenoSnapResult GridSnap = Client.SnapPosition(FVector(123.0, 47.0, 0.0));
+	TestTrue(TEXT("grille appliquee"), GridSnap.bGridSnapped);
+	TestEqual(TEXT("X arrondi au pas 50"), GridSnap.Position.X, 100.0, 1e-4);
+	TestEqual(TEXT("Y arrondi au pas 50"), GridSnap.Position.Y, 50.0, 1e-4);
+	TestFalse(TEXT("pas de snap fixture"), GridSnap.bFixtureSnapped);
+	TestEqual(TEXT("aucun guide"), GridSnap.Guides.Num(), 0);
+
+	// --- snap fixture et guides --------------------------------------------
+	FScenoSnapResult FixtureSnap = Client.SnapPosition(FVector(210.0, 190.0, 0.0));
+	TestTrue(TEXT("fixture alignee"), FixtureSnap.bFixtureSnapped);
+	TestEqual(TEXT("X aligne sur la fixture"), FixtureSnap.Position.X, 200.0, 1e-4);
+	TestEqual(TEXT("Y aligne sur la fixture"), FixtureSnap.Position.Y, 200.0, 1e-4);
+	TestEqual(TEXT("deux guides"), FixtureSnap.Guides.Num(), 2);
+
+	FScenoSnapResult Ignored = Client.SnapPosition(FVector(210.0, 190.0, 0.0), 0);
+	TestFalse(TEXT("fixture ignoree"), Ignored.bFixtureSnapped);
+	TestEqual(TEXT("aucun guide si ignoree"), Ignored.Guides.Num(), 0);
+
+	// --- desactivation ------------------------------------------------------
+	Client.SetSnapToFixtures(false);
+	FScenoSnapResult NoFixtureSnap = Client.SnapPosition(FVector(210.0, 190.0, 0.0));
+	TestFalse(TEXT("snap fixture desactive"), NoFixtureSnap.bFixtureSnapped);
+	Client.SetSnapEnabled(false);
+	FScenoSnapResult Disabled = Client.SnapPosition(FVector(123.0, 47.0, 0.0));
+	TestFalse(TEXT("snap desactive"), Disabled.bGridSnapped);
+	TestEqual(TEXT("position inchangee"), Disabled.Position.X, 123.0, 1e-4);
+	Client.SetSnapEnabled(true);
+	Client.SetSnapToFixtures(true);
+
+	// --- placement snappe ---------------------------------------------------
+	TestTrue(TEXT("placement snappe"), Client.PlaceFixture(FVector(123.0, 47.0, 0.0)));
+	TestEqual(TEXT("trois fixtures"), Client.GetFixtureCount(), 3);
+	bool bFoundSnapped = false;
+	for (const FScenoViewportFixture& Placed : Client.GetFixtures())
+	{
+		if (Placed.Position.Equals(FVector(100.0, 50.0, 0.0), 0.001))
+		{
+			bFoundSnapped = true;
+		}
+	}
+	TestTrue(TEXT("fixture posee sur la grille"), bFoundSnapped);
+
+	// Un placement proche d'une fixture existante produit des guides.
+	TestTrue(TEXT("placement aligne"), Client.PlaceFixture(FVector(120.0, 60.0, 0.0)));
+	TestTrue(TEXT("guides affiches"), Client.GetSnapGuides().Num() >= 1);
+	Client.ClearSnapGuides();
+	TestEqual(TEXT("guides effaces"), Client.GetSnapGuides().Num(), 0);
+
+	// --- deplacement snappe ------------------------------------------------
+	int32 MoveIndex = -1;
+	for (int32 Index = 0; Index < Client.GetFixtures().Num(); ++Index)
+	{
+		if (Client.GetFixtures()[Index].Position.Equals(FVector(200.0, 200.0, 0.0), 0.001))
+		{
+			MoveIndex = Index;
+			break;
+		}
+	}
+	TestTrue(TEXT("fixture a deplacer trouvee"), MoveIndex >= 0);
+	if (MoveIndex >= 0)
+	{
+		Client.SelectFixture(MoveIndex);
+		TestTrue(TEXT("deplacement snappe"), Client.MoveSelected(FVector(30.0, 0.0, 0.0)));
+		const FScenoViewportFixture& Moved = Client.GetFixtures()[Client.GetSelectedFixtureIndex()];
+		TestEqual(TEXT("X deplace au pas 50"), Moved.Position.X, 250.0, 1e-4);
+		TestEqual(TEXT("Y inchange"), Moved.Position.Y, 200.0, 1e-4);
+	}
+
+	Database.Close();
+	IFileManager::Get().DeleteDirectory(*Directory, false, true);
+	return true;
+}
+
 #endif

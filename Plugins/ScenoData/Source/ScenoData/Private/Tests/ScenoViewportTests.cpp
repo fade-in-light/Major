@@ -11,6 +11,7 @@
 #include "Repo/ScenoProjectRepo.h"
 #include "Repo/ScenoViewportCameraRepo.h"
 #include "Scene/ScenoViewportModel.h"
+#include "Scene/ScenoViewportGrid.h"
 
 namespace
 {
@@ -164,6 +165,12 @@ bool FScenoViewportNavigationTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("de pres : 1 cm"), static_cast<float>(ScenoViewport::GridStepCm(100.0)), 1.0f, 1e-4f);
 	TestEqual(TEXT("seuil 2000"), static_cast<float>(ScenoViewport::GridStepCm(2000.0)), 100.0f, 1e-4f);
 	TestEqual(TEXT("seuil 200"), static_cast<float>(ScenoViewport::GridStepCm(200.0)), 10.0f, 1e-4f);
+
+	// Un pas impose garde la grille et le snap sur la meme valeur.
+	const FScenoGrid FixedGrid = ScenoViewport::BuildGrid(Default, FVector2D(1280.0, 720.0),
+		ScenoViewport::DefaultFov, 4, 50.0);
+	TestEqual(TEXT("pas impose 50 cm"), static_cast<float>(FixedGrid.StepCm), 50.0f, 1e-4f);
+	TestEqual(TEXT("lignes imposees"), FixedGrid.LineCount, 18);
 
 	// --- assainissement -----------------------------------------------------
 	FScenoViewportCamera Broken;

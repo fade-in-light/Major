@@ -77,15 +77,16 @@ bool ScenoViewport::ProjectToScreen(const FScenoViewportCamera& Camera, const FV
 }
 
 FScenoGrid ScenoViewport::BuildGrid(const FScenoViewportCamera& Camera,
-	const FVector2D& ViewportSize, double Fov, int32 HalfLines)
+	const FVector2D& ViewportSize, double Fov, int32 HalfLines, double StepOverrideCm)
 {
 	FScenoGrid Grid;
-	Grid.StepCm = GridStepCm(Camera.Distance);
+	Grid.StepCm = StepOverrideCm > 0.0 ? StepOverrideCm : GridStepCm(Camera.Distance);
 
 	// Un pas de 10 cm vu de 12 m ne fait que quelques pixels : les lignes se chevauchent et la
 	// grille devient une moire. On monte d'un cran (10 cm -> 1 m -> 10 m) tant que le pas ne
-	// couvre pas 8 px a la distance de la cible.
-	if (ViewportSize.X > 0.0 && ViewportSize.Y > 0.0)
+	// couvre pas 8 px a la distance de la cible. Un pas impose par l'utilisateur n'est pas
+	// reajuste : la grille et le snap doivent rester sur la meme valeur.
+	if (StepOverrideCm <= 0.0 && ViewportSize.X > 0.0 && ViewportSize.Y > 0.0)
 	{
 		const double PixelsPerCm = Camera.bOrtho
 			? ViewportSize.X / FMath::Max(Camera.OrthoWidth, 1.0)
