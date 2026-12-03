@@ -26,6 +26,12 @@ struct SCENOVIEWPORT_API FScenoViewportFixture
 	FRotator Rotation = FRotator::ZeroRotator;
 	FLinearColor Color = FLinearColor::White;
 	float SizeCm = 20.0f;
+	/** Dimensions reelles du type, en cm ; 0 = repli sur SizeCm (T7). */
+	float WidthCm = 0.0f;
+	float DepthCm = 0.0f;
+	float HeightCm = 0.0f;
+	/** Nom lisible pour l'etiquette 3D (nom du type, ou identifiant court). */
+	FString Label;
 	FString TypeId;
 	/** Patch DMX de la fixture, pour la fiche detaillee de l'inspecteur (T3). */
 	int32 Universe = 1;
@@ -66,7 +72,7 @@ struct SCENOVIEWPORT_API FScenoSnapResult
 };
 
 /**
- * Client de viewport runtime (E17) : camera orbitale, grille metrique, entrees.
+ * Client de viewport runtime (E17) : camera orbitale, grille metrique, volumes 3D (T7), entrees.
  *
  * Heritage de `FViewportClient` et non de `FEditorViewportClient` : ce dernier vit dans un
  * module editeur et n'existe pas dans un build de jeu. Tout ce que ce client dessine lui-meme
@@ -206,6 +212,20 @@ public:
 	const TArray<FScenoSnapGuide>& GetSnapGuides() const { return SnapGuides; }
 	void ClearSnapGuides();
 
+	// --- previsualisation 3D (T7) -----------------------------------------
+	/** Volumes filaires des fixtures, actives par defaut. */
+	void SetPreview3DEnabled(bool bEnabled) { bPreview3DEnabled = bEnabled; }
+	bool IsPreview3DEnabled() const { return bPreview3DEnabled; }
+	/** Marqueurs 2D au sol, actives par defaut. */
+	void SetFixtureMarkersVisible(bool bVisible) { bFixtureMarkersVisible = bVisible; }
+	bool AreFixtureMarkersVisible() const { return bFixtureMarkersVisible; }
+	void SetCablesVisible(bool bVisible) { bCablesVisible = bVisible; }
+	bool AreCablesVisible() const { return bCablesVisible; }
+	void SetLabelsVisible(bool bVisible) { bLabelsVisible = bVisible; }
+	bool AreLabelsVisible() const { return bLabelsVisible; }
+	/** Cadre la fixture selectionnee : cible sur son volume, distance adaptee. */
+	bool FocusSelection();
+
 	// --- historique d'edition (T1) ----------------------------------------
 	/** Annule la derniere action d'edition (placement, duplication, rotation, deplacement, suppression). */
 	bool Undo();
@@ -248,6 +268,10 @@ public:
 	int32 GetLastFixtureCount() const { return LastFixtureCount; }
 	/** Dernier nombre de cables dessines. */
 	int32 GetLastCableCount() const { return LastCableCount; }
+	/** Dernier nombre de volumes 3D dessines (T7). */
+	int32 GetLastVolumeCount() const { return LastVolumeCount; }
+	/** Duree du dernier rendu des volumes, en millisecondes (T7). */
+	double GetLastPreviewMs() const { return LastPreviewMs; }
 
 	/** Cadence mesuree depuis la creation du client (critere « 60 fps » de E17). */
 	const FScenoFrameStats& GetFrameStats() const { return FrameStats; }
@@ -277,11 +301,17 @@ private:
 	int32 LastGridSegments = 0;
 	int32 LastFixtureCount = 0;
 	int32 LastCableCount = 0;
+	int32 LastVolumeCount = 0;
+	double LastPreviewMs = 0.0;
 	double LastGridStepCm = 0.0;
 	FScenoFrameStats FrameStats;
 
 	/** Reglages de grille/snap (T2). */
 	bool bGridVisible = true;
+	bool bPreview3DEnabled = true;
+	bool bFixtureMarkersVisible = true;
+	bool bCablesVisible = true;
+	bool bLabelsVisible = false;
 	bool bSnapEnabled = true;
 	bool bSnapToGrid = true;
 	bool bSnapToFixtures = true;

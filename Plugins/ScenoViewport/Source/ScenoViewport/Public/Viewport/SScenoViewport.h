@@ -13,9 +13,9 @@ class SViewport;
  * Hote Slate du viewport (E17) : une `SViewport` qui detient un `FSceneViewport` et le client
  * runtime `FScenoViewportClient`.
  *
- * Le widget reste mince : il transmet souris et clavier au client et ne connait ni la camera ni
- * la grille. Tout ce qui est verifiable (projection, grille, gestes) est dans ScenoData, donc
- * testable sans fenetre.
+ * Le widget reste mince : il transmet souris et clavier au client et n'implemente que le
+ * panneau d'affichage 3D (T7). Tout ce qui est verifiable (projection, volumes, gestes) est
+ * dans ScenoData et le client, donc testable sans fenetre.
  */
 class SCENOVIEWPORT_API SScenoViewport : public SCompoundWidget
 {

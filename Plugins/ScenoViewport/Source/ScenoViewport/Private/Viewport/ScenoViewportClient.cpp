@@ -13,6 +13,7 @@
 #include "Patch/ScenoPatchAllocator.h"
 #include "Scene/ScenoCableCommands.h"
 #include "Scene/ScenoCabling.h"
+#include "Scene/ScenoPreview3D.h"
 #include "Binding/ScenoChangeBus.h"
 #include "Binding/ScenoUndoStack.h"
 #include "Db/ScenoDatabase.h"
@@ -220,6 +221,29 @@ void FScenoViewportClient::SetCables(const TArray<FScenoViewportCable>& InCables
 	ClearHistory();
 }
 
+bool FScenoViewportClient::FocusSelection()
+{
+	if (!Fixtures.IsValidIndex(SelectedFixtureIndex))
+	{
+		return false;
+	}
+
+	const FScenoViewportFixture& Fixture = Fixtures[SelectedFixtureIndex];
+	const FScenoPreviewBox Box = ScenoPreview::MakeBox(Fixture.Position, Fixture.Rotation,
+		Fixture.WidthCm, Fixture.DepthCm, Fixture.HeightCm, Fixture.SizeCm);
+	Camera.Target = Box.Center;
+	Camera.Distance = ScenoPreview::SuggestFocusDistance(Box);
+	if (Camera.bOrtho)
+	{
+		Camera.OrthoWidth = ScenoViewport::OrthoWidthFor(Camera.Distance);
+	}
+	NormalizeCamera();
+	LastActionMessage = Fixture.Label.IsEmpty()
+		? FString(TEXT("Cadrage sur la fixture selectionnee."))
+		: FString::Printf(TEXT("Cadrage sur %s."), *Fixture.Label);
+	return true;
+}
+
 void FScenoViewportClient::GenerateDemoScene(int32 FixtureCount, double SpacingCm)
 {
 	Fixtures.Empty();
@@ -242,6 +266,10 @@ void FScenoViewportClient::GenerateDemoScene(int32 FixtureCount, double SpacingC
 		const float Hue = (float)(X + Y) / (float)(Side * 2);
 		F.Color = FLinearColor::MakeFromHSV8((uint8)(Hue * 255.0f), 200, 230);
 		F.SizeCm = 15.0f;
+		F.WidthCm = 30.0f;
+		F.DepthCm = 30.0f;
+		F.HeightCm = 40.0f;
+		F.Label = FString::Printf(TEXT("F%d"), i + 1);
 		Fixtures.Add(F);
 		Indices.Add(i);
 	}
@@ -360,6 +388,10 @@ void FScenoViewportClient::LoadScene()
 		{
 			VF.Footprint = ScenoTypeModes::ResolveFootprint(Type.ModesJson, DbFixtures[i].DmxMode,
 				Type.Footprint);
+			VF.WidthCm = static_cast<float>(Type.WidthCm);
+			VF.DepthCm = static_cast<float>(Type.DepthCm);
+			VF.HeightCm = static_cast<float>(Type.HeightCm);
+			VF.Label = Type.Name.IsEmpty() ? Type.Id : Type.Name;
 		}
 		if (VF.Footprint <= 0)
 		{
@@ -382,6 +414,10 @@ void FScenoViewportClient::LoadScene()
 
 		VF.Color = ParsedColor;
 		VF.SizeCm = ParsedSize;
+		if (VF.Label.IsEmpty())
+		{
+			VF.Label = DbFixtures[i].Id.Left(8);
+		}
 		ViewportFixtures.Add(VF);
 		FixtureIndexById.Add(DbFixtures[i].Id, i);
 	}
@@ -1554,6 +1590,19 @@ bool FScenoViewportClient::OnKeyDown(const FString& KeyName)
 	}
 	if (KeyIs(Key, TEXT("g"))) { return DuplicateSelected(); }
 	if (KeyIs(Key, TEXT("r"))) { return RotateSelected(15.0f); }
+	if (KeyIs(Key, TEXT("f"))) { return FocusSelection(); }
+	if (KeyIs(Key, TEXT("p")))
+	{
+		bPreview3DEnabled = !bPreview3DEnabled;
+		LastActionMessage = bPreview3DEnabled ? TEXT("Volumes 3D affiches.") : TEXT("Volumes 3D masques.");
+		return true;
+	}
+	if (KeyIs(Key, TEXT("l")))
+	{
+		bLabelsVisible = !bLabelsVisible;
+		LastActionMessage = bLabelsVisible ? TEXT("Etiquettes affichees.") : TEXT("Etiquettes masquees.");
+		return true;
+	}
 	if (KeyIs(Key, TEXT("left"))) { return RotateSelected(-5.0f); }
 	if (KeyIs(Key, TEXT("right"))) { return RotateSelected(5.0f); }
 	if (KeyIs(Key, TEXT("delete"))) { return DeleteSelected(); }
@@ -1593,6 +1642,12 @@ static TAutoConsoleVariable<int32> CVarScenoViewportDrawGrid(
 	TEXT("ScenoViewport.DrawGrid"),
 	1,
 	TEXT("0 = ne dessine pas la grille (pour isoler le goulot de rendu). 1 = dessin normal."),
+	ECVF_Default);
+
+static TAutoConsoleVariable<int32> CVarScenoViewportDrawVolumes(
+	TEXT("ScenoViewport.DrawVolumes"),
+	1,
+	TEXT("0 = masque les volumes 3D des fixtures (T7). 1 = dessin normal."),
 	ECVF_Default);
 
 void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
@@ -1668,21 +1723,24 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 
 	// --- Cables (E18) : lignes entre fixtures -----------------------------
 	int32 DrawnCables = 0;
-	for (int32 CableIndex = 0; CableIndex < Cables.Num(); ++CableIndex)
+	if (bCablesVisible)
 	{
-		const FScenoViewportCable& Cable = Cables[CableIndex];
-		FVector2D StartScreen, EndScreen;
-		double StartDepth, EndDepth;
-		if (ScenoViewport::ProjectToScreen(Camera, Cable.Start, ViewportSize, ScenoViewport::DefaultFov, StartScreen, StartDepth)
-			&& ScenoViewport::ProjectToScreen(Camera, Cable.End, ViewportSize, ScenoViewport::DefaultFov, EndScreen, EndDepth)
-			&& StartDepth > ScenoViewport::NearClipCm && EndDepth > ScenoViewport::NearClipCm)
+		for (int32 CableIndex = 0; CableIndex < Cables.Num(); ++CableIndex)
 		{
-			FCanvasLineItem Item(StartScreen, EndScreen);
-			Item.SetColor(CableIndex == SelectedCableIndex
-				? FLinearColor(1.0f, 0.95f, 0.25f, 1.0f) : Cable.Color);
-			Item.LineThickness = CableIndex == SelectedCableIndex ? 3.0f : 1.0f;
-			Canvas->DrawItem(Item);
-			++DrawnCables;
+			const FScenoViewportCable& Cable = Cables[CableIndex];
+			FVector2D StartScreen, EndScreen;
+			double StartDepth, EndDepth;
+			if (ScenoViewport::ProjectToScreen(Camera, Cable.Start, ViewportSize, ScenoViewport::DefaultFov, StartScreen, StartDepth)
+				&& ScenoViewport::ProjectToScreen(Camera, Cable.End, ViewportSize, ScenoViewport::DefaultFov, EndScreen, EndDepth)
+				&& StartDepth > ScenoViewport::NearClipCm && EndDepth > ScenoViewport::NearClipCm)
+			{
+				FCanvasLineItem Item(StartScreen, EndScreen);
+				Item.SetColor(CableIndex == SelectedCableIndex
+					? FLinearColor(1.0f, 0.95f, 0.25f, 1.0f) : Cable.Color);
+				Item.LineThickness = CableIndex == SelectedCableIndex ? 3.0f : 1.0f;
+				Canvas->DrawItem(Item);
+				++DrawnCables;
+			}
 		}
 	}
 
@@ -1709,10 +1767,99 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 		}
 	}
 
+	// --- Volumes 3D des fixtures (T7) : boites orientees, triees en profondeur -----
+	const double TPreviewStart = FPlatformTime::Seconds();
+	LastVolumeCount = 0;
+	if (bPreview3DEnabled && CVarScenoViewportDrawVolumes.GetValueOnGameThread() != 0)
+	{
+		struct FPreviewDrawItem
+		{
+			FScenoPreviewProjectedBox Projected;
+			FLinearColor Color = FLinearColor::White;
+			FString Label;
+			double Distance = 0.0;
+			bool bSelected = false;
+		};
+
+		TArray<FPreviewDrawItem> Items;
+		Items.Reserve(Fixtures.Num());
+		for (int32 FixtureIndex = 0; FixtureIndex < Fixtures.Num(); ++FixtureIndex)
+		{
+			const FScenoViewportFixture& Fixture = Fixtures[FixtureIndex];
+			const FScenoPreviewBox Box = ScenoPreview::MakeBox(Fixture.Position, Fixture.Rotation,
+				Fixture.WidthCm, Fixture.DepthCm, Fixture.HeightCm, Fixture.SizeCm);
+			FPreviewDrawItem Item;
+			if (!ScenoPreview::ProjectBox(Camera, ViewportSize, ScenoViewport::DefaultFov, Box, Item.Projected))
+			{
+				continue;
+			}
+			Item.Color = Fixture.Color;
+			Item.Label = Fixture.Label;
+			Item.Distance = Item.Projected.CenterDistance;
+			Item.bSelected = FixtureIndex == SelectedFixtureIndex;
+			Items.Add(MoveTemp(Item));
+		}
+
+		// Du plus loin au plus pres : les volumes proches recouvrent les lointains.
+		Items.Sort([](const FPreviewDrawItem& A, const FPreviewDrawItem& B)
+		{
+			return A.Distance > B.Distance;
+		});
+
+		TArray<TPair<FVector2D, TPair<FString, FLinearColor>>> Labels;
+		Labels.Reserve(bLabelsVisible ? Items.Num() : 0);
+		const TArray<FIntPoint>& Edges = ScenoPreview::GetBoxEdges();
+		for (const FPreviewDrawItem& Item : Items)
+		{
+			const FLinearColor Base = Item.Color;
+			const FLinearColor EdgeColor = Item.bSelected
+				? FLinearColor(1.0f, 0.92f, 0.2f, 1.0f)
+				: FLinearColor(0.35f + Base.R * 0.65f, 0.35f + Base.G * 0.65f,
+					0.35f + Base.B * 0.65f, 0.95f);
+			bool bAnyEdge = false;
+			for (const FIntPoint& Edge : Edges)
+			{
+				if (!Item.Projected.Depths.IsValidIndex(Edge.X) || !Item.Projected.Depths.IsValidIndex(Edge.Y)
+					|| Item.Projected.Depths[Edge.X] <= ScenoViewport::NearClipCm
+					|| Item.Projected.Depths[Edge.Y] <= ScenoViewport::NearClipCm)
+				{
+					continue;
+				}
+				FCanvasLineItem Line(Item.Projected.Corners[Edge.X], Item.Projected.Corners[Edge.Y]);
+				Line.SetColor(EdgeColor);
+				Line.LineThickness = Item.bSelected ? 2.0f : 1.0f;
+				Canvas->DrawItem(Line);
+				bAnyEdge = true;
+			}
+			if (bAnyEdge)
+			{
+				++LastVolumeCount;
+				if (bLabelsVisible && !Item.Label.IsEmpty())
+				{
+					Labels.Add(TPair<FVector2D, TPair<FString, FLinearColor>>(
+						Item.Projected.CenterScreen, TPair<FString, FLinearColor>(Item.Label, EdgeColor)));
+				}
+			}
+		}
+
+		for (const TPair<FVector2D, TPair<FString, FLinearColor>>& Label : Labels)
+		{
+			FCanvasTextItem Item(Label.Key + FVector2D(6.0, -10.0), FText::FromString(Label.Value.Key),
+				GEngine->GetSmallFont(), Label.Value.Value);
+			Item.EnableShadow(FLinearColor(0.0f, 0.0f, 0.0f, 0.85f));
+			Canvas->DrawItem(Item);
+		}
+	}
+	LastPreviewMs = (FPlatformTime::Seconds() - TPreviewStart) * 1000.0;
+
 	// --- Fixtures (E18) : carres colores ----------------------------------
 	int32 DrawnFixtures = 0;
 	for (const FScenoViewportFixture& Fixture : Fixtures)
 	{
+		if (!bFixtureMarkersVisible)
+		{
+			break;
+		}
 		FVector2D Screen;
 		double Depth;
 		if (ScenoViewport::ProjectToScreen(Camera, Fixture.Position, ViewportSize, ScenoViewport::DefaultFov, Screen, Depth)
@@ -1948,11 +2095,12 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 	if (FrameStats.GetFrameCount() % 120 == 0)
 	{
 		UE_LOG(LogScenoViewport, Display,
-			TEXT("[ScenoViewport] %s · %d seg · %d fixt · %d cabl · %dx%d · timing: FrameStats %.3f ms, BuildGrid %.3f ms, Canvas %.3f ms, Total %.3f ms"),
-			*FrameStats.Describe(), LastGridSegments, LastFixtureCount, LastCableCount,
+			TEXT("[ScenoViewport] %s · %d seg · %d vol · %d fixt · %d cabl · %dx%d · timing: FrameStats %.3f ms, BuildGrid %.3f ms, Volumes %.3f ms, Canvas %.3f ms, Total %.3f ms"),
+			*FrameStats.Describe(), LastGridSegments, LastVolumeCount, LastFixtureCount, LastCableCount,
 			FMath::RoundToInt(ViewportSize.X), FMath::RoundToInt(ViewportSize.Y),
 			(TAfterFrameStats - TDrawStart) * 1000.0,
 			(TGridEnd - TGridStart) * 1000.0,
+			LastPreviewMs,
 			(TCanvasEnd - TCanvasStart) * 1000.0,
 			(TDrawEnd - TDrawStart) * 1000.0);
 	}

@@ -6,8 +6,16 @@
 
 #include "InputCoreTypes.h"
 #include "Slate/SceneViewport.h"
+#include "Styling/CoreStyle.h"
 #include "Viewport/ScenoViewportClient.h"
+#include "Widgets/Input/SButton.h"
+#include "Widgets/Input/SCheckBox.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SBox.h"
+#include "Widgets/SOverlay.h"
+#include "Widgets/SBoxPanel.h"
 #include "Widgets/SViewport.h"
+#include "Widgets/Text/STextBlock.h"
 
 void SScenoViewport::Construct(const FArguments& InArgs)
 {
@@ -17,7 +25,157 @@ void SScenoViewport::Construct(const FArguments& InArgs)
 
 	ChildSlot
 	[
-		SAssignNew(ViewportWidget, SViewport)
+		SNew(SOverlay)
+
+		+ SOverlay::Slot()
+		[
+			SAssignNew(ViewportWidget, SViewport)
+		]
+
+		// Panneau de la previsualisation 3D (T7) : options d'affichage et cadrage.
+		+ SOverlay::Slot()
+		.HAlign(HAlign_Right)
+		.VAlign(VAlign_Top)
+		.Padding(10.0f)
+		[
+			SNew(SBorder)
+			.BorderImage(FCoreStyle::Get().GetBrush(TEXT("WhiteBrush")))
+			.BorderBackgroundColor(FLinearColor(0.03f, 0.04f, 0.07f, 0.82f))
+			.Padding(8.0f)
+			[
+				SNew(SVerticalBox)
+
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 4.0f)
+				[
+					SNew(STextBlock)
+					.Text(FText::FromString(TEXT("Vue 3D")))
+					.ColorAndOpacity(FLinearColor(1.0f, 0.92f, 0.55f, 1.0f))
+				]
+
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(SCheckBox)
+					.IsChecked_Lambda([this]()
+					{
+						return Client.IsValid() && Client->IsPreview3DEnabled()
+							? ECheckBoxState::Checked : ECheckBoxState::Unchecked;
+					})
+					.OnCheckStateChanged_Lambda([this](ECheckBoxState State)
+					{
+						if (Client.IsValid())
+						{
+							Client->SetPreview3DEnabled(State == ECheckBoxState::Checked);
+						}
+					})
+					[
+						SNew(STextBlock).Text(FText::FromString(TEXT("Volumes")))
+					]
+				]
+
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(SCheckBox)
+					.IsChecked_Lambda([this]()
+					{
+						return Client.IsValid() && Client->AreFixtureMarkersVisible()
+							? ECheckBoxState::Checked : ECheckBoxState::Unchecked;
+					})
+					.OnCheckStateChanged_Lambda([this](ECheckBoxState State)
+					{
+						if (Client.IsValid())
+						{
+							Client->SetFixtureMarkersVisible(State == ECheckBoxState::Checked);
+						}
+					})
+					[
+						SNew(STextBlock).Text(FText::FromString(TEXT("Marqueurs")))
+					]
+				]
+
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(SCheckBox)
+					.IsChecked_Lambda([this]()
+					{
+						return Client.IsValid() && Client->AreCablesVisible()
+							? ECheckBoxState::Checked : ECheckBoxState::Unchecked;
+					})
+					.OnCheckStateChanged_Lambda([this](ECheckBoxState State)
+					{
+						if (Client.IsValid())
+						{
+							Client->SetCablesVisible(State == ECheckBoxState::Checked);
+						}
+					})
+					[
+						SNew(STextBlock).Text(FText::FromString(TEXT("Cables")))
+					]
+				]
+
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(SCheckBox)
+					.IsChecked_Lambda([this]()
+					{
+						return Client.IsValid() && Client->AreLabelsVisible()
+							? ECheckBoxState::Checked : ECheckBoxState::Unchecked;
+					})
+					.OnCheckStateChanged_Lambda([this](ECheckBoxState State)
+					{
+						if (Client.IsValid())
+						{
+							Client->SetLabelsVisible(State == ECheckBoxState::Checked);
+						}
+					})
+					[
+						SNew(STextBlock).Text(FText::FromString(TEXT("Etiquettes")))
+					]
+				]
+
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 5.0f, 0.0f, 0.0f)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth().Padding(0.0f, 0.0f, 4.0f, 0.0f)
+					[
+						SNew(SButton)
+						.OnClicked_Lambda([this]()
+						{
+							if (Client.IsValid())
+							{
+								Client->FocusSelection();
+							}
+							return FReply::Handled();
+						})
+						[
+							SNew(STextBlock).Text(FText::FromString(TEXT("Cadrer")))
+						]
+					]
+					+ SHorizontalBox::Slot().AutoWidth()
+					[
+						SNew(SButton)
+						.OnClicked_Lambda([this]()
+						{
+							if (Client.IsValid())
+							{
+								Client->SetCamera(ScenoViewport::MakeDefault());
+							}
+							return FReply::Handled();
+						})
+						[
+							SNew(STextBlock).Text(FText::FromString(TEXT("Recentrer")))
+						]
+					]
+				]
+
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 5.0f, 0.0f, 0.0f)
+				[
+					SNew(STextBlock)
+					.Text(FText::FromString(TEXT("Orbite : clic gauche · Pan : clic milieu · Zoom : molette\nP volumes · L etiquettes · F cadrer")))
+					.ColorAndOpacity(FLinearColor(0.65f, 0.70f, 0.78f, 1.0f))
+					.AutoWrapText(true)
+				]
+			]
+		]
 	];
 
 	// Le SceneViewport a besoin du widget qui l'affiche : il est donc cree apres la SViewport,

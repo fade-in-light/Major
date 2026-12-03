@@ -53,7 +53,7 @@ namespace
 		}
 
 		GScenoViewportWindow = SNew(SWindow)
-			.Title(FText::FromString(TEXT("ScenoSuite - Viewport (E17)")))
+			.Title(FText::FromString(TEXT("ScenoSuite - Viewport 3D (T7)")))
 			.ClientSize(FVector2D(1280.0, 720.0))
 			.SizingRule(ESizingRule::UserSized)
 			.SupportsMinimize(true)
@@ -168,9 +168,10 @@ namespace
 			return;
 		}
 
-		UE_LOG(LogTemp, Display, TEXT("[ScenoProof] %s : %s · %d seg · %d fixt · %d cabl · %dx%d"),
+		UE_LOG(LogTemp, Display, TEXT("[ScenoProof] %s : %s · %d seg · %d vol · %d fixt · %d cabl · %.3f ms 3D · %dx%d"),
 			When, *Client->GetFrameStats().Describe(), Client->GetLastGridSegments(),
-			Client->GetLastFixtureCount(), Client->GetLastCableCount(),
+			Client->GetLastVolumeCount(), Client->GetLastFixtureCount(), Client->GetLastCableCount(),
+			Client->GetLastPreviewMs(),
 			FMath::RoundToInt(Client->GetViewportSize().X), FMath::RoundToInt(Client->GetViewportSize().Y));
 	}
 

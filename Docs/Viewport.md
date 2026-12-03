@@ -27,7 +27,7 @@ Activé dans `ScenoSuite.uproject`, donc présent en build de jeu comme en édit
 | Élément | Rôle |
 |---|---|
 | `ScenoViewport` (`ScenoData`) | caméra orbitale, projection, grille, gestes — tout est calculé ici, sans rendu |
-| `FScenoViewportClient` | `FViewportClient` runtime : dessine la grille, reçoit souris/clavier, pilote le vol libre |
+| `FScenoViewportClient` | `FViewportClient` runtime : dessine la grille, les volumes de fixtures (T7), reçoit souris/clavier, pilote le vol libre |
 | `SScenoViewport` | `SCompoundWidget` qui détient une `SViewport` et son `FSceneViewport` |
 | `ScenoViewport.Open` / `.Close` | commandes console pour ouvrir/fermer la fenêtre |
 | `-ScenoViewportWindow` | option de ligne de commande : ouvre la fenêtre au démarrage |
@@ -76,7 +76,7 @@ La question « la fenêtre peut-elle s'afficher ici ? » a une réponse **oui**,
 1. L'éditeur complet a été lancé : fenêtre titrée `ScenoSuite - Unreal Editor`, 1936 × 1048,
    viewport 3D rendu (ciel, grille, acteurs). Capture : `Saved/Screenshots/editor-window.png`.
 2. `UnrealEditor.exe ... -ScenoViewportWindow` ouvre une seconde fenêtre titrée
-   `ScenoSuite - Viewport (E17)`, 1286 × 760, qui affiche la grille métrique en perspective.
+   `ScenoSuite - Viewport 3D (T7)`, 1286 × 760, qui affiche la grille métrique en perspective.
    Capture : `Saved/Screenshots/viewport-window.png`.
 
 Ce qui a été **vu** : la fenêtre, son titre, la grille projetée en perspective (pas de 1 m,
@@ -86,10 +86,10 @@ une interaction réelle, et aucune mesure de fps n'a été prise.
 
 ## 5. Limites
 
-- **Aucune géométrie de scène** : le viewport ne dessine que la grille. Aucun acteur, aucune
-  fixture, aucun câble — le rendu de la scène viendra avec E18 et suivantes.
-- **Pas de profondeur** : la grille est tracée en 2D après projection ; elle ne s'occulte pas
-  derrière un objet (il n'y a pas encore d'objet).
+- **Géométrie filaire** : les volumes de fixtures sont des boîtes projetées, sans faces opaques.
+  Voir [`Preview3D.md`](Preview3D.md) pour le modèle, les options et les limites de T7.
+- **Pas d'occlusion** : grille, câbles et arêtes sont tracés en 2D après projection ; seuls les
+  volumes sont triés en profondeur, sans masquage entre objets.
 - **Pas de picking** : cliquer ne sélectionne rien (E18).
 - **Pas de mesure de fps** : les « 60 fps sur 300 fixtures » du plan restent non mesurés ;
   aucune sonde de performance n'a été exécutée.

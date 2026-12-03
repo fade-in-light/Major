@@ -861,6 +861,11 @@ bool FScenoViewportMetadataTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("univers charge"), LoadedFixture.Universe, 2);
 		TestEqual(TEXT("adresse chargee"), LoadedFixture.Address, 101);
 		TestEqual(TEXT("mode DMX charge"), LoadedFixture.DmxMode, FString(TEXT("Basic")));
+		// T7 : le volume 3D reprend les dimensions et le nom du type.
+		TestEqual(TEXT("largeur du volume"), static_cast<float>(LoadedFixture.WidthCm), 32.0f, 1e-3f);
+		TestEqual(TEXT("profondeur du volume"), static_cast<float>(LoadedFixture.DepthCm), 28.0f, 1e-3f);
+		TestEqual(TEXT("hauteur du volume"), static_cast<float>(LoadedFixture.HeightCm), 61.0f, 1e-3f);
+		TestEqual(TEXT("etiquette du volume"), LoadedFixture.Label, FString(TEXT("Profile 250")));
 	}
 
 	TestFalse(TEXT("aucune fiche sans selection"), Client.GetSelectedFixtureType(Type));
