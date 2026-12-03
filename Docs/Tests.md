@@ -3,7 +3,7 @@
 Étape **T14** de [`App2.md`](../App2.md). La suite `Sceno` couvre l'éditeur sans fenêtre : elle
 s'exécute en ligne de commande, sans RHI, et sert de garde-fou à chaque tâche livrée.
 
-**189 tests, 0 échec** sur l'état actuel.
+**191 tests, 0 échec** sur l'état actuel.
 
 ---
 
@@ -52,6 +52,7 @@ Les noms sont les chemins d'automation réels (`Sceno.…`).
 | Données et projet | `Data.Repo.Crud`, `Data.Schema.Versioning`, `Data.Migrate.PreservesData`, `Data.Units.*`, `Data.Transaction.Rollback`, `Data.Corrupt.Rejected`, `Data.ChangeSet.UndoImport`, `Data.ProjectFile.RoundTrip`, `Project.New`, `Project.Lock`, `Project.LockIntegration`, `Project.Recents`, `Project.RoundTrip50`, `Project.WriteFailure`, `Project.OpenInvalid` |
 | Scène, calques, sélection | `Scene.Actor`, `Scene.ActorState`, `Scene.Commands`, `Scene.Groups`, `Scene.Layers`, `Scene.Octree.Query`, `Scene.EntityRegistry.Lifecycle`, `Selection.Model`, `Undo.Service`, `Units.RoundTrip`, `Units.Vectors` |
 | Viewport | `Viewport.Client`, `Viewport.Camera`, `Viewport.Navigation`, `Viewport.Projection`, `Viewport.Grid`, `Viewport.Snap`, `Viewport.Scene`, `Viewport.Color`, `Viewport.Metadata`, `Viewport.Preview3D`, `Preview3D`, `Viewport.FrameStats`, `Viewport.Input`, `Perf.ViewportVolumes` |
+| Matériel et vue 3D | `Gear.Mesh`, `Gear.Render` |
 | Interactions d'édition (T1, T2, T14) | `Viewport.UndoRedo`, `Viewport.MoveShortcut`, `Viewport.Shortcuts`, `Viewport.ClickSelection`, `Viewport.Cabling`, `Viewport.Room`, `Viewport.RoomLimits` |
 | Menu de placement (T13, T14) | `Placement.Menu`, `Placement.Layout`, `Placement.Clicks` |
 | Câbles, DMX, alimentation | `Cabling.Chains`, `Cabling.Commands`, `Cabling.Labels`, `Patch.Allocator`, `Patch.AutoPatch`, `Patch.ModeFootprint`, `Power.Model`, `Power.Commands` |
@@ -99,6 +100,6 @@ une ligne cliquable ne peut pas dériver de la ligne affichée sans faire échou
 |---|---|
 | Build éditeur | exit 0 |
 | Build Game | exit 0 |
-| Suite `Sceno` | **189 tests**, 0 échec |
+| Suite `Sceno` | **191 tests**, 0 échec |
 | Nouveaux tests | `Sceno.Placement.Layout`, `Sceno.Placement.Clicks`, `Sceno.Viewport.ClickSelection`, `Sceno.Viewport.Shortcuts` : Success |
 | Migration 011 | ajoutée aux `RuntimeDependencies` de `ScenoData.Build.cs` (elle manquait entre 010 et 012) |

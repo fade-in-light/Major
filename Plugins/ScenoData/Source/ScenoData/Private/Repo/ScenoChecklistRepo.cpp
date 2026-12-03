@@ -7,7 +7,7 @@
 
 namespace
 {
-	int64 ReadInt64(const FSQLitePreparedStatement& Statement, const TCHAR* Column)
+	int64 ReadChecklistInt64(const FSQLitePreparedStatement& Statement, const TCHAR* Column)
 	{
 		int64 Value = 0;
 		Statement.GetColumnValueByName(Column, Value);
@@ -21,8 +21,8 @@ namespace
 		OutRun.Revision = ScenoRepo::ReadInt(Statement, TEXT("revision"));
 		OutRun.Title = ScenoRepo::ReadString(Statement, TEXT("title"));
 		OutRun.Author = ScenoRepo::ReadString(Statement, TEXT("author"));
-		OutRun.CreatedAt = ReadInt64(Statement, TEXT("created_at"));
-		OutRun.SealedAt = ReadInt64(Statement, TEXT("sealed_at"));
+		OutRun.CreatedAt = ReadChecklistInt64(Statement, TEXT("created_at"));
+		OutRun.SealedAt = ReadChecklistInt64(Statement, TEXT("sealed_at"));
 		OutRun.SealedBy = ScenoRepo::ReadString(Statement, TEXT("sealed_by"));
 		OutRun.Note = ScenoRepo::ReadString(Statement, TEXT("note"));
 	}
@@ -39,7 +39,7 @@ namespace
 			ScenoRepo::ReadInt(Statement, TEXT("state")));
 		OutItem.Note = ScenoRepo::ReadString(Statement, TEXT("note"));
 		OutItem.Author = ScenoRepo::ReadString(Statement, TEXT("author"));
-		OutItem.UpdatedAt = ReadInt64(Statement, TEXT("updated_at"));
+		OutItem.UpdatedAt = ReadChecklistInt64(Statement, TEXT("updated_at"));
 	}
 
 	bool WriteItem(FScenoDatabase& Database, const FString& RunId, FScenoChecklistItem& InOutItem,

@@ -8,6 +8,8 @@
 #include "Scene/ScenoViewportInput.h"
 #include "Scene/ScenoFrameStats.h"
 #include "Scene/ScenoPlacementMenu.h"
+#include "Scene/ScenoGearMesh.h"
+#include "Scene/ScenoGearRender.h"
 #include "Scene/ScenoPreview3D.h"
 #include "Scene/ScenoViewportModel.h"
 #include "Repo/ScenoDataTypes.h"
@@ -36,6 +38,8 @@ struct SCENOVIEWPORT_API FScenoViewportFixture
 	/** Nom lisible pour l'etiquette 3D (nom du type, ou identifiant court). */
 	FString Label;
 	FString TypeId;
+	/** Categorie de la fiche technique (`Moving head`, `PAR`...) : choisit le modele 3D. */
+	FString Category;
 	/** Patch DMX de la fixture, pour la fiche detaillee de l'inspecteur (T3). */
 	int32 Universe = 1;
 	int32 Address = 1;
@@ -155,6 +159,14 @@ public:
 	void SetCables(const TArray<FScenoViewportCable>& InCables);
 	/** Genere une scene de demonstration (N fixtures en grille + cables). */
 	void GenerateDemoScene(int32 FixtureCount, double SpacingCm);
+	/**
+	 * Mesh du materiel, mis en cache par famille, dimensions et niveau de detail.
+	 * Les fixtures partagent leurs types : la generation n'a lieu qu'une fois par type.
+	 */
+	const FScenoGearMesh& GetGearMesh(EScenoGearKind Kind, float WidthCm, float DepthCm,
+		float HeightCm, int32 Lod);
+	/** Triangles eclaires de la derniere image (0 = rien de visible). */
+	int32 GetGearTriangleCount() const { return GearTriangles.Num(); }
 	int32 GetFixtureCount() const { return Fixtures.Num(); }
 	/** Acces en lecture aux fixtures chargees (tests et diagnostic). */
 	const TArray<FScenoViewportFixture>& GetFixtures() const { return Fixtures; }
@@ -371,6 +383,10 @@ private:
 	TArray<FScenoViewportFixture> Fixtures;
 	/** Lot de volumes projete, reutilise a chaque image (T12) : aucune allocation par fixture. */
 	FScenoPreviewBatch VolumeBatch;
+	/** Triangles eclaires accumules pour l'image, tries du plus loin au plus pres. */
+	TArray<FScenoShadedTriangle> GearTriangles;
+	/** Meshes proceduraux par famille/dimensions/niveau de detail (cache). */
+	TMap<uint64, FScenoGearMesh> GearMeshCache;
 	TArray<FScenoViewportCable> Cables;
 
 	/** Salle active (T9). */

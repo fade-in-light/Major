@@ -3,6 +3,7 @@
 #include "Viewport/ScenoViewportClient.h"
 
 #include "CanvasItem.h"
+#include "RenderUtils.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "Engine/Canvas.h"
@@ -208,6 +209,33 @@ void FScenoViewportClient::SetCamera(const FScenoViewportCamera& InCamera)
 	NormalizeCamera();
 }
 
+const FScenoGearMesh& FScenoViewportClient::GetGearMesh(EScenoGearKind Kind, float WidthCm,
+	float DepthCm, float HeightCm, int32 Lod)
+{
+	// Dimensions quantifiees au centimetre : deux fixtures du meme type partagent le mesh.
+	const int32 Width = FMath::Clamp(FMath::RoundToInt(WidthCm), 1, 60000);
+	const int32 Depth = FMath::Clamp(FMath::RoundToInt(DepthCm), 1, 60000);
+	const int32 Height = FMath::Clamp(FMath::RoundToInt(HeightCm), 1, 60000);
+	const int32 Level = FMath::Clamp(Lod, 0, 3);
+	const uint64 Key = static_cast<uint64>(static_cast<uint8>(Kind))
+		| (static_cast<uint64>(Width) << 8)
+		| (static_cast<uint64>(Depth) << 24)
+		| (static_cast<uint64>(Height) << 40)
+		| (static_cast<uint64>(Level) << 56);
+	if (const FScenoGearMesh* Found = GearMeshCache.Find(Key))
+	{
+		return *Found;
+	}
+
+	FScenoGearOptions Options;
+	Options.Segments = Level <= 0 ? 12 : (Level == 1 ? 8 : 6);
+	Options.bDetail = Level <= 1;
+	// Au-dela du dernier palier, la boite suffit : la fixture tient en quelques pixels.
+	const EScenoGearKind Effective = Level >= 3 ? EScenoGearKind::Generic : Kind;
+	FScenoGearMesh Mesh = ScenoGear::MakeMesh(Effective, Width, Depth, Height, Options);
+	return GearMeshCache.Add(Key, MoveTemp(Mesh));
+}
+
 void FScenoViewportClient::SetFixtures(const TArray<FScenoViewportFixture>& InFixtures)
 {
 	Fixtures = InFixtures;
@@ -269,6 +297,10 @@ void FScenoViewportClient::GenerateDemoScene(int32 FixtureCount, double SpacingC
 		F.DepthCm = 30.0f;
 		F.HeightCm = 40.0f;
 		F.Label = FString::Printf(TEXT("F%d"), i + 1);
+		// Categories en rotation : la scene de demonstration montre toutes les familles.
+		static const TCHAR* const DemoCategories[] = { TEXT("Moving head"), TEXT("PAR"),
+			TEXT("Strobe"), TEXT("Wash bar"), TEXT("Profile") };
+		F.Category = DemoCategories[i % UE_ARRAY_COUNT(DemoCategories)];
 		Fixtures.Add(F);
 		Indices.Add(i);
 	}
@@ -425,6 +457,7 @@ void FScenoViewportClient::LoadScene()
 			VF.DepthCm = static_cast<float>(Type.DepthCm);
 			VF.HeightCm = static_cast<float>(Type.HeightCm);
 			VF.Label = Type.Name.IsEmpty() ? Type.Id : Type.Name;
+			VF.Category = Type.Category;
 		}
 		if (VF.Footprint <= 0)
 		{
@@ -2111,9 +2144,10 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 			VolumeBatch.AddBox(Fixture.Position, Fixture.Rotation, Fixture.WidthCm,
 				Fixture.DepthCm, Fixture.HeightCm, Fixture.SizeCm);
 		}
-		// Du plus loin au plus pres : les volumes proches recouvrent les lointains.
-		VolumeBatch.End();
-
+		// --- Vraie vue 3D : meshes eclaires a la place des aretes de boites ---------
+		// Les volumes ci-dessus ne servent plus qu'a l'ordre de dessin, a la distance (niveau
+		// de detail) et au contour de selection : ce qui est peint, ce sont des triangles.
+		GearTriangles.Reset();
 		TArray<TPair<FVector2D, TPair<FString, FLinearColor>>> Labels;
 		Labels.Reserve(bLabelsVisible ? VolumeBatch.DrawOrder.Num() : 0);
 		const TArray<FIntPoint>& Edges = ScenoPreview::GetBoxEdges();
@@ -2126,39 +2160,84 @@ void FScenoViewportClient::Draw(FViewport* InViewport, FCanvas* Canvas)
 			const FScenoViewportFixture& Fixture = Fixtures[BoxIndex];
 			const bool bSelected = BoxIndex == SelectedFixtureIndex;
 			const FLinearColor Base = Fixture.Color;
-			const FLinearColor EdgeColor = bSelected
-				? FLinearColor(1.0f, 0.92f, 0.2f, 1.0f)
-				: FLinearColor(0.35f + Base.R * 0.65f, 0.35f + Base.G * 0.65f,
-					0.35f + Base.B * 0.65f, 0.95f);
-			const int32 FirstCorner = BoxIndex * ScenoPreview::BoxCornerCount;
-			bool bAnyEdge = false;
-			for (const FIntPoint& Edge : Edges)
+			const FLinearColor EdgeColor = FLinearColor(1.0f, 0.92f, 0.2f, 1.0f);
+
+			// Niveau de detail : plein pres, allege au loin, boite au-dela. Une salle de 300
+			// fixtures reste ainsi dans le budget d'une image sans perdre sa silhouette.
+			const double Distance = VolumeBatch.CenterDistance.IsValidIndex(BoxIndex)
+				? VolumeBatch.CenterDistance[BoxIndex]
+				: FVector::Dist(Camera.Target, Fixture.Position);
+			int32 Lod = Distance < 600.0 ? 0 : (Distance < 1500.0 ? 1 : (Distance < 4500.0 ? 2 : 3));
+			if (Fixtures.Num() > 200 && Lod < 3)
 			{
-				const int32 CornerA = FirstCorner + Edge.X;
-				const int32 CornerB = FirstCorner + Edge.Y;
-				if (!VolumeBatch.CornerDepth.IsValidIndex(CornerA)
-					|| !VolumeBatch.CornerDepth.IsValidIndex(CornerB)
-					|| VolumeBatch.CornerDepth[CornerA] <= ScenoViewport::NearClipCm
-					|| VolumeBatch.CornerDepth[CornerB] <= ScenoViewport::NearClipCm)
-				{
-					continue;
-				}
-				FCanvasLineItem Line(VolumeBatch.CornerScreen[CornerA], VolumeBatch.CornerScreen[CornerB]);
-				Line.SetColor(EdgeColor);
-				Line.LineThickness = bSelected ? 2.0f : 1.0f;
-				Canvas->DrawItem(Line);
-				bAnyEdge = true;
+				++Lod;
 			}
-			if (bAnyEdge)
+			const EScenoGearKind Kind = ScenoGear::KindFromCategory(Fixture.Category, Fixture.Label);
+			const FScenoGearMesh& Mesh = GetGearMesh(Kind, Fixture.WidthCm, Fixture.DepthCm,
+				Fixture.HeightCm, Lod);
+			const FScenoGearRenderOptions GearOptions = ScenoGearRender::MakeOptions(Base, bSelected);
+			const int32 Added = ScenoGearRender::Build(Mesh, Fixture.Position, Fixture.Rotation,
+				FrameProjector, GearOptions, GearTriangles);
+			if (Added <= 0)
 			{
-				++LastVolumeCount;
-				if (bLabelsVisible && !Fixture.Label.IsEmpty())
+				continue;
+			}
+			++LastVolumeCount;
+
+			// Contour de selection : la teinte seule ne suffit pas sur un volume proche.
+			if (bSelected)
+			{
+				const int32 FirstCorner = BoxIndex * ScenoPreview::BoxCornerCount;
+				for (const FIntPoint& Edge : Edges)
 				{
-					Labels.Add(TPair<FVector2D, TPair<FString, FLinearColor>>(
-						VolumeBatch.CenterScreen[BoxIndex],
-						TPair<FString, FLinearColor>(Fixture.Label, EdgeColor)));
+					const int32 CornerA = FirstCorner + Edge.X;
+					const int32 CornerB = FirstCorner + Edge.Y;
+					if (!VolumeBatch.CornerDepth.IsValidIndex(CornerA)
+						|| !VolumeBatch.CornerDepth.IsValidIndex(CornerB)
+						|| VolumeBatch.CornerDepth[CornerA] <= ScenoViewport::NearClipCm
+						|| VolumeBatch.CornerDepth[CornerB] <= ScenoViewport::NearClipCm)
+					{
+						continue;
+					}
+					FCanvasLineItem Line(VolumeBatch.CornerScreen[CornerA],
+						VolumeBatch.CornerScreen[CornerB]);
+					Line.SetColor(EdgeColor);
+					Line.LineThickness = 2.0f;
+					Canvas->DrawItem(Line);
 				}
 			}
+
+			if (bLabelsVisible && !Fixture.Label.IsEmpty())
+			{
+				Labels.Add(TPair<FVector2D, TPair<FString, FLinearColor>>(
+					VolumeBatch.CenterScreen[BoxIndex],
+					TPair<FString, FLinearColor>(Fixture.Label, EdgeColor)));
+			}
+		}
+
+		// Un seul lot de triangles pour toute la scene : moins d'appels de dessin qu'une boite
+		// filaire par fixture, et l'ordre peintre est deja global.
+		if (GearTriangles.Num() > 0)
+		{
+			ScenoGearRender::SortBackToFront(GearTriangles);
+			TArray<FCanvasUVTri> CanvasTriangles;
+			CanvasTriangles.Reserve(GearTriangles.Num());
+			for (const FScenoShadedTriangle& Triangle : GearTriangles)
+			{
+				FCanvasUVTri& Item = CanvasTriangles.AddDefaulted_GetRef();
+				Item.V0_Pos = Triangle.A;
+				Item.V1_Pos = Triangle.B;
+				Item.V2_Pos = Triangle.C;
+				Item.V0_UV = FVector2D::ZeroVector;
+				Item.V1_UV = FVector2D::ZeroVector;
+				Item.V2_UV = FVector2D::ZeroVector;
+				Item.V0_Color = Triangle.Color;
+				Item.V1_Color = Triangle.Color;
+				Item.V2_Color = Triangle.Color;
+			}
+			FCanvasTriangleItem TriangleItem(CanvasTriangles, GWhiteTexture);
+			TriangleItem.BlendMode = SE_BLEND_Opaque;
+			Canvas->DrawItem(TriangleItem);
 		}
 
 		for (const TPair<FVector2D, TPair<FString, FLinearColor>>& Label : Labels)

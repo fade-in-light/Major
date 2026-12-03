@@ -99,7 +99,7 @@ ScenoLayoutExport::WriteChecklistPdf(Database, Run.Id, Path / TEXT("checklist.pd
 | `Sceno.Checklist.Persistence` | écriture/relue d'une révision, items et preuves, prochaine révision, mise à jour avant signature, refus d'écriture après signature, deuxième révision, `LoadLatest`, liste ordonnée |
 | `Sceno.Checklist.Pdf` | PDF signé (1 page, 6 items, état prêt, signataire, avertissement, A4), brouillon (non prêt, blocages, « Non signee »), checklist inconnue refusée sans fichier |
 | Rendu du PDF | page 1 rendue par pdfium et lue : titre, projet, révision, avertissement, état, signature, sections, preuves indentées, pied de page — sans chevauchement après correction de l'interligne |
-| Suite `Sceno` | **189 tests**, 0 échec |
+| Suite `Sceno` | **191 tests**, 0 échec |
 
 ## 7. Ce qui reste ouvert
 

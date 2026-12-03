@@ -25,6 +25,9 @@
 
 namespace
 {
+	/** Capture d'un widget Slate en PNG (defini plus bas, utilise par les preuves). */
+	bool SaveWidgetShot(const TSharedRef<SWidget>& Widget, const FString& Path);
+
 	/** Etat de la preuve automatisee (`-ScenoProof`) : captures et cadence, sans clic. */
 	double GScenoProofStart = 0.0;
 	bool GScenoProofViewportShot = false;
@@ -100,6 +103,68 @@ namespace
 				LabelClient->SetLabelsVisible(true);
 				UE_LOG(LogTemp, Display, TEXT("[ScenoProofLabels] %d fixtures, %d cables etiquetes"),
 					LabelClient->GetFixtureCount(), LabelCables.Num());
+			}
+		}
+
+		// Vue 3D : six familles de materiel cote a cote, capturees par `-ScenoProofGear`.
+		if (FParse::Param(FCommandLine::Get(), TEXT("ScenoProofGear")))
+		{
+			const TSharedRef<SScenoViewport> GearViewport =
+				StaticCastSharedRef<SScenoViewport>(GScenoViewportWindow->GetContent());
+			const TSharedPtr<FScenoViewportClient> GearClient = GearViewport->GetClient();
+			if (GearClient.IsValid())
+			{
+				TArray<FScenoViewportFixture> GearFixtures;
+				static const TCHAR* const GearCategories[] = { TEXT("Moving head"), TEXT("PAR"),
+					TEXT("Strobe"), TEXT("Wash bar"), TEXT("Profile"), TEXT("Moving head") };
+				static const TCHAR* const GearLabels[] = { TEXT("Lyre 1"), TEXT("PAR 2"),
+					TEXT("Strobe 3"), TEXT("Barre 4"), TEXT("Decoupe 5"), TEXT("Lyre 6") };
+				for (int32 Index = 0; Index < UE_ARRAY_COUNT(GearCategories); ++Index)
+				{
+					FScenoViewportFixture Fixture;
+					Fixture.Position = FVector(0.0, (Index - 2.5) * 130.0, 0.0);
+					Fixture.Category = GearCategories[Index];
+					Fixture.Label = GearLabels[Index];
+					Fixture.Color = FLinearColor(0.55f, 0.60f, 0.68f);
+					Fixture.SizeCm = 22.0f;
+					Fixture.WidthCm = 42.0f;
+					Fixture.DepthCm = 38.0f;
+					Fixture.HeightCm = 62.0f;
+					GearFixtures.Add(Fixture);
+				}
+				GearClient->SetFixtures(GearFixtures);
+				GearClient->SetLabelsVisible(true);
+				// Les marqueurs feraient double emploi avec les volumes : la capture montre le rendu 3D.
+				GearClient->SetFixtureMarkersVisible(false);
+				// Cadrage rapproche : la silhouette de chaque famille doit se lire sur la capture.
+				FScenoViewportCamera GearCamera = GearClient->GetCamera();
+				GearCamera.Target = FVector(0.0, 0.0, 40.0);
+				GearCamera.Distance = 620.0;
+				GearCamera.Pitch = -20.0;
+				GearCamera.Yaw = 32.0;
+				GearClient->SetCamera(GearCamera);
+				UE_LOG(LogTemp, Display, TEXT("[ScenoProofGear] %d familles"), GearFixtures.Num());
+
+				const double GearStart = FPlatformTime::Seconds();
+				const FString GearShots = FPaths::ProjectSavedDir() / TEXT("Screenshots");
+				FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda(
+					[GearStart, GearShots](float) mutable
+					{
+						static bool bGearShot = false;
+						const double Elapsed = FPlatformTime::Seconds() - GearStart;
+						if (Elapsed > 6.0 && !bGearShot)
+						{
+							bGearShot = true;
+							if (GScenoViewportWindow.IsValid())
+							{
+								SaveWidgetShot(GScenoViewportWindow->GetContent(),
+									GearShots / TEXT("gear-3d.png"));
+							}
+							UE_LOG(LogTemp, Display, TEXT("[ScenoProofGear] capture apres %.1f s"), Elapsed);
+							return false;
+						}
+						return Elapsed < 25.0;
+					}), 0.5f);
 			}
 		}
 
@@ -735,6 +800,11 @@ public:
 				// Preuve de l'etiquette de cable (P1) : scene courte, etiquettes visibles, capture.
 				OpenScenoViewportWindow();
 				StartLabelProofTicker();
+			}
+			if (FParse::Param(FCommandLine::Get(), TEXT("ScenoProofGear")))
+			{
+				// Preuve de la vue 3D : six familles de materiel, capture du viewport.
+				OpenScenoViewportWindow();
 			}
 		});
 	}

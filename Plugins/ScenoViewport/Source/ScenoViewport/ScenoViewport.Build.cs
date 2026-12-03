@@ -13,7 +13,7 @@ public class ScenoViewport : ModuleRules
 		{
 			"Core", "CoreUObject", "Engine", "InputCore", "Slate", "SlateCore",
 			"ApplicationCore", "ScenoData", "ScenoCAD", "ImageWrapper", "SQLiteCore",
-			"Json", "JsonUtilities"
+			"Json", "JsonUtilities", "RenderCore"
 		});
 	}
 }

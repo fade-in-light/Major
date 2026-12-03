@@ -103,7 +103,7 @@ n'atteint pas 60 fps ; sur un GPU capable de 60 fps, `t.MaxFPS 60` reste le bon 
 | Build Game | exit 0 |
 | `Sceno.Perf.ViewportVolumes` | parité des coins (1e-6), même nombre de volumes visibles, tri du plus loin au plus près, lot sous 2 ms, lot au moins 25 % plus rapide que le chemin précédent, capacité conservée entre images |
 | `Sceno.Viewport.*`, `Sceno.Preview3D` | inchangés, aucune régression de navigation, projection ou volume |
-| Suite `Sceno` | **189 tests**, 0 échec |
+| Suite `Sceno` | **191 tests**, 0 échec |
 | Fenêtre réelle | 300 fixtures / 565 câbles, 31,1 fps à 24 s, pire image 176,2 ms |
 
 ## 8. Robustesse de la mesure
